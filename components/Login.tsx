@@ -58,35 +58,36 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
   );
 
   return (
-    <div className="w-full h-full bg-white flex flex-col font-sans">
-      <main className="flex-1 flex flex-col p-6 pt-8 overflow-y-auto no-scrollbar">
-        <div className="mb-8">
-            <img 
-              src="https://condoc.ai/static/img/condoc-logo-1-2.png" 
-              alt="ConDoc.ai Logo" 
-              className="h-16 w-auto" 
-            />
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-sans">
+      <div className="w-full max-w-md">
+        <div className="mb-8 flex justify-center">
+          <img 
+            src="https://condoc.ai/static/img/condoc-logo-1-2.png" 
+            alt="ConDoc.ai Logo" 
+            className="h-16 w-auto" 
+          />
         </div>
 
-        <div className="mb-6">
-          <h1 className="text-4xl font-extrabold text-black">เข้าสู่ระบบ</h1>
-          <p className="text-base text-gray-600 mt-2">สวัสดี, ยินดีต้อนรับเข้าสู่ condoc.ai</p>
-        </div>
-
-        {errorMessage && (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-600 font-medium">{errorMessage}</p>
+        <div className="bg-white p-8 rounded-2xl shadow-lg">
+          <div className="text-center mb-6">
+            <h1 className="text-3xl font-extrabold text-black">{t('login.title')}</h1>
+            <p className="text-base text-gray-600 mt-2">{t('login.subtitle')}</p>
           </div>
-        )}
 
-        <div className="space-y-4 flex flex-col flex-grow">
+          {errorMessage && (
+            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-sm text-red-600 font-medium">{errorMessage}</p>
+            </div>
+          )}
+
+          <div className="space-y-4 flex flex-col">
             <button 
               onClick={handleGoogleLogin}
               className="w-full flex items-center justify-center gap-3 border border-gray-300 bg-white rounded-xl py-3 text-base text-gray-800 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-70 disabled:cursor-wait"
               disabled={isLoading || authLoading || !!signingInProvider}
             >
               {signingInProvider === 'google' ? <Spinner /> : <GoogleIcon />}
-              <span>เข้าสู่ระบบด้วย Google</span>
+              <span>{t('login.withGoogle')}</span>
             </button>
 
             <button 
@@ -95,21 +96,21 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
               disabled={isLoading || authLoading || !!signingInProvider}
             >
               {signingInProvider === 'microsoft' ? <Spinner /> : <MicrosoftIcon />}
-              <span>เข้าสู่ระบบด้วย Microsoft</span>
+              <span>{t('login.withMicrosoft')}</span>
             </button>
             
             <div className="flex items-center text-gray-400">
                 <hr className="flex-grow border-t border-gray-200" />
-                <span className="px-4 text-sm font-medium">หรือ</span>
+                <span className="px-4 text-sm font-medium">{t('login.or')}</span>
                 <hr className="flex-grow border-t border-gray-200" />
             </div>
 
             <form onSubmit={handleEmailLogin} className="space-y-5">
                 <div>
-                    <label className="text-base font-semibold text-gray-800 mb-2 block">อีเมล</label>
+                    <label className="text-base font-semibold text-gray-800 mb-2 block text-left">{t('login.emailLabel')}</label>
                     <input 
                         type="email" 
-                        placeholder="อีเมล"
+                        placeholder={t('login.emailPlaceholder')}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         required
@@ -117,11 +118,11 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
                     />
                 </div>
                 <div>
-                    <label className="text-base font-semibold text-gray-800 mb-2 block">รหัสผ่าน</label>
+                    <label className="text-base font-semibold text-gray-800 mb-2 block text-left">{t('login.passwordLabel')}</label>
                     <div className="relative">
                         <input 
                             type={showPassword ? 'text' : 'password'}
-                            placeholder="รหัสผ่าน"
+                            placeholder={t('login.passwordPlaceholder')}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
@@ -137,18 +138,12 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
                   className="w-full flex items-center justify-center gap-3 bg-black text-white rounded-xl py-3.5 text-base font-semibold hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-wait"
                   disabled={isLoading || authLoading || !!signingInProvider}
                 >
-                  {isLoading ? <Spinner /> : <span>เข้าสู่ระบบ</span>}
+                  {isLoading ? <Spinner /> : <span>{t('login.title')}</span>}
                 </button>
             </form>
+          </div>
         </div>
-      </main>
-
-      <footer className="flex-shrink-0 bg-gray-100 p-6 border-t border-gray-200">
-        <p className="text-center text-base">
-          <span className="text-gray-700">ยังไม่มีบัญชี? </span>
-          <a href="#" className="font-semibold text-black underline">ลงทะเบียน</a>
-        </p>
-      </footer>
+      </div>
     </div>
   );
 };

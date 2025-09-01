@@ -26,6 +26,7 @@ export const translations = {
     saved: 'Saved',
     saving: 'Saving...',
     saveAll: 'Save All',
+    saveAllDocs: 'Save All ({count}) Documents',
     saveSelected: 'Save Selected ({count})',
     scanDate: 'Last Modified',
     searchDocs: 'Search documents...',
@@ -48,10 +49,15 @@ export const translations = {
     // Login Page
     login: {
       title: 'Sign In',
-      subtitle: 'to continue to condoc.ai',
+      subtitle: 'Hello, welcome to condoc.ai',
       withGoogle: 'Continue with Google',
       withMicrosoft: 'Continue with Microsoft',
       signingIn: 'Signing in...',
+      or: 'or',
+      emailLabel: 'Email',
+      emailPlaceholder: 'Email',
+      passwordLabel: 'Password',
+      passwordPlaceholder: 'Password',
     },
 
     // Sidebar
@@ -86,11 +92,16 @@ export const translations = {
       lastUsed: 'Last used',
       docCount: '{count} documents',
       aiScannedRecent: 'Recently AI Scanned Documents',
+      addNewDocument: 'Add New Document',
       seeAll: 'See all',
       noRecentDocs: 'No recent documents',
       uploadToStart: 'Upload a document to get started',
       scanDate: 'Scan Date',
       pageCount: 'Page Count',
+      processing: 'Processing...',
+      processed: 'Processed',
+      scannedDocuments: 'Scanned Documents',
+      fileCount: '{count} files',
     },
     
     // File Upload component
@@ -158,6 +169,8 @@ export const translations = {
       title: 'Edit Document',
       infoScannedByAI: 'Information Scanned by AI',
       addRow: 'Add Row',
+      documentInfo: 'Document Info',
+      fileNames: 'File Names ({count})',
       confirmBack: {
         title: 'Confirm Go Back?',
         message: 'You have unsaved changes. If you go back, these changes will be lost.',
@@ -167,6 +180,11 @@ export const translations = {
         title: 'Save Data',
         message: 'Do you want to save the data?',
         message2: 'The scan date will be updated to the current date and time.',
+      },
+      saveBatchModal: {
+        title: 'Save All Documents?',
+        message: 'You are about to save changes for {count} documents in this batch.',
+        message2: 'Their "Last Modified" date will be updated to the current date and time.',
       },
     },
 
@@ -202,6 +220,10 @@ export const translations = {
         title: 'Delete Document?',
         message: 'Are you sure you want to delete "{name}"? This action cannot be undone.',
       },
+      deleteBatch: {
+        title: 'Delete Scanned Batch?',
+        message: 'Are you sure you want to delete this batch of {count} documents? This action cannot be undone.',
+      },
       deleteSet: {
         title: 'Delete Document Set?',
         message: 'Are you sure you want to delete the set "{name}"? All documents within it will also be deleted. This action cannot be undone.',
@@ -226,9 +248,10 @@ export const translations = {
     toasts: {
       docsSaved: '{count} documents saved successfully!',
       docSaved: 'Document saved successfully!',
-      docDeleted: '"{name}" has been permanently deleted.',
+      docDeleted: '"{name}" has been deleted.',
       docsRestored: '{count} documents restored.',
       docRestored: '"{name}" has been restored.',
+      batchDeleted: 'Batch with {count} documents has been deleted.',
     },
   },
   th: {
@@ -258,6 +281,7 @@ export const translations = {
     saved: 'บันทึกแล้ว',
     saving: 'กำลังบันทึก...',
     saveAll: 'บันทึกทั้งหมด',
+    saveAllDocs: 'บันทึกทั้งหมด ({count}) เอกสาร',
     saveSelected: 'บันทึกรายการที่เลือก ({count})',
     scanDate: 'แก้ไขล่าสุด',
     searchDocs: 'ค้นหาเอกสาร...',
@@ -280,10 +304,15 @@ export const translations = {
     // Login Page
     login: {
       title: 'เข้าสู่ระบบ',
-      subtitle: 'เพื่อใช้งาน condoc.ai',
+      subtitle: 'สวัสดี, ยินดีต้อนรับเข้าสู่ condoc.ai',
       withGoogle: 'เข้าสู่ระบบด้วย Google',
       withMicrosoft: 'เข้าสู่ระบบด้วย Microsoft',
       signingIn: 'กำลังเข้าสู่ระบบ...',
+      or: 'หรือ',
+      emailLabel: 'อีเมล',
+      emailPlaceholder: 'อีเมล',
+      passwordLabel: 'รหัสผ่าน',
+      passwordPlaceholder: 'รหัสผ่าน',
     },
     
     // Sidebar
@@ -317,12 +346,17 @@ export const translations = {
       projectTitle: 'โปรเจค {name}',
       lastUsed: 'ใช้งานล่าสุด',
       docCount: '{count} เอกสาร',
-      aiScannedRecent: 'เอกสารที่ AI สแกนล่าสุด',
+      aiScannedRecent: 'เอกสารที่ AI อ่านล่าสุด',
+      addNewDocument: 'เพิ่มเอกสารใหม่',
       seeAll: 'ดูทั้งหมด',
       noRecentDocs: 'ไม่มีเอกสารล่าสุด',
       uploadToStart: 'อัปโหลดเอกสารเพื่อเริ่มต้น',
       scanDate: 'วันที่สแกน',
       pageCount: 'จำนวนหน้า',
+      processing: 'กำลังประมวลผล...',
+      processed: 'ประมวลผลแล้ว',
+      scannedDocuments: 'เอกสารที่สแกน',
+      fileCount: '{count} ไฟล์',
     },
     
     // File Upload component
@@ -390,6 +424,8 @@ export const translations = {
       title: 'แก้ไขเอกสาร',
       infoScannedByAI: 'ข้อมูลที่ AI สแกน',
       addRow: 'เพิ่มแถว',
+      documentInfo: 'ข้อมูลเอกสาร',
+      fileNames: 'ชื่อไฟล์ ({count})',
       confirmBack: {
         title: 'ยืนยันการย้อนกลับ?',
         message: 'คุณมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก หากย้อนกลับ การเปลี่ยนแปลงเหล่านี้จะหายไป',
@@ -399,6 +435,11 @@ export const translations = {
         title: 'บันทึกข้อมูล',
         message: 'คุณต้องการบันทึกข้อมูลใช่หรือไม่?',
         message2: 'วันที่สแกนจะถูกอัปเดตเป็นวันและเวลาปัจจุบัน',
+      },
+      saveBatchModal: {
+        title: 'บันทึกเอกสารทั้งหมด?',
+        message: 'คุณกำลังจะบันทึกการเปลี่ยนแปลงสำหรับเอกสารทั้งหมด {count} ฉบับในรอบนี้',
+        message2: 'วันที่ "แก้ไขล่าสุด" ของเอกสารจะถูกอัปเดตเป็นวันและเวลาปัจจุบัน',
       },
     },
     
@@ -434,6 +475,10 @@ export const translations = {
         title: 'ลบเอกสาร?',
         message: 'คุณแน่ใจหรือไม่ว่าต้องการลบ "{name}"? การกระทำนี้ไม่สามารถยกเลิกได้',
       },
+      deleteBatch: {
+        title: 'ลบชุดเอกสารที่สแกน?',
+        message: 'คุณแน่ใจหรือไม่ว่าต้องการลบชุดเอกสาร {count} ฉบับนี้? การกระทำนี้ไม่สามารถย้อนกลับได้',
+      },
       deleteSet: {
         title: 'ลบชุดเอกสาร?',
         message: 'คุณแน่ใจหรือไม่ว่าต้องการลบชุดเอกสาร "{name}"? เอกสารทั้งหมดภายในชุดจะถูกลบด้วย การกระทำนี้ไม่สามารถยกเลิกได้',
@@ -458,9 +503,10 @@ export const translations = {
     toasts: {
       docsSaved: 'บันทึกเอกสาร {count} ฉบับเรียบร้อยแล้ว!',
       docSaved: 'บันทึกเอกสารเรียบร้อยแล้ว!',
-      docDeleted: '"{name}" ถูกลบอย่างถาวรแล้ว',
+      docDeleted: '"{name}" ถูกลบเรียบร้อยแล้ว',
       docsRestored: 'กู้คืนเอกสาร {count} ฉบับเรียบร้อยแล้ว',
       docRestored: 'กู้คืน "{name}" เรียบร้อยแล้ว',
+      batchDeleted: 'ลบชุดเอกสารสแกน {count} ฉบับเรียบร้อยแล้ว',
     },
   },
 };

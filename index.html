@@ -47,6 +47,10 @@
   .highlight-new {
     animation: highlight-and-fade 2.5s ease-out forwards;
   }
+
+  .highlight-new-batch {
+    animation: highlight-blue-and-fade 2.5s ease-out forwards;
+  }
   
   @keyframes highlight-and-fade {
     from {
@@ -54,6 +58,15 @@
     }
     to {
       background-color: transparent;
+    }
+  }
+
+  @keyframes highlight-blue-and-fade {
+    from {
+      background-color: rgba(219, 234, 254, 0.6); /* Tailwind's blue-100 with opacity */
+    }
+    to {
+      background-color: white;
     }
   }
 

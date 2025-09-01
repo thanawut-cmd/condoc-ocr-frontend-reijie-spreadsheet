@@ -4,6 +4,8 @@
 
 
 
+
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { EditIcon } from '../icons/EditIcon';
 import { DownloadIcon } from '../icons/DownloadIcon';
@@ -183,7 +185,7 @@ interface Project { // For reading project data
 const mockUploader: Uploader = { name: 'Bam Nattira', initials: 'BN' };
 
 // FIX: Add mockUser to pass to EditDocumentPage, which requires a user prop.
-const mockUser: User = { name: 'Nattira Bam', avatarUrl: 'https://images.pexels.com/photos/415829/pexels-photo-415829.jpeg?auto=compress&cs=tinysrgb&w=128&h=128&dpr=2' };
+const mockUser: User = { name: 'Nattira Bam', avatarUrl: '' };
 
 // Helper to format date and time as DD/MM/YYYY - HH:mm
 const formatDate = (date: Date): string => {
@@ -198,36 +200,36 @@ const formatDate = (date: Date): string => {
 
 const initialDocuments: DocumentOrSet[] = [
     { id: 'set_1', name: 'ชุดเอกสาร 01', type: 'set', documents: [
-// FIX: Add createdAt to Document to match type definition.
+        // FIX: Added missing 'createdAt' property to match the Document interface.
         { name: 'ใบกำกับภาษี_ค่าเช่าสำนักงาน.pdf', scanDate: '01/08/2024 - 10:30', createdAt: '01/08/2024 - 10:30', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 2 },
-// FIX: Add createdAt to Document to match type definition.
+        // FIX: Added missing 'createdAt' property to match the Document interface.
         { name: 'ใบเสนอราคา_ติดตั้งแอร์.pdf', scanDate: '31/07/2024 - 15:00', createdAt: '31/07/2024 - 15:00', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
     ]},
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบกำกับภาษี_ร้านวัสดุ.pdf', scanDate: '05/08/2024 - 09:15', createdAt: '05/08/2024 - 09:15', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบเสนอราคา_ออกแบบโลโก้.docx', scanDate: '04/08/2024 - 11:45', createdAt: '04/08/2024 - 11:45', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 3 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'งบดุล_ไตรมาส2-2024.xlsx', scanDate: '02/08/2024 - 16:20', createdAt: '02/08/2024 - 16:20', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 5 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบกำกับภาษี_ABC.pdf', scanDate: '30/07/2024 - 14:05', createdAt: '30/07/2024 - 14:05', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'งบดุลบริษัท_2023.xlsx', scanDate: '29/07/2024 - 10:00', createdAt: '29/07/2024 - 10:00', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 12 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบเสนอราคา_XYZ.docx', scanDate: '28/07/2024 - 13:30', createdAt: '28/07/2024 - 13:30', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 2 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบกำกับภาษี_TIV-2024-105.pdf', scanDate: '27/07/2024 - 17:00', createdAt: '27/07/2024 - 17:00', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบเสนอราคา_จัดซื้ออุปกรณ์.pdf', scanDate: '26/07/2024 - 09:50', createdAt: '26/07/2024 - 09:50', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 4 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'งบดุล_สิ้นปี2023_ฉบับแก้ไข.xlsx', scanDate: '25/07/2024 - 11:10', createdAt: '25/07/2024 - 11:10', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 15 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบกำกับภาษี_ค่าบริการอินเทอร์เน็ต.pdf', scanDate: '24/07/2024 - 18:00', createdAt: '24/07/2024 - 18:00', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบเสนอราคา_ทำความสะอาด.docx', scanDate: '23/07/2024 - 12:25', createdAt: '23/07/2024 - 12:25', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'ใบกำกับภาษี_ค่าซอฟต์แวร์.pdf', scanDate: '22/07/2024 - 10:45', createdAt: '22/07/2024 - 10:45', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 1 },
-// FIX: Add createdAt to Document to match type definition.
+    // FIX: Added missing 'createdAt' property to match the Document interface.
     { name: 'งบดุล_ครึ่งปี2024.xlsx', scanDate: '20/07/2024 - 14:55', createdAt: '20/07/2024 - 14:55', template: 'ใบเสนอราคา', type: 'document', uploader: mockUploader, status: 'saved', pageCount: 8 },
 ];
 

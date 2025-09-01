@@ -1,4 +1,5 @@
 
+
 import React from 'react';
 import { User } from '../../App';
 import { LogoutIcon } from '../icons/LogoutIcon';
@@ -30,13 +31,9 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 p-2 border-b border-gray-200 pb-4">
-            {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.name} className="w-10 h-10 rounded-full" />
-            ) : (
-                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg">
-                    {getInitials(user.name)}
-                </div>
-            )}
+            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg">
+                {getInitials(user.name)}
+            </div>
             <div>
                 <p className="font-semibold text-lg text-gray-800">{user.name}</p>
             </div>

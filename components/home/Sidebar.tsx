@@ -1,4 +1,5 @@
 
+
 import React, { useState, useRef, useEffect } from 'react';
 import { HomeIcon } from '../icons/HomeIcon';
 import ProfileDropdown from '../ProfileDropdown';
@@ -55,6 +56,15 @@ const Sidebar: React.FC<SidebarProps> = ({
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  const getInitials = (name: string) => {
+    if (!name) return '';
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .toUpperCase();
+  };
 
   const navItemClasses = "flex items-center gap-3 px-3 py-2 rounded-md text-gray-600 w-full text-left text-base";
   const activeNavItemClasses = "bg-gray-100 font-medium";
@@ -136,11 +146,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 aria-haspopup="true"
             >
                 <div className="flex items-center gap-3 overflow-hidden">
-                    <img
-                        src={user.avatarUrl}
-                        alt="User Avatar"
-                        className="w-10 h-10 rounded-full flex-shrink-0"
-                    />
+                    <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg flex-shrink-0">
+                        {getInitials(user.name)}
+                    </div>
                     <div className="flex flex-col overflow-hidden">
                         <span className="text-base font-semibold truncate leading-tight text-gray-800">{user.name}</span>
                         <span className="text-sm text-gray-500 truncate leading-tight">{currentWorkspace?.name}</span>

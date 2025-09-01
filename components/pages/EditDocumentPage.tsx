@@ -1,49 +1,15 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { User } from '../../App'; // Import User to get Uploader definition if needed, though it's simple
+import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
 import { GridViewIcon } from '../icons/GridViewIcon';
 import { ListViewIcon } from '../icons/ListViewIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
-import { EnrichedDocument as AppEnrichedDocument } from '../../App';
 import Header from '../Header';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 
-// Define Uploader locally to avoid complex import paths if App is not easily accessible
-interface Uploader {
-    name: string;
-    initials: string;
-}
-
-interface Document {
-  name: string;
-  scanDate: string;
-  createdAt: string;
-  template: string;
-  type: 'document';
-  uploader: Uploader;
-  status: 'new' | 'saved' | 'trashed';
-  pageCount: number;
-  deletedAt?: string;
-}
-
 type EnrichedDocument = AppEnrichedDocument;
-
-
-interface LineItem {
-    id: number;
-    Item: string;
-    Qty: number;
-    Price: string;
-    Total: string;
-}
-
-interface ScannedDataItem {
-  id: number;
-  [key: string]: any; // Allow for dynamic properties for main fields
-  lineItems?: LineItem[];
-}
 
 interface EditDocumentPageProps {
   document: EnrichedDocument;
@@ -255,7 +221,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   const debounceTimer = useRef<number | null>(null);
   
   useEffect(() => {
-    setScannedData(generateMockScannedData(document.template));
+    setScannedData(document.scannedData || generateMockScannedData(document.template));
   }, [document]);
 
   useEffect(() => {
@@ -298,26 +264,25 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
-    
+    setSaveStatus('saving');
     debounceTimer.current = window.setTimeout(() => {
-        setSaveStatus('saving');
-        const updatedDocument: Document = { ...docState }; // In a real app, map scannedData to the doc model
-        onSave(updatedDocument);
+      // Here you would typically save to a backend
+      // For this mock, we'll just indicate it's saved.
+      setSaveStatus('saved');
+    }, 1500); // 1.5 second debounce
+  };
 
-        // Simulate save completion for UI feedback
-        setTimeout(() => {
-            setSaveStatus('saved');
-            setIsDirty(false); // Page is no longer dirty after a successful save
-            
-            // Hide the "Saved" message after a couple of seconds
-            setTimeout(() => setSaveStatus('idle'), 2000);
-        }, 1000);
-
-    }, 1500); // 1.5-second debounce delay
+  const handleSave = () => {
+      const updatedDoc = {
+          ...document,
+          scanDate: formatDate(new Date()), // Update scan date on save
+          scannedData: scannedData,
+      };
+      onSave(updatedDoc);
   };
 
   return (
-    <div className="w-full h-full bg-[#F2F2F7] flex flex-col font-sans">
+    <div className="flex flex-col h-screen bg-[#F2F2F7]">
       <Header
         title={t('editDocPage.title')}
         onBack={onBack}
@@ -325,33 +290,54 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         onLogout={onLogout}
         t={t}
       />
-        
-    <main className="p-4 flex-1 overflow-y-auto space-y-4 no-scrollbar relative">
-        <div className="absolute top-4 right-4 z-10">
-            <AutoSaveIndicator status={saveStatus} t={t} />
-        </div>
-        
-        <div className="bg-white p-4 rounded-xl shadow-sm">
-            <h2 className="text-xl font-bold text-gray-800 mb-3">{t('fileName')}</h2>
-            <div className="space-y-2 text-sm">
-                <p><span className="font-medium text-gray-500">{t('fileName')}: </span><span className="font-semibold text-gray-800">{docState.name}</span></p>
-                <p><span className="font-medium text-gray-500">{t('project')}: </span><span className="font-semibold text-gray-800">{docState.projectName}</span></p>
-                <p><span className="font-medium text-gray-500">{t('scanDate')}: </span><span className="font-semibold text-gray-800">{docState.scanDate}</span></p>
-                <p><span className="font-medium text-gray-500">{t('uploader')}: </span><span className="font-semibold text-gray-800">{docState.uploader.name}</span></p>
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+            <h2 className="text-xl font-bold text-gray-800 mb-3">{t('editDocPage.documentInfo')}</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-base">
+                <div>
+                    <p className="text-sm font-medium text-gray-500">{t('fileName')}</p>
+                    <p className="font-semibold text-gray-800 truncate">{docState.name}</p>
+                </div>
+                <div>
+                    <p className="text-sm font-medium text-gray-500">{t('project')}</p>
+                    <p className="font-semibold text-gray-800 truncate">{docState.projectName}</p>
+                </div>
+                <div>
+                    <p className="text-sm font-medium text-gray-500">{t('scanDate')}</p>
+                    <p className="font-semibold text-gray-800">{docState.scanDate}</p>
+                </div>
+                <div>
+                    <p className="text-sm font-medium text-gray-500">{t('uploader')}</p>
+                    <p className="font-semibold text-gray-800 truncate">{docState.uploader.name}</p>
+                </div>
             </div>
         </div>
-
-        <div>
-            <h2 className="text-xl font-bold text-gray-800 mb-3 px-1">{t('editDocPage.infoScannedByAI')}</h2>
-            <ScannedDataForm data={scannedData} onDataChange={handleDataChange} t={t} />
+        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+            <ScannedDataForm
+                data={scannedData}
+                onDataChange={handleDataChange}
+                t={t}
+            />
         </div>
-    </main>
+      </main>
+      <footer className="relative bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
+        <div className="absolute top-1/2 left-4 -translate-y-1/2">
+          <AutoSaveIndicator status={saveStatus} t={t} />
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saveStatus === 'saving'}
+          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base"
+        >
+          {t('save')}
+        </button>
+      </footer>
     </div>
   );
 };
 
-// --- Batch Edit Page ---
 
+// --- Batch Edit Page ---
 interface BatchEditDocumentPageProps {
   documents: Document[];
   user: User;
@@ -363,224 +349,153 @@ interface BatchEditDocumentPageProps {
 }
 
 export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, user, onBack, onSave, onSetDirty, t, onLogout }) => {
-  const [isDirty, setIsDirty] = useState(documents.length === 1);
-  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
-  const [selectedFileIndexes, setSelectedFileIndexes] = useState<Set<number>>(() => {
-    if (documents.length === 1) {
-        return new Set([0]);
-    }
-    return new Set();
-  });
-  
-  const documentsWithData = useMemo(() => {
-    return documents.map(doc => ({
-      document: doc,
-      scannedData: generateMockScannedData(doc.template)
-    }));
+  const [scannedDataMap, setScannedDataMap] = useState<Record<string, ScannedDataItem[]>>({});
+  const [isDirtyMap, setIsDirtyMap] = useState<Record<string, boolean>>({});
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const debounceTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const initialData: Record<string, ScannedDataItem[]> = {};
+    documents.forEach(doc => {
+      initialData[doc.name] = doc.scannedData || generateMockScannedData(doc.template);
+    });
+    setScannedDataMap(initialData);
   }, [documents]);
 
-  const [editableData, setEditableData] = useState(documentsWithData);
-  
-  const [currentFileIndex, setCurrentFileIndex] = useState(0);
-  
-  useEffect(() => {
-    onSetDirty(isDirty);
-  }, [isDirty, onSetDirty]);
+  const anyDirty = useMemo(() => Object.values(isDirtyMap).some(d => d), [isDirtyMap]);
 
   useEffect(() => {
-    setEditableData(documentsWithData);
-    if (documentsWithData.length > 0) {
-      setCurrentFileIndex(0);
-    }
-  }, [documentsWithData]);
+    onSetDirty(anyDirty);
+  }, [anyDirty, onSetDirty]);
   
-  const activeDocumentData = editableData[currentFileIndex];
-  
-  // Reusable Confirmation Modal
-  interface ConfirmationModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    onConfirm: () => void;
-    title: string;
-    message: React.ReactNode;
-    confirmButtonText?: string;
-    confirmButtonClass?: string;
-    t: (key: string) => string;
-  }
-  const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, message, confirmButtonText, confirmButtonClass = 'bg-black text-white hover:bg-gray-800', t }) => {
-    if (!isOpen) return null;
-    return (
-      <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50" onClick={onClose}>
-        <div className="relative bg-white p-6 rounded-2xl shadow-lg w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
-          <div className="flex justify-between items-start mb-4">
-            <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
-            <button onClick={onClose} className="p-1 rounded-full hover:bg-gray-100"><CloseIcon /></button>
-          </div>
-          <div className="text-base text-gray-600 mb-6">{message}</div>
-          <div className="flex justify-end gap-3">
-            <button onClick={onClose} className="bg-white text-gray-800 font-semibold py-2 px-4 rounded-lg border border-gray-300 hover:bg-gray-100 text-base">{t('cancel')}</button>
-            <button onClick={onConfirm} className={`font-semibold py-2 px-4 rounded-lg text-base ${confirmButtonClass}`}>{confirmButtonText || t('confirm')}</button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  useEffect(() => {
+    return () => {
+      if (debounceTimer.current) {
+        clearTimeout(debounceTimer.current);
+      }
+    };
+  }, []);
 
-  const handleSave = () => {
-    const docsToSave: Document[] = editableData
-          .filter((_, index) => selectedFileIndexes.has(index))
-          .map(data => ({ ...data.document, scanDate: formatDate(new Date()) }));
+  const handleDataChange = (docName: string, itemId: number, field: string, newValue: any, lineItemId?: number) => {
+    setIsDirtyMap(prev => ({...prev, [docName]: true}));
+    setSaveStatus('idle');
 
-    if (docsToSave.length > 0) {
-        onSave(docsToSave);
-    }
-    setIsSaveModalOpen(false);
-  };
-  
-  const handleToggleSelection = (index: number) => {
-    if (!isDirty) setIsDirty(true);
-    setSelectedFileIndexes(prev => {
-        const newSet = new Set(prev);
-        if (newSet.has(index)) {
-            newSet.delete(index);
-        } else {
-            newSet.add(index);
-        }
-        return newSet;
+    setScannedDataMap(prevMap => {
+        const prevData = prevMap[docName] || [];
+        const newData = prevData.map(item => {
+            if (item.id === itemId) {
+                if (lineItemId !== undefined) {
+                    const newLineItems = (item.lineItems || []).map(line =>
+                        line.id === lineItemId ? { ...line, [field]: newValue } : line
+                    );
+                    return { ...item, lineItems: newLineItems };
+                } else {
+                    return { ...item, [field]: newValue };
+                }
+            }
+            return item;
+        });
+        return { ...prevMap, [docName]: newData };
     });
   };
 
-  const handleDataChange = (docName: string, itemId: number, field: string, newValue: any, lineItemId?: number) => {
-    if (!isDirty) setIsDirty(true);
-    setEditableData(prevData =>
-      prevData.map(docData => {
-        if (docData.document.name === docName) {
-          const newScannedData = docData.scannedData.map(scannedItem => {
-            if (scannedItem.id === itemId) {
-                if (lineItemId !== undefined) {
-                    // It's a line item change
-                    const newLineItems = (scannedItem.lineItems || []).map(line => 
-                        line.id === lineItemId ? { ...line, [field]: newValue } : line
-                    );
-                    return { ...scannedItem, lineItems: newLineItems };
-                } else {
-                    // It's a main field change
-                    return { ...scannedItem, [field]: newValue };
-                }
-            }
-            return scannedItem;
-          });
-          return { ...docData, scannedData: newScannedData };
-        }
-        return docData;
-      })
-    );
-  };
+  const handleSaveAll = () => {
+    if (documents.length === 0) return;
 
-  const getPageTitle = () => {
-    if (!documents || documents.length === 0) {
-      return t('batchEditDocPage.title');
-    }
-    const dateStr = documents[0].scanDate.split(' - ')[0]; // "DD/MM/YYYY"
-    const parts = dateStr.split('/');
-    if (parts.length === 3) {
-      const year = parts[2].slice(-2);
-      return `${t('documentRound')} ${parts[0]}/${parts[1]}/${year}`;
-    }
-    return t('batchEditDocPage.title');
-  }
+    setSaveStatus('saving');
+    const updatedDocs = documents.map(doc => {
+      const editedData = scannedDataMap[doc.name];
+      return {
+          ...doc,
+          scanDate: formatDate(new Date()),
+          scannedData: editedData,
+      };
+    });
 
-  const FileNavigator: React.FC = () => {
-    const handlePrevFile = () => setCurrentFileIndex(prev => Math.max(0, prev - 1));
-    const handleNextFile = () => setCurrentFileIndex(prev => Math.min(editableData.length - 1, prev + 1));
-    
-    if (editableData.length <= 1) return null;
-
-    return (
-        <div className="flex items-center justify-between gap-4 p-4 bg-white rounded-xl shadow-sm">
-          <button onClick={handlePrevFile} disabled={currentFileIndex === 0} className="p-2 disabled:opacity-50"><ChevronLeftIcon className="h-6 w-6" /></button>
-          <div className="text-center min-w-0">
-            <div className="flex items-center gap-3 justify-center">
-                <input
-                    type="checkbox"
-                    id={`select-file-${currentFileIndex}`}
-                    checked={selectedFileIndexes.has(currentFileIndex)}
-                    onChange={() => handleToggleSelection(currentFileIndex)}
-                    className="h-5 w-5 rounded border-gray-400 text-black focus:ring-black cursor-pointer flex-shrink-0"
-                />
-                <label htmlFor={`select-file-${currentFileIndex}`} className="font-semibold text-base text-gray-800 cursor-pointer truncate" title={activeDocumentData?.document.name}>
-                    {activeDocumentData?.document.name}
-                </label>
-            </div>
-            <p className="text-sm text-gray-500 mt-1">{t('batchEditDocPage.fileNumLabel')} {currentFileIndex + 1} / {editableData.length}</p>
-          </div>
-          <button onClick={handleNextFile} disabled={currentFileIndex === editableData.length - 1} className="p-2 disabled:opacity-50"><ChevronRightIcon className="h-6 w-6" /></button>
-        </div>
-    );
+    setTimeout(() => {
+        onSave(updatedDocs);
+        setSaveStatus('saved'); 
+        setIsDirtyMap({}); 
+    }, 1500);
   };
   
-  const FileView: React.FC = () => {
-    if (!activeDocumentData) {
-       return (
-           <div className="bg-white p-6 rounded-xl border-2 border-dashed border-gray-200 text-center min-h-[300px] flex flex-col justify-center items-center">
-               <FileIcon className="h-12 w-12 text-gray-300 mb-4" />
-               <h2 className="text-xl font-semibold text-gray-700">{t('batchEditDocPage.noDocSelected')}</h2>
-           </div>
-       );
-    }
-    const { scannedData, document } = activeDocumentData;
-    return (
-       <ScannedDataForm
-            data={scannedData}
-            onDataChange={(itemId, field, newValue, lineItemId) => handleDataChange(document.name, itemId, field, newValue, lineItemId)}
-            t={t}
-       />
-    );
-  };
+  const dirtyCount = Object.values(isDirtyMap).filter(Boolean).length;
   
+  const commonInfo = documents.length > 0 ? documents[0] : null;
+
   return (
-    <>
-      <ConfirmationModal
-        isOpen={isSaveModalOpen}
-        onClose={() => setIsSaveModalOpen(false)}
-        onConfirm={handleSave}
-        title={t('editDocPage.saveModal.title')}
-        message={
-            <div>
-                <p>{t('editDocPage.saveModal.message')}</p>
-                <p className="mt-2 text-sm text-gray-500">{t('editDocPage.saveModal.message2')}</p>
-            </div>
-        }
+    <div className="flex flex-col h-screen bg-[#F2F2F7]">
+      <Header
+        title={t('batchEditDocPage.title')}
+        onBack={onBack}
+        user={user}
+        onLogout={onLogout}
         t={t}
       />
-      <div className="w-full h-full bg-[#F2F2F7] flex flex-col font-sans">
-        <Header
-          title={getPageTitle()}
-          onBack={onBack}
-          user={user}
-          onLogout={onLogout}
-          t={t}
-        />
-        
-        <main className="flex-1 flex flex-col p-4 overflow-y-auto no-scrollbar">
-            <div className="space-y-4">
-              <FileNavigator />
-              <FileView />
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+        {commonInfo && (
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 mb-6">
+                <h2 className="text-2xl font-bold text-gray-900 mb-4">{t('editDocPage.documentInfo')}</h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 text-base mb-4 pb-4 border-b border-gray-200">
+                    <div>
+                        <p className="text-sm font-medium text-gray-500">{t('project')}</p>
+                        <p className="font-semibold text-gray-800 truncate" title={commonInfo.template}>{commonInfo.template}</p>
+                    </div>
+                    <div>
+                        <p className="text-sm font-medium text-gray-500">{t('scanDate')}</p>
+                        <p className="font-semibold text-gray-800">{commonInfo.scanDate}</p>
+                    </div>
+                    <div>
+                        <p className="text-sm font-medium text-gray-500">{t('uploader')}</p>
+                        <p className="font-semibold text-gray-800 truncate" title={commonInfo.uploader.name}>{commonInfo.uploader.name}</p>
+                    </div>
+                </div>
+                <div>
+                    <p className="text-sm font-medium text-gray-500 mb-2">{t('editDocPage.fileNames', { count: documents.length })}</p>
+                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-40 overflow-y-auto no-scrollbar">
+                        <ul className="space-y-1.5">
+                            {documents.map((doc, index) => (
+                                <li key={doc.name} className="flex items-center gap-3 text-sm text-gray-700">
+                                    <span className="flex-shrink-0 font-mono text-xs bg-gray-200 text-gray-600 rounded-full h-5 w-5 flex items-center justify-center">{index + 1}</span>
+                                    <span className="truncate" title={doc.name}>{doc.name}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
             </div>
-        </main>
-         {/* Sticky Footer */}
-        <footer className="p-4 bg-white border-t border-gray-200 flex-shrink-0">
-            <button 
-                onClick={() => setIsSaveModalOpen(true)} 
-                className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400 disabled:cursor-not-allowed"
-                disabled={selectedFileIndexes.size === 0}
-            >
-                {t('saveSelected', { count: selectedFileIndexes.size })}
-            </button>
-        </footer>
-      </div>
-    </>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {documents.map((doc, index) => (
+            <div key={doc.name} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col">
+              <div className="flex items-center gap-3 mb-3">
+                  <span className="font-bold text-lg text-gray-600 bg-gray-100 rounded-full h-8 w-8 flex items-center justify-center flex-shrink-0">{index + 1}</span>
+                  <h2 className="font-semibold text-base text-gray-800 truncate" title={doc.name}>{doc.name}</h2>
+              </div>
+              <div className="flex-grow">
+                <ScannedDataForm
+                  data={scannedDataMap[doc.name] || []}
+                  onDataChange={(itemId, field, newValue, lineItemId) => handleDataChange(doc.name, itemId, field, newValue, lineItemId)}
+                  t={t}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
+        <button
+          onClick={handleSaveAll}
+          disabled={documents.length === 0 || saveStatus === 'saving'}
+          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base"
+        >
+          {saveStatus === 'saving' ? t('saving') : t('saveAll')}
+        </button>
+      </footer>
+    </div>
   );
 };
+
 
 export default EditDocumentPage;
