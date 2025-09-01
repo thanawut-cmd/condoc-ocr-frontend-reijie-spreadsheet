@@ -1,6 +1,6 @@
 {
-  "name": "Copy of Copy of 03.2.1  ACC Passport \"No Profile\" White Header",
-  "description": "PassportOwner",
+  "name": "ConDoc - 2.0 Responsive w/ Breakpoint",
+  "description": "เป็นเวอร์ชันที่ Review กับพี่ซีและพี่โอม\nปรับแก้จุดต่างๆ หลักๆแล้วได้แก่\n\nLogic ของระบบ\n- การบันทึกเอกสาร\n- การ Merg to 1 Document(Batch)",
   "requestFramePermissions": [
     "camera"
   ]

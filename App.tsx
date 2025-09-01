@@ -1,3 +1,6 @@
+
+
+
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Login from './components/Login';
 import HomePage from './components/pages/HomePage';
@@ -5,40 +8,7 @@ import { ProjectIcon } from './components/icons/ProjectIcon';
 import ProjectSelectionPage from './components/ProjectSelectionModal';
 import EditDocumentPage, { BatchEditDocumentPage } from './components/pages/EditDocumentPage';
 import { translations } from './lib/i18n';
-
-
-// --- Uploading Progress Modal ---
-interface UploadingProgressModalProps {
-  totalFiles: number;
-  progress: number;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-}
-
-const UploadingProgressModal: React.FC<UploadingProgressModalProps> = ({
-  totalFiles,
-  progress,
-  t
-}) => {
-  const titleKey = totalFiles === 1 ? 'uploadProgressModal.titleSingle' : 'uploadProgressModal.title';
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[102]">
-      <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm mx-4">
-        <p className="text-center font-semibold text-lg text-gray-800 mb-4">
-          {t(titleKey, { total: totalFiles })}
-        </p>
-        <div className="flex items-center gap-4">
-          <div className="w-full bg-gray-200 rounded-full h-2.5">
-            <div
-              className="bg-black h-2.5 rounded-full transition-all duration-300 ease-linear"
-              style={{ width: `${progress}%` }}
-            ></div>
-          </div>
-          <span className="font-semibold text-base text-gray-700">{progress}%</span>
-        </div>
-      </div>
-    </div>
-  );
-};
+import { CloseIcon } from './components/icons/CloseIcon';
 
 
 // --- Toast Notification Component ---
@@ -99,6 +69,41 @@ const NavigationConfirmationModal: React.FC<NavigationConfirmationModalProps> = 
     );
 };
 
+interface ConfirmationModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onConfirm: () => void;
+    title: string;
+    message: string;
+    confirmButtonText?: string;
+    cancelButtonText?: string;
+}
+
+const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, message, confirmButtonText, cancelButtonText }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-[101]" onClick={onClose}>
+            <div className="bg-white p-6 rounded-2xl shadow-lg w-full max-w-[26rem] mx-4" onClick={e => e.stopPropagation()}>
+                <div className="flex justify-between items-start mb-4">
+                    <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition-colors">
+                        <CloseIcon />
+                    </button>
+                </div>
+                <p className="text-base text-gray-600 my-4">{message}</p>
+                <div className="flex justify-end gap-3">
+                    <button onClick={onClose} className="bg-white text-gray-800 font-semibold py-2 px-4 rounded-lg border border-gray-300 hover:bg-gray-100 text-base">
+                        {cancelButtonText}
+                    </button>
+                    <button onClick={onConfirm} className="bg-red-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-700 text-base">
+                        {confirmButtonText}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 
 // --- Data Structures ---
 export interface User {
@@ -111,6 +116,20 @@ export interface Uploader {
     initials: string;
 }
 
+export interface LineItem {
+    id: number;
+    Item: string;
+    Qty: number;
+    Price: string;
+    Total: string;
+}
+
+export interface ScannedDataItem {
+  id: number;
+  [key: string]: any; // Allow for dynamic properties for main fields
+  lineItems?: LineItem[];
+}
+
 export interface Document {
   name: string;
   scanDate: string; // Represents "Last Modified"
@@ -121,6 +140,7 @@ export interface Document {
   status: 'new' | 'saved' | 'trashed';
   pageCount: number;
   deletedAt?: string; // ISO string date
+  scannedData?: ScannedDataItem[];
 }
 
 export interface Template {
@@ -153,6 +173,15 @@ export type EnrichedDocument = Document & {
     projectName: string;
     projectId: string;
 };
+
+// New type for a batch of scanned documents
+export interface ScannedBatch {
+  id: string;
+  status: 'processing' | 'processed';
+  documents: Document[];
+  createdAt: string;
+  projectId: string;
+}
 
 
 // --- Mock Data Generation ---
@@ -245,7 +274,7 @@ const DEFAULT_PROJECT_KEY = 'condocDefaultProjectId';
 const LANGUAGE_KEY = 'condocLanguage';
 
 const NoProjectSelected: React.FC<{ t: (key: string) => string }> = ({ t }) => (
-    <div className="flex-1 flex flex-col items-center justify-center bg-gray-50 p-8">
+    <div className="flex-1 flex flex-col items-center justify-center bg-gray-50 p-8 h-full">
         <ProjectIcon className="h-24 w-24 text-gray-300 mb-6" />
         <h2 className="text-3xl font-bold text-gray-800">{t('noProjectSelected.title')}</h2>
         <p className="text-lg text-gray-500 mt-2">{t('noProjectSelected.subtitle')}</p>
@@ -254,7 +283,7 @@ const NoProjectSelected: React.FC<{ t: (key: string) => string }> = ({ t }) => (
 
 
 const App: React.FC = () => {
-  const [user, setUser] = useState<User>({ name: 'Nattira Bam', avatarUrl: 'https://images.pexels.com/photos/415829/pexels-photo-415829.jpeg?auto=compress&cs=tinysrgb&w=128&h=128&dpr=2' });
+  const [user, setUser] = useState<User>({ name: 'Nattira Bam', avatarUrl: '' });
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
   const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
   
@@ -262,10 +291,9 @@ const App: React.FC = () => {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   
-  const [currentPage, setCurrentPage] = useState<'home' | 'documents'>('home');
-  const [animateHomePage, setAnimateHomePage] = useState(true);
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docNames: string[], projectId: string } | null>(null);
+  const [newlyAddedBatchInfo, setNewlyAddedBatchInfo] = useState<{ batchId: string, projectId: string } | null>(null);
   
   // State for Edit Pages
   const [batchEditingInfo, setBatchEditingInfo] = useState<{ docs: Document[], projectId: string } | null>(null);
@@ -275,13 +303,12 @@ const App: React.FC = () => {
   const [isPageDirty, setIsPageDirty] = useState(false);
   const [navigationTarget, setNavigationTarget] = useState<{ type: 'page'; destination: 'home' | 'documents' } | { type: 'switch'; workspaceId: string; projectId: string } | { type: 'logout' } | { type: 'back_to_home' } | { type: 'back_to_project_selection' } | null>(null);
   
-  // State for Uploading Progress Modal
-  const [uploadingState, setUploadingState] = useState<{
-    files: File[];
-    currentFileIndex: number;
-    progress: number;
-    projectId: string;
-  } | null>(null);
+  // State for new scanned document batches
+  const [scannedBatches, setScannedBatches] = useState<ScannedBatch[]>([]);
+
+  // State for delete confirmation
+  const [documentToDelete, setDocumentToDelete] = useState<EnrichedDocument | null>(null);
+  const [batchToDelete, setBatchToDelete] = useState<ScannedBatch | null>(null);
 
 
   // --- i18n State ---
@@ -317,22 +344,53 @@ const App: React.FC = () => {
   useEffect(() => {
     try {
         const savedState = localStorage.getItem(WORKSPACES_KEY);
-        // When loading, we use mock data as a base to re-insert the icon components,
-        // as they cannot be stored in JSON.
         const loadedWorkspacesData = savedState ? JSON.parse(savedState) : null;
-        
+
         if (loadedWorkspacesData) {
-            const rehydratedWorkspaces = loadedWorkspacesData.map((ws: Omit<Workspace, 'projects'> & { projects: Omit<Project, 'icon' | 'lastUsed'>[] }) => ({
-                ...ws,
-                projects: ws.projects.map(p => {
-                    const mockProject = mockWorkspaces.flatMap(mws => mws.projects).find(mp => mp.id === p.id);
+            // FIX: Rehydrating from localStorage loses type information. This logic ensures that `Document` objects
+            // have their `status` property correctly typed as the union 'new' | 'saved' | 'trashed' instead of just 'string'.
+            // This is done by explicitly reconstructing the objects to satisfy TypeScript's strict type checking
+            // when the state is updated, resolving the assignment error.
+            const fixDocumentStatus = (doc: any): Document => ({
+                ...doc,
+                status: doc.status as 'new' | 'saved' | 'trashed',
+            });
+
+            const rehydratedWorkspaces: Workspace[] = (loadedWorkspacesData as any[]).map((ws: any): Workspace => {
+                const mockWorkspace = mockWorkspaces.find(mws => mws.id === ws.id);
+                
+                const rehydratedProjects: Project[] = (ws.projects as any[] || []).map((p: any): Project => {
+                    const mockProject = mockWorkspace?.projects.find(mp => mp.id === p.id);
+
+                    const fixItemStatus = (item: any): Template | Document => {
+                        if (item.type === 'template') {
+                            const template: Template = {
+                                ...item,
+                                documents: (item.documents as any[] || []).map(fixDocumentStatus),
+                            };
+                            return template;
+                        }
+                        // Assume it's a document if not a template
+                        return fixDocumentStatus(item);
+                    };
+                    
                     return {
-                        ...p,
+                        id: p.id,
+                        name: p.name,
+                        description: p.description,
+                        items: (p.items as any[] || []).map(fixItemStatus),
                         icon: mockProject ? mockProject.icon : <ProjectIcon className="h-5 w-5 text-gray-500"/>,
                         lastUsed: mockProject ? mockProject.lastUsed : 'N/A'
                     };
-                })
-            }));
+                });
+                
+                return {
+                    id: ws.id,
+                    name: ws.name,
+                    avatarUrl: ws.avatarUrl,
+                    projects: rehydratedProjects
+                };
+            });
             setWorkspaces(rehydratedWorkspaces);
         } else {
             setWorkspaces(mockWorkspaces);
@@ -378,60 +436,6 @@ const App: React.FC = () => {
     };
   }, [isPageDirty]);
 
-  // Simulate file uploading for the progress modal
-  useEffect(() => {
-    if (!uploadingState) return;
-
-    if (uploadingState.progress < 100) {
-        const timer = setTimeout(() => {
-            setUploadingState(current => {
-                if (!current) return null;
-                const newProgress = Math.min(100, current.progress + Math.floor(Math.random() * 20) + 10);
-                return { ...current, progress: newProgress };
-            });
-        }, 200);
-        return () => clearTimeout(timer);
-    }
-
-    const nextIndex = uploadingState.currentFileIndex + 1;
-    if (nextIndex < uploadingState.files.length) {
-        const timer = setTimeout(() => {
-            setUploadingState(current => current ? { ...current, currentFileIndex: nextIndex, progress: 0 } : null);
-        }, 400);
-        return () => clearTimeout(timer);
-    } else {
-        const timer = setTimeout(() => {
-            const successfulFiles = uploadingState.files;
-            const projectId = uploadingState.projectId;
-
-            if (successfulFiles.length > 0) {
-                const project = workspaces.flatMap(ws => ws.projects).find(p => p.id === projectId);
-                const projectName = project ? project.name : 'Unknown Template';
-
-                const newDocs: Document[] = successfulFiles.map(file => {
-                    const userInitials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
-                    const nowStr = formatDate(new Date());
-                    return {
-                        name: file.name,
-                        scanDate: nowStr,
-                        createdAt: nowStr,
-                        template: projectName,
-                        type: 'document',
-                        uploader: { name: user.name, initials: userInitials },
-                        status: 'new',
-                        pageCount: 1, // Placeholder
-                    };
-                });
-                setBatchEditingInfo({ docs: newDocs, projectId: projectId });
-            }
-            
-            setUploadingState(null);
-        }, 600);
-        return () => clearTimeout(timer);
-    }
-  }, [uploadingState, workspaces, user]);
-
-
   const setWorkspacesState = (updater: (prev: Workspace[]) => Workspace[]) => {
       setWorkspaces(prevWorkspaces => {
           const newWorkspaces = updater(prevWorkspaces);
@@ -462,7 +466,6 @@ const App: React.FC = () => {
     setSelectedProjectId(null);
     setIsProjectConfirmed(false);
     setIsLoggedIn(false);
-    setCurrentPage('home');
   };
   
   const handleLogout = () => {
@@ -473,16 +476,6 @@ const App: React.FC = () => {
     performLogout();
   };
   
-   const handleNavigate = (page: 'home' | 'documents') => {
-    if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
-        setNavigationTarget({ type: 'page', destination: page });
-    } else {
-        setEditingDocumentInfo(null);
-        setBatchEditingInfo(null);
-        setCurrentPage(page);
-    }
-  };
-  
   const handleWorkspaceAndProjectSwitch = (workspaceId: string, projectId: string) => {
      if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
         setNavigationTarget({ type: 'switch', workspaceId, projectId });
@@ -491,21 +484,13 @@ const App: React.FC = () => {
         setBatchEditingInfo(null);
         setSelectedWorkspaceId(workspaceId);
         setSelectedProjectId(projectId);
-        setCurrentPage('home');
-        setAnimateHomePage(true);
     }
   };
   
   const handleNavigateBack = () => {
-    if (batchEditingInfo) {
-        // For the Batch Edit page, always show the confirmation modal upon navigating back,
-        // as leaving will discard the unsaved, newly uploaded documents.
-        setNavigationTarget({ type: 'back_to_home' });
-    } else if (isPageDirty && editingDocumentInfo) {
-        // For the single document edit page, only show the modal if there are unsaved changes.
+    if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
         setNavigationTarget({ type: 'back_to_home' });
     } else {
-        // If no confirmation is needed (e.g., leaving a non-dirty single edit page), clear the state directly.
         setBatchEditingInfo(null);
         setEditingDocumentInfo(null);
     }
@@ -522,289 +507,302 @@ const App: React.FC = () => {
   const confirmNavigation = () => {
     if (!navigationTarget) return;
 
-    // Perform the stored navigation action
     switch (navigationTarget.type) {
-        case 'page':
-            setCurrentPage(navigationTarget.destination);
-            break;
         case 'switch':
             setSelectedWorkspaceId(navigationTarget.workspaceId);
             setSelectedProjectId(navigationTarget.projectId);
-            setCurrentPage('home');
-            setAnimateHomePage(true);
             break;
         case 'logout':
             performLogout();
             break;
-        case 'back_to_home':
-            // This action is handled by resetting state below,
-            // which clears the edit view and returns to the previous page.
-            break;
         case 'back_to_project_selection':
-            // This action navigates from the home page back to project selection.
             setIsProjectConfirmed(false);
+            break;
+        case 'page': // falls through
+        case 'back_to_home':
             break;
     }
 
-    // Reset state
     setIsPageDirty(false);
     setNavigationTarget(null);
-    setBatchEditingInfo(null); // Leaving the batch edit page
-    setEditingDocumentInfo(null); // Leaving the single edit page
+    setEditingDocumentInfo(null);
+    setBatchEditingInfo(null);
   };
   
   const cancelNavigation = () => {
     setNavigationTarget(null);
   };
   
-  const handleProjectSelectionConfirm = (projectId: string, setAsDefault: boolean) => {
-    const targetWorkspace = workspaces.find(ws => ws.projects.some(p => p.id === projectId));
-    if (targetWorkspace) {
-        setSelectedWorkspaceId(targetWorkspace.id);
+  const handleConfirmProject = (projectId: string, setAsDefault: boolean) => {
+    const ws = workspaces.find(w => w.projects.some(p => p.id === projectId));
+    if (ws) {
+        setSelectedWorkspaceId(ws.id);
         setSelectedProjectId(projectId);
         setIsProjectConfirmed(true);
         if (setAsDefault) {
             localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
-        } else {
-            // Remove default if it was this one
-            if (localStorage.getItem(DEFAULT_PROJECT_KEY) === projectId) {
-                localStorage.removeItem(DEFAULT_PROJECT_KEY);
-            }
         }
     }
   };
 
-    const handleBatchSave = (updatedDocs: Document[], projectId: string) => {
-        const nowStr = formatDate(new Date());
-        const finalizedDocs: Document[] = updatedDocs.map(doc => ({ 
-            ...doc, 
-            status: 'saved',
-            scanDate: nowStr 
-        }));
+  const handleStartProcessingBatch = (files: File[], projectId: string) => {
+    if (files.length === 0) return;
 
-        setWorkspacesState(prevWorkspaces => {
-            return prevWorkspaces.map(ws => {
-                const projectToUpdate = ws.projects.find(p => p.id === projectId);
-                if (!projectToUpdate) return ws;
+    const project = workspaces.flatMap(ws => ws.projects).find(p => p.id === projectId);
+    const projectName = project ? project.name : 'Unknown Template';
 
-                // Prepend new docs to maintain visibility at the top of the list
-                const updatedItems = [...finalizedDocs, ...projectToUpdate.items];
-                const newProjects = ws.projects.map(p =>
-                    p.id === projectId ? { ...p, items: updatedItems } : p
-                );
-                return { ...ws, projects: newProjects };
-            });
-        });
-        
-        setNewlyAddedDocsInfo({ docNames: finalizedDocs.map(d => d.name), projectId: projectId });
-        setCurrentPage('documents');
-        showToast(t('toasts.docsSaved', { count: finalizedDocs.length }));
-        
-        setIsPageDirty(false); // Reset dirty state on save
-        setBatchEditingInfo(null);
+    const newDocs: Document[] = files.map(file => {
+      const userInitials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
+      const nowStr = formatDate(new Date());
+      return {
+          name: file.name,
+          scanDate: nowStr,
+          createdAt: nowStr,
+          template: projectName,
+          type: 'document',
+          uploader: { name: user.name, initials: userInitials },
+          status: 'new', // status is 'new', but the batch status is 'processing'
+          pageCount: 1, // Placeholder
+      };
+    });
+
+    const newBatch: ScannedBatch = {
+      id: `batch_${Date.now()}`,
+      status: 'processing',
+      documents: newDocs,
+      createdAt: formatDate(new Date()),
+      projectId: projectId,
     };
 
-    const handleSingleSave = (updatedDoc: Document, originalDocInfo: EnrichedDocument) => {
-        const isNew = originalDocInfo.status === 'new';
-        const projectId = originalDocInfo.projectId;
-        const nowStr = formatDate(new Date());
+    setScannedBatches(prev => [newBatch, ...prev]);
+    setNewlyAddedBatchInfo({ batchId: newBatch.id, projectId: newBatch.projectId });
 
-        if (isNew) {
-            const finalizedDoc: Document = { ...originalDocInfo, ...updatedDoc, status: 'saved', scanDate: nowStr };
-            setWorkspacesState(prev => {
-                return prev.map(ws => {
-                    const proj = ws.projects.find(p => p.id === projectId);
-                    if (!proj) return ws;
-                    return {
-                        ...ws,
-                        projects: ws.projects.map(p => p.id === projectId ? { ...p, items: [finalizedDoc, ...p.items] } : p)
-                    };
-                });
-            });
-            setNewlyAddedDocsInfo({ docNames: [finalizedDoc.name], projectId });
-            setCurrentPage('documents');
-            showToast(t('toasts.docSaved'));
-            setEditingDocumentInfo(null);
-            setIsPageDirty(false);
-        } else {
-            // This is for updating an existing document (auto-save).
-            // We only update the state and do not navigate away or show a toast.
-            setWorkspacesState(prev => {
-                return prev.map(ws => {
-                    if (ws.id !== originalDocInfo.workspaceId) return ws;
-                    return {
-                        ...ws,
-                        projects: ws.projects.map(p => {
-                            if (p.id !== projectId) return p;
-                            const updateItemsRecursively = (items: (Document | Template)[]): (Document | Template)[] => {
-                                return items.map(item => {
-                                    if (item.type === 'document' && item.name === originalDocInfo.name) {
-                                        return { ...item, ...updatedDoc, status: 'saved', scanDate: nowStr };
-                                    }
-                                    if (item.type === 'template') {
-                                        return { ...item, documents: updateItemsRecursively(item.documents) as Document[] };
-                                    }
-                                    return item;
-                                });
-                            };
-                            return { ...p, items: updateItemsRecursively(p.items) };
-                        })
-                    };
-                });
-            });
-        }
-    };
-    
-    const handleFilesSelectedForProcessing = (files: File[], projectId: string) => {
-        setUploadingState({
-            files: files,
-            currentFileIndex: 0,
-            progress: 0,
-            projectId: projectId,
-        });
-    };
-    
-    const handleDocumentDelete = (docToDelete: Document, projectId: string) => {
-        setWorkspacesState(prevWorkspaces => {
-            return prevWorkspaces.map(ws => {
-                const projectToUpdate = ws.projects.find(p => p.id === projectId);
-                if (!projectToUpdate) return ws;
 
-                // Recursively find and remove the document
-                const removeDoc = (items: (Document | Template)[]): (Document | Template)[] => {
-                    return items.filter(item => {
-                        if (item.type === 'document' && item.name === docToDelete.name) {
-                            return false; // remove
-                        }
-                        if (item.type === 'template') {
-                            item.documents = removeDoc(item.documents) as Document[];
-                        }
-                        return true; // keep
-                    });
-                };
-
-                const updatedItems = removeDoc(projectToUpdate.items);
-
-                const newProjects = ws.projects.map(p =>
-                    p.id === projectId ? { ...p, items: updatedItems } : p
-                );
-                return { ...ws, projects: newProjects };
-            });
-        });
-        showToast(t('toasts.docDeleted', { name: docToDelete.name }));
-    };
-
-    const allProjects = useMemo(() => workspaces.flatMap(ws => ws.projects), [workspaces]);
-
-  const currentWorkspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
-  const currentProject = currentWorkspace?.projects.find(p => p.id === selectedProjectId);
-
-  const handleNavigateToEdit = (doc: Document) => {
-    if (currentWorkspace && currentProject) {
-        const enrichedDoc: EnrichedDocument = {
-            ...doc,
-            workspaceId: currentWorkspace.id,
-            workspaceName: currentWorkspace.name,
-            projectId: currentProject.id,
-            projectName: currentProject.name,
-        };
-        setEditingDocumentInfo(enrichedDoc);
-    } else {
-        console.error("Cannot navigate to edit page: workspace or project not selected.");
-    }
+    // Simulate processing time
+    setTimeout(() => {
+        setScannedBatches(prev => prev.map(batch =>
+            batch.id === newBatch.id ? { ...batch, status: 'processed' } : batch
+        ));
+    }, 5000); // 5 seconds
   };
-
-  const renderPage = () => {
-    if (batchEditingInfo) {
-        return <BatchEditDocumentPage 
-            documents={batchEditingInfo.docs} 
-            user={user}
-            onBack={handleNavigateBack}
-            onSave={(updatedDocs) => handleBatchSave(updatedDocs, batchEditingInfo.projectId)}
-            onSetDirty={setIsPageDirty}
-            t={t}
-            onLogout={handleLogout}
-        />
-    }
-
-     if (editingDocumentInfo) {
-        return <EditDocumentPage
-            document={editingDocumentInfo}
-            user={user}
-            onBack={handleNavigateBack}
-            onSave={(updatedDoc) => handleSingleSave(updatedDoc, editingDocumentInfo)}
-            onSetDirty={setIsPageDirty}
-            t={t}
-            onLogout={handleLogout}
-        />
-    }
-      
-    if (!currentProject) {
-        return <NoProjectSelected t={t} />;
-    }
-    
-    // The UI for switching pages (like the sidebar) has been removed,
-    // so we default to the new HomePage layout.
-    return <HomePage
-        user={user}
-        project={currentProject}
-        onBack={handleBackToProjectSelection}
-        onFilesSelectedForProcessing={handleFilesSelectedForProcessing}
-        onDocumentClick={handleNavigateToEdit}
-        t={t}
-        onLogout={handleLogout}
-        onDocumentDelete={handleDocumentDelete}
-    />;
-  };
-
-  const overallProgress = uploadingState
-    ? Math.min(100, Math.round(
-        ((uploadingState.currentFileIndex * 100 + uploadingState.progress) /
-          (uploadingState.files.length * 100)) *
-          100
-      ))
-    : 0;
   
+  const handleViewBatch = (batch: ScannedBatch) => {
+    if (batch.status === 'processed') {
+      setBatchEditingInfo({ docs: batch.documents, projectId: batch.projectId });
+    }
+  };
+
+  const handleViewDocument = (doc: EnrichedDocument) => {
+    setEditingDocumentInfo(doc);
+  };
+
+  const handleSaveDocuments = (docs: Document[]) => {
+    if (docs.length === 0) {
+        setBatchEditingInfo(null);
+        return;
+    }
+    const projectId = batchEditingInfo?.projectId;
+    if (!projectId) return;
+
+    setWorkspacesState(prev => {
+        return prev.map(ws => ({
+            ...ws,
+            projects: ws.projects.map(p => {
+                if (p.id === projectId) {
+                    const savedDocs = docs.map(doc => ({ ...doc, status: 'saved' as const }));
+                    const savedDocsMap = new Map(savedDocs.map(doc => [doc.name, doc]));
+
+                    // Update existing items and filter out new items to be added separately
+                    const updatedItems = p.items.map(item => {
+                        if (item.type === 'document' && savedDocsMap.has(item.name)) {
+                            const updatedDoc = savedDocsMap.get(item.name)!;
+                            savedDocsMap.delete(item.name); // Remove from map so it's not added again
+                            return updatedDoc;
+                        }
+                        return item;
+                    });
+
+                    // Any remaining docs in the map are new. Add them to the front.
+                    const newItems = [...Array.from(savedDocsMap.values()), ...updatedItems];
+                    
+                    return { ...p, items: newItems };
+                }
+                return p;
+            })
+        }));
+    });
+    setBatchEditingInfo(null);
+    setNewlyAddedDocsInfo({ docNames: docs.map(d => d.name), projectId });
+    showToast(t('toasts.docsSaved', { count: docs.length }));
+  };
+  
+  const handleSaveDocument = (doc: Document) => {
+      const { projectId } = editingDocumentInfo || {};
+      if (!projectId) return;
+
+      setWorkspacesState(prev => prev.map(ws => ({
+          ...ws,
+          projects: ws.projects.map(p => {
+              if (p.id === projectId) {
+                  const updatedItems = p.items.map(item => {
+                      // FIX: When creating the updated document object inline, its `status` type could be widened
+                      // to a generic `string` by TypeScript. By creating an explicitly typed `Document` constant
+                      // first, we ensure the `status` property retains its specific literal type ('saved').
+                      if (item.type === 'document' && item.name === editingDocumentInfo?.name) {
+                          const savedDoc: Document = { ...doc, status: 'saved' };
+                          return savedDoc;
+                      }
+                      return item;
+                  });
+                  return { ...p, items: updatedItems };
+              }
+              return p;
+          })
+      })));
+      setEditingDocumentInfo(null);
+      setNewlyAddedDocsInfo({ docNames: [doc.name], projectId });
+      showToast(t('toasts.docSaved'));
+  };
+
+  const handleRequestDeleteDocument = (doc: EnrichedDocument) => {
+    setDocumentToDelete(doc);
+  };
+
+  const confirmDeleteDocument = () => {
+    if (!documentToDelete) return;
+
+    setWorkspacesState(prev => {
+        return prev.map(ws => {
+            return {
+                ...ws,
+                projects: ws.projects.map(p => {
+                    if (p.id === documentToDelete.projectId) {
+                        const newItems = p.items.map(item => {
+                            if (item.type === 'document' && item.name === documentToDelete.name) {
+                                const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
+                                return trashedDoc;
+                            }
+                            return item;
+                        });
+                        return { ...p, items: newItems };
+                    }
+                    return p;
+                })
+            };
+        });
+    });
+
+    showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
+    setDocumentToDelete(null);
+  };
+
+  const handleRequestDeleteBatch = (batch: ScannedBatch) => {
+      setBatchToDelete(batch);
+  };
+
+  const confirmDeleteBatch = () => {
+      if (!batchToDelete) return;
+
+      setScannedBatches(prev => prev.filter(batch => batch.id !== batchToDelete.id));
+
+      showToast(t('toasts.batchDeleted', { count: batchToDelete.documents.length }));
+      setBatchToDelete(null);
+  };
+
+  const selectedWorkspace = useMemo(() => workspaces.find(ws => ws.id === selectedWorkspaceId), [workspaces, selectedWorkspaceId]);
+  const selectedProject = useMemo(() => selectedWorkspace?.projects.find(p => p.id === selectedProjectId), [selectedWorkspace, selectedProjectId]);
+
+  const batchesForCurrentProject = useMemo(() => {
+    return scannedBatches.filter(batch => batch.projectId === selectedProjectId);
+  }, [scannedBatches, selectedProjectId]);
+
   if (!isLoggedIn) {
-    return (
-      <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-        <div className="w-full max-w-[390px] h-[844px] bg-white flex flex-col shadow-2xl rounded-3xl overflow-hidden">
-            <Login onLogin={handleLogin} t={t} />
-        </div>
-      </div>
-    );
+    return <Login onLogin={handleLogin} t={t} />;
   }
 
-  if (!isProjectConfirmed) {
-    return (
-        <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-            <ProjectSelectionPage
-              projects={allProjects}
-              onConfirmProject={handleProjectSelectionConfirm}
-              user={user} t={t}
+  let currentPage: React.ReactNode;
+
+  if (!isProjectConfirmed || !selectedProject) {
+    const allProjects = workspaces.flatMap(ws => ws.projects);
+    currentPage = (
+      <ProjectSelectionPage
+        projects={allProjects}
+        onConfirmProject={handleConfirmProject}
+        user={user}
+        t={t}
+        onLogout={handleLogout}
+      />
+    );
+  } else if (batchEditingInfo) {
+    currentPage = (
+        <BatchEditDocumentPage
+            documents={batchEditingInfo.docs}
+            user={user}
+            onBack={handleNavigateBack}
+            onSave={handleSaveDocuments}
+            onSetDirty={setIsPageDirty}
+            t={t}
+            onLogout={handleLogout}
+        />
+    );
+  } else if (editingDocumentInfo) {
+      currentPage = (
+          <EditDocumentPage
+              document={editingDocumentInfo}
+              user={user}
+              onBack={handleNavigateBack}
+              onSave={handleSaveDocument}
+              onSetDirty={setIsPageDirty}
+              t={t}
               onLogout={handleLogout}
-            />
-        </div>
+          />
+      );
+  } else {
+    currentPage = (
+       <div className="h-screen w-full font-sans">
+          <HomePage
+              user={user}
+              project={selectedProject}
+              scannedBatches={batchesForCurrentProject}
+              onBack={handleBackToProjectSelection}
+              onFilesSelectedForProcessing={handleStartProcessingBatch}
+              onDocumentClick={handleViewDocument}
+              onBatchClick={handleViewBatch}
+              t={t}
+              onLogout={handleLogout}
+              newlyAddedDocsInfo={newlyAddedDocsInfo}
+              newlyAddedBatchInfo={newlyAddedBatchInfo}
+              onDeleteDocument={handleRequestDeleteDocument}
+              onDeleteBatch={handleRequestDeleteBatch}
+          />
+      </div>
     );
   }
 
   return (
-    <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-       {uploadingState && (
-        <UploadingProgressModal
-          totalFiles={uploadingState.files.length}
-          progress={overallProgress}
-          t={t}
-        />
-       )}
-       <NavigationConfirmationModal isOpen={!!navigationTarget} onConfirm={confirmNavigation} onCancel={cancelNavigation} t={t} />
-       {toast && <Toast message={toast.message} onClose={() => setToast(null)} />}
-      <div className="relative w-full max-w-[390px] h-[844px] bg-white flex flex-col shadow-2xl rounded-3xl overflow-hidden">
-        <main className="flex-1 overflow-y-auto no-scrollbar">
-          {renderPage()}
-        </main>
-      </div>
-    </div>
+    <>
+      {toast && <Toast message={toast.message} onClose={() => setToast(null)} />}
+      <NavigationConfirmationModal isOpen={!!navigationTarget} onConfirm={confirmNavigation} onCancel={cancelNavigation} t={t} />
+      <ConfirmationModal
+        isOpen={!!documentToDelete}
+        onClose={() => setDocumentToDelete(null)}
+        onConfirm={confirmDeleteDocument}
+        title={t('modals.deleteDoc.title')}
+        message={t('modals.deleteDoc.message', { name: documentToDelete?.name || '' })}
+        confirmButtonText={t('delete')}
+        cancelButtonText={t('cancel')}
+      />
+      <ConfirmationModal
+        isOpen={!!batchToDelete}
+        onClose={() => setBatchToDelete(null)}
+        onConfirm={confirmDeleteBatch}
+        title={t('modals.deleteBatch.title')}
+        message={t('modals.deleteBatch.message', { count: batchToDelete?.documents.length || 0 })}
+        confirmButtonText={t('delete')}
+        cancelButtonText={t('cancel')}
+      />
+      {currentPage}
+    </>
   );
 };
 

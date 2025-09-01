@@ -1,10 +1,10 @@
 
-
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FileIcon } from '../icons/FileIcon';
-import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
-import { ChevronRightIcon } from '../icons/ChevronRightIcon';
-import { Document as AppDocument, Uploader } from '../../App';
+import { Document as AppDocument, ScannedBatch } from '../../App';
+import { MoreVerticalIcon } from '../icons/MoreVerticalIcon';
+import { DownloadIcon } from '../icons/DownloadIcon';
+import { TrashIcon } from '../icons/TrashIcon';
 
 // Extended document type for UI display
 export type EnrichedDocument = AppDocument & {
@@ -13,113 +13,258 @@ export type EnrichedDocument = AppDocument & {
     projectId: string;
 };
 
+export type DisplayItem = EnrichedDocument | ScannedBatch;
+
 interface RecentDocumentsProps {
-    documents: EnrichedDocument[];
-    onSeeAll: () => void;
-    onView: (doc: EnrichedDocument) => void;
+    items: DisplayItem[];
+    onViewDocument: (doc: EnrichedDocument) => void;
+    onViewBatch: (batch: ScannedBatch) => void;
+    onDeleteDocument: (doc: EnrichedDocument) => void;
+    onDeleteBatch: (batch: ScannedBatch) => void;
     t: (key: string, vars?: Record<string, string | number>) => string;
+    sessionNewDocs: Set<string>;
+    sessionNewBatches: Set<string>;
+    projectName: string;
 }
 
-const RecentDocuments: React.FC<RecentDocumentsProps> = ({ documents, onSeeAll, onView, t }) => {
-    const scrollContainerRef = useRef<HTMLDivElement>(null);
-    const [showLeftArrow, setShowLeftArrow] = useState(false);
-    const [showRightArrow, setShowRightArrow] = useState(false);
+// Helper to check if item is a ScannedBatch
+const isScannedBatch = (item: DisplayItem): item is ScannedBatch => {
+    return 'status' in item && (item.status === 'processing' || item.status === 'processed');
+};
 
-    const checkArrows = () => {
-        const container = scrollContainerRef.current;
-        if (!container) return;
-        const { scrollLeft, scrollWidth, clientWidth } = container;
-        setShowLeftArrow(scrollLeft > 5); // Add a small buffer
-        setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 5); // Add a small buffer
-    };
+const ScannedBatchCard: React.FC<{
+    batch: ScannedBatch;
+    onClick: (batch: ScannedBatch) => void;
+    onDelete: (batch: ScannedBatch) => void;
+    t: (key: string, vars?: Record<string, string | number>) => string;
+    isNew: boolean;
+    projectName: string;
+}> = ({ batch, onClick, onDelete, t, isNew, projectName }) => {
+    const isProcessing = batch.status === 'processing';
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    const statusText = isProcessing ? t('homePage.processing') : t('homePage.processed');
+    const statusBgColor = isProcessing ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800';
+    const cursorClass = isProcessing ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50';
+    const disabledClass = isProcessing ? 'opacity-70' : '';
+    const highlightClass = isNew ? 'highlight-new-batch' : '';
 
     useEffect(() => {
-        const container = scrollContainerRef.current;
-        if (container) {
-            checkArrows();
-            container.addEventListener('scroll', checkArrows, { passive: true });
-            const resizeObserver = new ResizeObserver(checkArrows);
-            resizeObserver.observe(container);
-            return () => {
-                container.removeEventListener('scroll', checkArrows);
-                resizeObserver.disconnect();
-            };
-        }
-    }, [documents]); // Re-check when documents change
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsMenuOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
 
-    const handleScroll = (direction: 'left' | 'right') => {
-        const container = scrollContainerRef.current;
-        if (container) {
-            const scrollAmount = container.offsetWidth * 0.8;
-            container.scrollBy({
-                left: direction === 'left' ? -scrollAmount : scrollAmount,
-                behavior: 'smooth',
-            });
+    const handleMenuToggle = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setIsMenuOpen(prev => !prev);
+    };
+
+    const handleDelete = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onDelete(batch);
+        setIsMenuOpen(false);
+    }
+    
+    const handleDownload = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        downloadCSV(`batch_${batch.id}`);
+        setIsMenuOpen(false);
+    }
+
+    const handleClick = () => {
+        if (!isProcessing) {
+            onClick(batch);
         }
     };
 
     return (
-        <section>
-            <div className="flex justify-between items-baseline mb-4">
-                <h2 className="text-3xl font-semibold">{t('homePage.aiScannedRecent')}</h2>
-                <button 
-                    onClick={onSeeAll}
-                    className="text-base font-medium text-gray-500 hover:text-gray-900 hover:underline transition-colors"
-                >
-                    {t('homePage.seeAll')}
-                </button>
+        <div 
+            onClick={handleClick}
+            className={`bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex items-center justify-between transition-colors ${cursorClass} ${disabledClass} ${highlightClass}`}
+        >
+            <div className="flex items-center gap-4 overflow-hidden">
+                <FileIcon className="h-6 w-6 text-gray-400 flex-shrink-0" />
+                <div className="overflow-hidden">
+                    <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-base text-gray-900 truncate">{t('homePage.scannedDocuments')}</h3>
+                        {isNew && (
+                            <span className="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0">{t('new')}</span>
+                        )}
+                    </div>
+                    <p className="text-sm text-gray-500 truncate">
+                        <span>{projectName}</span>
+                        <span className="mx-1.5">·</span>
+                        <span>{t('homePage.fileCount', { count: batch.documents.length })}</span>
+                    </p>
+                    <p className="text-sm text-gray-500 truncate">{t('scanDate')}: {batch.createdAt}</p>
+                </div>
             </div>
-            <div className="relative">
-                <div
-                    ref={scrollContainerRef}
-                    className="flex gap-6 overflow-x-auto pb-4"
-                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                >
-                    {documents.length === 0 ? (
-                        <div className="w-full text-center py-10 bg-gray-50 rounded-lg">
-                            <p className="text-base text-gray-500">{t('homePage.noRecentDocs')}</p>
-                            <p className="text-sm text-gray-400">{t('homePage.uploadToStart')}</p>
-                        </div>
-                    ) : (
-                        documents.map((doc, index) => (
-                            <div 
-                                key={`${doc.name}-${index}`} 
-                                onClick={() => onView(doc)}
-                                className={`bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden group transition-all duration-200 hover:shadow-lg hover:-translate-y-1 w-64 flex-shrink-0 cursor-pointer`}
-                            >
-                                <div className="p-4 flex-grow flex flex-col">
-                                    <h3 className="font-bold text-lg text-gray-800 truncate" title={doc.name}>{doc.name}</h3>
-                                    <div className="text-sm text-gray-500 mt-2 space-y-1 flex-grow">
-                                        <p>{t('homePage.scanDate')}: {doc.scanDate}</p>
-                                        <p>{t('homePage.pageCount')}: {doc.pageCount}</p>
-                                    </div>
-                                </div>
-                                <div className="p-3 border-t border-gray-200 flex items-center gap-3 bg-white">
-                                    <div className="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center text-xs font-bold text-gray-600 flex-shrink-0">
-                                        {doc.uploader.initials}
-                                    </div>
-                                    <span className="text-base font-medium text-gray-800 truncate">{doc.uploader.name}</span>
-                                </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+                 {isProcessing && <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-900"></div>}
+                <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${statusBgColor}`}>{statusText}</span>
+                {!isProcessing && (
+                    <div className="relative">
+                        <button onClick={handleMenuToggle} className="p-2 text-gray-500 rounded-full hover:bg-gray-200">
+                            <MoreVerticalIcon />
+                        </button>
+                        {isMenuOpen && (
+                            <div ref={menuRef} className="absolute top-full right-0 mt-1 w-48 bg-white rounded-lg shadow-xl border border-gray-200 z-10 animate-slide-in-up" style={{ animationDuration: '0.2s' }}>
+                                <ul className="py-1">
+                                    <li>
+                                        <button onClick={handleDownload} className="w-full text-left flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                            <DownloadIcon className="w-4 h-4" />
+                                            <span>ดาวน์โหลด .CSV</span>
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <button onClick={handleDelete} className="w-full text-left flex items-center gap-3 px-4 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700">
+                                            <TrashIcon className="w-4 h-4" />
+                                            <span>ลบชุดเอกสาร</span>
+                                        </button>
+                                    </li>
+                                </ul>
                             </div>
-                        ))
+                        )}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const downloadCSV = (docName: string) => {
+  const csvContent = ""; // Blank as requested
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  if (link.download !== undefined) {
+    const url = URL.createObjectURL(blob);
+    const filename = docName.includes('.') ? docName.split('.').slice(0, -1).join('.') : docName;
+    link.setAttribute('href', url);
+    link.setAttribute('download', `${filename}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+};
+
+
+const DocumentCard: React.FC<{
+    doc: EnrichedDocument;
+    onClick: (doc: EnrichedDocument) => void;
+    onDelete: (doc: EnrichedDocument) => void;
+    // FIX: Corrected the type for the 't' function prop to allow passing variables for translation, which was causing a type error.
+    t: (key: string, vars?: Record<string, string | number>) => string;
+    isNew: boolean;
+}> = ({ doc, onClick, onDelete, t, isNew }) => {
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setIsMenuOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
+
+    const handleMenuToggle = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setIsMenuOpen(prev => !prev);
+    };
+
+    const handleDelete = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onDelete(doc);
+        setIsMenuOpen(false);
+    }
+    
+    const handleDownload = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        downloadCSV(doc.name);
+        setIsMenuOpen(false);
+    }
+
+    return (
+    <div 
+        onClick={() => onClick(doc)}
+        className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex items-center justify-between cursor-pointer hover:bg-gray-50 transition-colors"
+    >
+        <div className="flex items-center gap-4 overflow-hidden">
+            <FileIcon className="h-6 w-6 text-gray-400 flex-shrink-0" />
+            <div className="overflow-hidden">
+                <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-base text-gray-900 truncate" title={doc.name}>{doc.name}</h3>
+                    {isNew && (
+                        <span className="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0">{t('new')}</span>
                     )}
                 </div>
-                
-                <button
-                    onClick={() => handleScroll('left')}
-                    className={`absolute left-0 top-1/2 -translate-y-1/2 -ml-4 bg-white/80 backdrop-blur-sm p-2 rounded-full shadow-md border border-gray-200 hover:bg-white transition-opacity duration-300 ${showLeftArrow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-                    aria-label={t('projectsPage.prevPage')}
-                >
-                    <ChevronLeftIcon className="h-6 w-6 text-gray-700" />
-                </button>
+                <p className="text-sm text-gray-500 truncate">
+                    <span>{doc.projectName}</span>
+                    <span className="mx-1.5">·</span>
+                    <span>{t('homePage.fileCount', { count: 1 })}</span>
+                </p>
+                <p className="text-sm text-gray-500 truncate">{t('scanDate')}: {doc.scanDate}</p>
+            </div>
+        </div>
+        <div className="relative flex-shrink-0">
+            <button onClick={handleMenuToggle} className="p-2 text-gray-500 rounded-full hover:bg-gray-200">
+                <MoreVerticalIcon />
+            </button>
+             {isMenuOpen && (
+                <div ref={menuRef} className="absolute top-full right-0 mt-1 w-48 bg-white rounded-lg shadow-xl border border-gray-200 z-10 animate-slide-in-up" style={{ animationDuration: '0.2s' }}>
+                    <ul className="py-1">
+                        <li>
+                            <button onClick={handleDownload} className="w-full text-left flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                <DownloadIcon className="w-4 h-4" />
+                                <span>ดาวน์โหลด .CSV</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button onClick={handleDelete} className="w-full text-left flex items-center gap-3 px-4 py-2 text-sm text-red-600 hover:bg-red-50 hover:text-red-700">
+                                <TrashIcon className="w-4 h-4" />
+                                <span>ลบเอกสาร</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            )}
+        </div>
+    </div>
+    );
+};
 
-                <button
-                    onClick={() => handleScroll('right')}
-                    className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-4 bg-white/80 backdrop-blur-sm p-2 rounded-full shadow-md border border-gray-200 hover:bg-white transition-opacity duration-300 ${showRightArrow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-                    aria-label={t('projectsPage.nextPage')}
-                >
-                    <ChevronRightIcon className="h-6 w-6 text-gray-700" />
-                </button>
+
+const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument, onViewBatch, onDeleteDocument, onDeleteBatch, t, sessionNewDocs, sessionNewBatches, projectName }) => {
+    return (
+        <section>
+            <h2 className="text-xl font-bold text-gray-800 mb-2 px-1 md:text-3xl md:text-left md:mb-6">{t('homePage.aiScannedRecent')}</h2>
+            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-6">
+                {items.length === 0 ? (
+                    <div className="w-full text-center py-10 bg-white rounded-lg shadow-sm md:col-span-full">
+                        <p className="text-base text-gray-500">{t('homePage.noRecentDocs')}</p>
+                        <p className="text-sm text-gray-400">{t('homePage.uploadToStart')}</p>
+                    </div>
+                ) : (
+                    items.map((item, index) => {
+                       if (isScannedBatch(item)) {
+                            const isNew = sessionNewBatches.has(item.id);
+                            return <ScannedBatchCard key={item.id} batch={item} onClick={onViewBatch} onDelete={onDeleteBatch} t={t} isNew={isNew} projectName={projectName} />;
+                        } else {
+                            const doc = item as EnrichedDocument;
+                            const isNew = sessionNewDocs.has(doc.name);
+                            return <DocumentCard key={`${doc.name}-${index}`} doc={doc} onClick={onViewDocument} onDelete={onDeleteDocument} t={t} isNew={isNew} />;
+                        }
+                    })
+                )}
             </div>
         </section>
     );

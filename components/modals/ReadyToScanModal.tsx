@@ -1,5 +1,3 @@
-
-
 import React from 'react';
 import { CloseIcon } from '../icons/CloseIcon';
 import { FileIcon } from '../icons/FileIcon';
@@ -107,7 +105,7 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
                 disabled={files.length === 0}
                 className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400"
             >
-                {t('fileUpload.aiScanner', { count: credits })}
+                {t('fileUpload.scanWithAI')}
             </button>
         </div>
       </div>
