@@ -1,0 +1,118 @@
+
+
+import React from 'react';
+import { CloseIcon } from '../icons/CloseIcon';
+import { FileIcon } from '../icons/FileIcon';
+import { TrashIcon } from '../icons/TrashIcon';
+import { PlusIcon } from '../icons/PlusIcon';
+
+interface ReadyToScanModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  files: File[];
+  onFilesChange: (files: File[]) => void;
+  onConfirmScan: (files: File[]) => void;
+  onAddFilesClick: () => void;
+  initialUploadSource: 'camera' | 'file' | null;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}
+
+const formatBytes = (bytes: number, decimals = 2) => {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+};
+
+const FileListItem: React.FC<{ file: File; onRemove: () => void; }> = ({ file, onRemove }) => (
+    <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div className="flex items-center gap-3 min-w-0">
+            <FileIcon className="h-6 w-6 text-gray-400 flex-shrink-0" />
+            <div className="min-w-0">
+                <p className="font-semibold text-gray-800 truncate" title={file.name}>{file.name}</p>
+                <p className="text-sm text-gray-500">{formatBytes(file.size)}</p>
+            </div>
+        </div>
+        <button onClick={onRemove} className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-100 rounded-full transition-colors flex-shrink-0">
+            <TrashIcon />
+        </button>
+    </div>
+);
+
+const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
+  isOpen,
+  onClose,
+  files,
+  onFilesChange,
+  onConfirmScan,
+  onAddFilesClick,
+  initialUploadSource,
+  t,
+}) => {
+  if (!isOpen) return null;
+
+  const handleRemoveFile = (indexToRemove: number) => {
+    const newFiles = files.filter((_, index) => index !== indexToRemove);
+    onFilesChange(newFiles);
+    // If all files are removed, close the modal.
+    if (newFiles.length === 0) {
+        onClose();
+    }
+  };
+
+  const handleConfirm = () => {
+      if (files.length > 0) {
+          onConfirmScan(files);
+      }
+  };
+  
+  const credits = files.length; // Assuming 1 credit per file
+  
+  const addMoreButtonText = initialUploadSource === 'camera'
+    ? t('uploadModal.camera')
+    : t('uploadModal.selectFile');
+
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[100]" onClick={onClose}>
+      <div 
+        className="bg-white rounded-2xl shadow-2xl p-6 w-[350px] flex flex-col gap-4 animate-slide-in-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex justify-between items-center">
+          <h2 className="text-2xl font-bold text-gray-900">{t('fileUpload.readyToScanTitle')}</h2>
+          <button onClick={onClose} className="p-1 rounded-full text-gray-400 hover:bg-gray-100">
+            <CloseIcon />
+          </button>
+        </div>
+        
+        <div className="max-h-64 overflow-y-auto space-y-2 pr-2 -mr-2 no-scrollbar">
+            {files.map((file, index) => (
+                <FileListItem key={`${file.name}-${index}-${file.lastModified}`} file={file} onRemove={() => handleRemoveFile(index)} />
+            ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 mt-2">
+            <button 
+                onClick={onAddFilesClick}
+                className="flex items-center justify-center gap-2 w-full bg-white text-gray-800 font-semibold py-3 px-4 rounded-lg border border-gray-300 hover:bg-gray-100 transition-colors text-base"
+            >
+                <PlusIcon />
+                {addMoreButtonText}
+            </button>
+            <button 
+                onClick={handleConfirm}
+                disabled={files.length === 0}
+                className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400"
+            >
+                {t('fileUpload.aiScanner', { count: credits })}
+            </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ReadyToScanModal;

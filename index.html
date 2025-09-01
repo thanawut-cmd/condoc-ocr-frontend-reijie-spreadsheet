@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>คอนด็อค เอไอ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^19.1.1",
+    "react-dom/": "https://esm.sh/react-dom@^19.1.1/",
+    "react/": "https://esm.sh/react@^19.1.1/"
+  }
+}
+</script>
+<style>
+  .card-spotlight {
+    position: relative;
+    overflow: hidden;
+  }
+  .card-spotlight::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at var(--mouse-x) var(--mouse-y),
+      var(--spotlight-color) 0%,
+      transparent 50%
+    );
+    opacity: 0;
+    transition: opacity 0.3s ease-out;
+  }
+  .card-spotlight:hover::before {
+    opacity: 1;
+  }
+  
+  .highlight-new {
+    animation: highlight-and-fade 2.5s ease-out forwards;
+  }
+  
+  @keyframes highlight-and-fade {
+    from {
+      background-color: rgba(252, 211, 77, 0.4);
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+
+  @keyframes slide-in-right {
+    from {
+      transform: translateX(100%);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  .animate-slide-in-right {
+    animation: slide-in-right 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  }
+  
+  .gradient-border-box {
+      position: relative;
+      background: #F8FAFC; /* Inner background color slate-50 */
+      border-radius: 1rem;
+      z-index: 1;
+    }
+    .gradient-border-box::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -2px; /* Controls border thickness */
+      background: linear-gradient(160deg, #fde047, #f59e0b, #ef4444, #a855f7, #6366f1);
+      border-radius: inherit; /* Match parent's border-radius */
+    }
+    
+  @keyframes slide-in-up {
+    from {
+      transform: translateY(2rem);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  .animate-slide-in-up {
+    animation: slide-in-up 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  }
+
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .no-scrollbar::-webkit-scrollbar {
+      display: none;
+  }
+
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .no-scrollbar {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+</style>
+</head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+  </body>
+</html>

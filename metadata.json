@@ -1,0 +1,7 @@
+{
+  "name": "Copy of Copy of 03.2.1  ACC Passport \"No Profile\" White Header",
+  "description": "PassportOwner",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
