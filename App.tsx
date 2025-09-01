@@ -3,8 +3,12 @@ import Login from './components/Login';
 import HomePage from './components/pages/HomePage';
 import { ProjectIcon } from './components/icons/ProjectIcon';
 import ProjectSelectionPage from './components/ProjectSelectionModal';
+import WorkspaceSelectionPage from './components/WorkspaceSelectionModal';
 import EditDocumentPage, { BatchEditDocumentPage } from './components/pages/EditDocumentPage';
 import { translations } from './lib/i18n';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import CallbackHandler from './components/OAuth/CallbackHandler';
+import { apiService } from './lib/api';
 
 
 // --- Uploading Progress Modal ---
@@ -253,14 +257,29 @@ const NoProjectSelected: React.FC<{ t: (key: string) => string }> = ({ t }) => (
 );
 
 
-const App: React.FC = () => {
-  const [user, setUser] = useState<User>({ name: 'Nattira Bam', avatarUrl: 'https://images.pexels.com/photos/415829/pexels-photo-415829.jpeg?auto=compress&cs=tinysrgb&w=128&h=128&dpr=2' });
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
+const AppContent: React.FC = () => {
+  const { user: authUser, isAuthenticated, isLoading, logout } = useAuth();
+  
+  // Convert authUser to app User format
+  const user = useMemo((): User => {
+    if (authUser) {
+      return {
+        name: authUser.name,
+        avatarUrl: authUser.picture
+      };
+    }
+    return { name: 'Guest', avatarUrl: '' };
+  }, [authUser]);
+  const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(false);
   const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
   
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspacesLoading, setWorkspacesLoading] = useState<boolean>(false);
+  const [workspacesError, setWorkspacesError] = useState<string | null>(null);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [workspaceCredits, setWorkspaceCredits] = useState<number>(0);
+  const [creditsLoading, setCreditsLoading] = useState<boolean>(false);
   
   const [currentPage, setCurrentPage] = useState<'home' | 'documents'>('home');
   const [animateHomePage, setAnimateHomePage] = useState(true);
@@ -313,40 +332,92 @@ const App: React.FC = () => {
     setToast({ message });
   };
 
-
-  useEffect(() => {
+  // Load workspaces from API
+  const loadWorkspaces = async () => {
+    if (!isAuthenticated) return;
+    
+    setWorkspacesLoading(true);
+    setWorkspacesError(null);
+    
     try {
-        const savedState = localStorage.getItem(WORKSPACES_KEY);
-        // When loading, we use mock data as a base to re-insert the icon components,
-        // as they cannot be stored in JSON.
-        const loadedWorkspacesData = savedState ? JSON.parse(savedState) : null;
+      const apiWorkspaces = await apiService.getUserWorkspaces();
+      
+      // Transform API response to app format
+      const transformedWorkspaces: Workspace[] = apiWorkspaces.map((workspace: any) => ({
+        id: workspace.id,
+        name: workspace.name,
+        avatarUrl: `https://placehold.co/32x32/000000/ffffff?text=${workspace.name.charAt(0)}`,
+        projects: workspace.projects.map((project: any) => ({
+          id: project.id,
+          name: project.name,
+          description: project.description,
+          icon: <ProjectIcon className="h-5 w-5 text-gray-500"/>,
+          items: [], // Will be populated later if needed
+          lastUsed: 'ใช้งานล่าสุดไม่ทราบ'
+        }))
+      }));
+      
+      setWorkspaces(transformedWorkspaces);
+      
+      // Auto-select workspace if user has only one
+      if (transformedWorkspaces.length === 1) {
+        const workspace = transformedWorkspaces[0];
+        setSelectedWorkspaceId(workspace.id);
+        setIsWorkspaceConfirmed(true);
         
-        if (loadedWorkspacesData) {
-            const rehydratedWorkspaces = loadedWorkspacesData.map((ws: Omit<Workspace, 'projects'> & { projects: Omit<Project, 'icon' | 'lastUsed'>[] }) => ({
-                ...ws,
-                projects: ws.projects.map(p => {
-                    const mockProject = mockWorkspaces.flatMap(mws => mws.projects).find(mp => mp.id === p.id);
-                    return {
-                        ...p,
-                        icon: mockProject ? mockProject.icon : <ProjectIcon className="h-5 w-5 text-gray-500"/>,
-                        lastUsed: mockProject ? mockProject.lastUsed : 'N/A'
-                    };
-                })
-            }));
-            setWorkspaces(rehydratedWorkspaces);
-        } else {
-            setWorkspaces(mockWorkspaces);
+        // Load credits for auto-selected workspace
+        loadWorkspaceCredits(workspace.id);
+        
+        // If workspace has only one project, auto-select it too
+        if (workspace.projects.length === 1) {
+          setSelectedProjectId(workspace.projects[0].id);
+          setIsProjectConfirmed(true);
         }
+      }
+      
+    } catch (error) {
+      console.error('Failed to load workspaces:', error);
+      setWorkspacesError('Failed to load workspaces');
+      
+      // Fallback to mock data on error
+      setWorkspaces(mockWorkspaces);
+    } finally {
+      setWorkspacesLoading(false);
+    }
+  };
 
+
+  // Load workspace data when authentication status changes
+  useEffect(() => {
+    if (isAuthenticated && !isLoading) {
+      loadWorkspaces();
+    } else if (!isAuthenticated) {
+      // Clear workspace data when not authenticated
+      setWorkspaces([]);
+      setIsWorkspaceConfirmed(false);
+      setIsProjectConfirmed(false);
+      setSelectedWorkspaceId(null);
+      setSelectedProjectId(null);
+    }
+  }, [isAuthenticated, isLoading]);
+
+  // Handle default project restoration separately
+  useEffect(() => {
+    // Only restore default project if user was already authenticated before this session
+    // Check if we're coming from OAuth callback by looking for cleared URL params
+    const isFromOAuthCallback = window.location.search === '' && 
+                               sessionStorage.getItem('justLoggedIn') === 'true';
+    
+    if (isAuthenticated && !isLoading && workspaces.length > 0 && !isFromOAuthCallback) {
         const defaultProjectId = localStorage.getItem(DEFAULT_PROJECT_KEY);
         if (defaultProjectId) {
             let found = false;
-            const workspacesToSearch = loadedWorkspacesData || mockWorkspaces;
-            for (const ws of workspacesToSearch) {
+            for (const ws of workspaces) {
                 const proj = ws.projects.find(p => p.id === defaultProjectId);
                 if (proj) {
                     setSelectedWorkspaceId(ws.id);
                     setSelectedProjectId(proj.id);
+                    setIsWorkspaceConfirmed(true);
                     setIsProjectConfirmed(true);
                     found = true;
                     break;
@@ -356,11 +427,13 @@ const App: React.FC = () => {
                 localStorage.removeItem(DEFAULT_PROJECT_KEY);
             }
         }
-    } catch (e) {
-        console.error("Failed to load workspace data", e);
-        setWorkspaces(mockWorkspaces);
     }
-  }, []);
+    
+    // Clear the flag after checking
+    if (isFromOAuthCallback) {
+        sessionStorage.removeItem('justLoggedIn');
+    }
+  }, [isAuthenticated, isLoading, workspaces]);
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -451,17 +524,17 @@ const App: React.FC = () => {
   };
 
   const handleLogin = () => {
-    localStorage.setItem(IS_LOGGED_IN_KEY, 'true');
-    setIsLoggedIn(true);
+    // Login is now handled by AuthContext
+    // This function is kept for backward compatibility but doesn't need implementation
   };
 
-  const performLogout = () => {
-    localStorage.removeItem(IS_LOGGED_IN_KEY);
+  const performLogout = async () => {
+    await logout();
     localStorage.removeItem(DEFAULT_PROJECT_KEY);
     setSelectedWorkspaceId(null);
     setSelectedProjectId(null);
+    setIsWorkspaceConfirmed(false);
     setIsProjectConfirmed(false);
-    setIsLoggedIn(false);
     setCurrentPage('home');
   };
   
@@ -518,6 +591,36 @@ const App: React.FC = () => {
         setIsProjectConfirmed(false);
     }
   };
+
+  const handleBackToWorkspaceSelection = () => {
+    setIsProjectConfirmed(false);
+    setIsWorkspaceConfirmed(false);
+    setSelectedWorkspaceId(null);
+    setSelectedProjectId(null);
+  };
+
+  // Load workspace credits
+  const loadWorkspaceCredits = async (workspaceId: string) => {
+    setCreditsLoading(true);
+    try {
+      const credits = await apiService.getWorkspaceCredits(workspaceId);
+      setWorkspaceCredits(credits);
+    } catch (error) {
+      console.error('Failed to load workspace credits:', error);
+      setWorkspaceCredits(0);
+    } finally {
+      setCreditsLoading(false);
+    }
+  };
+
+  const handleWorkspaceSelectionConfirm = (workspaceId: string) => {
+    setSelectedWorkspaceId(workspaceId);
+    setIsWorkspaceConfirmed(true);
+    setIsProjectConfirmed(false); // Reset project confirmation
+    setSelectedProjectId(null);
+    // Load credits for selected workspace
+    loadWorkspaceCredits(workspaceId);
+  };
   
   const confirmNavigation = () => {
     if (!navigationTarget) return;
@@ -558,18 +661,14 @@ const App: React.FC = () => {
   };
   
   const handleProjectSelectionConfirm = (projectId: string, setAsDefault: boolean) => {
-    const targetWorkspace = workspaces.find(ws => ws.projects.some(p => p.id === projectId));
-    if (targetWorkspace) {
-        setSelectedWorkspaceId(targetWorkspace.id);
-        setSelectedProjectId(projectId);
-        setIsProjectConfirmed(true);
-        if (setAsDefault) {
-            localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
-        } else {
-            // Remove default if it was this one
-            if (localStorage.getItem(DEFAULT_PROJECT_KEY) === projectId) {
-                localStorage.removeItem(DEFAULT_PROJECT_KEY);
-            }
+    setSelectedProjectId(projectId);
+    setIsProjectConfirmed(true);
+    if (setAsDefault) {
+        localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
+    } else {
+        // Remove default if it was this one
+        if (localStorage.getItem(DEFAULT_PROJECT_KEY) === projectId) {
+            localStorage.removeItem(DEFAULT_PROJECT_KEY);
         }
     }
   };
@@ -656,12 +755,15 @@ const App: React.FC = () => {
     };
     
     const handleFilesSelectedForProcessing = (files: File[], projectId: string) => {
-        setUploadingState({
-            files: files,
-            currentFileIndex: 0,
-            progress: 0,
-            projectId: projectId,
-        });
+        // Don't show progress modal, just stay on current page
+        // Files will be uploaded via API directly in ReadyToScanModal
+        
+        // Refresh workspace credits after upload (credits will be deducted for OCR jobs)
+        if (selectedWorkspaceId) {
+            setTimeout(() => {
+                loadWorkspaceCredits(selectedWorkspaceId);
+            }, 6000); // Wait 6 seconds for worker service to process and deduct credits
+        }
     };
     
     const handleDocumentDelete = (docToDelete: Document, projectId: string) => {
@@ -695,11 +797,18 @@ const App: React.FC = () => {
     };
 
     const allProjects = useMemo(() => workspaces.flatMap(ws => ws.projects), [workspaces]);
+  const currentWorkspaceProjects = useMemo(() => {
+    const workspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
+    return workspace ? workspace.projects : [];
+  }, [workspaces, selectedWorkspaceId]);
 
   const currentWorkspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
   const currentProject = currentWorkspace?.projects.find(p => p.id === selectedProjectId);
 
   const handleNavigateToEdit = (doc: Document) => {
+    // Don't navigate to edit page, just stay on home page
+    return;
+    /*
     if (currentWorkspace && currentProject) {
         const enrichedDoc: EnrichedDocument = {
             ...doc,
@@ -712,6 +821,7 @@ const App: React.FC = () => {
     } else {
         console.error("Cannot navigate to edit page: workspace or project not selected.");
     }
+    */
   };
 
   const renderPage = () => {
@@ -754,6 +864,8 @@ const App: React.FC = () => {
         t={t}
         onLogout={handleLogout}
         onDocumentDelete={handleDocumentDelete}
+        credits={workspaceCredits}
+        onRefreshCredits={() => selectedWorkspaceId && loadWorkspaceCredits(selectedWorkspaceId)}
     />;
   };
 
@@ -764,47 +876,130 @@ const App: React.FC = () => {
           100
       ))
     : 0;
+
+  // Handle OAuth callback
+  const urlParams = new URLSearchParams(window.location.search);
+  const isOAuthCallback = urlParams.has('token') || urlParams.has('accessToken');
   
-  if (!isLoggedIn) {
+  if (isOAuthCallback) {
     return (
-      <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-        <div className="w-full max-w-[390px] h-[844px] bg-white flex flex-col shadow-2xl rounded-3xl overflow-hidden">
+      <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+        <div className="w-full max-w-md h-screen bg-white shadow-2xl flex flex-col overflow-hidden">
+          <CallbackHandler />
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+        <div className="w-full max-w-md h-screen bg-white shadow-2xl flex flex-col overflow-hidden">
+          <div className="flex-1 flex items-center justify-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  
+  if (!isAuthenticated) {
+    return (
+      <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+        <div className="w-full max-w-md h-screen bg-white shadow-2xl flex flex-col overflow-hidden">
             <Login onLogin={handleLogin} t={t} />
         </div>
       </div>
     );
   }
 
+  if (!isWorkspaceConfirmed) {
+    // Show loading state while fetching workspaces
+    if (workspacesLoading) {
+      return (
+        <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+          <div className="w-full max-w-md h-screen bg-white shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex-1 flex items-center justify-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Show error state if workspace loading failed
+    if (workspacesError) {
+      return (
+        <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+          <div className="w-full max-w-md h-screen bg-white shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex-1 flex items-center justify-center p-4">
+              <div className="text-center">
+                <p className="text-red-600 mb-4">{workspacesError}</p>
+                <button 
+                  onClick={loadWorkspaces}
+                  className="bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors"
+                >
+                  ลองใหม่
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+        <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+            <div className="w-full max-w-md h-screen bg-white shadow-2xl overflow-hidden">
+              <WorkspaceSelectionPage
+                workspaces={workspaces}
+                onConfirmWorkspace={handleWorkspaceSelectionConfirm}
+                user={user}
+                t={t}
+                onLogout={handleLogout}
+              />
+            </div>
+        </div>
+    );
+  }
+
   if (!isProjectConfirmed) {
     return (
-        <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-            <ProjectSelectionPage
-              projects={allProjects}
-              onConfirmProject={handleProjectSelectionConfirm}
-              user={user} t={t}
-              onLogout={handleLogout}
-            />
+        <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+            <div className="w-full max-w-md h-screen bg-white shadow-2xl overflow-hidden">
+              <ProjectSelectionPage
+                projects={currentWorkspaceProjects}
+                onConfirmProject={handleProjectSelectionConfirm}
+                user={user} 
+                t={t}
+                onLogout={handleLogout}
+                onBack={workspaces.length > 1 ? handleBackToWorkspaceSelection : undefined}
+                credits={workspaceCredits}
+              />
+            </div>
         </div>
     );
   }
 
   return (
-    <div className="bg-gray-300 min-h-screen flex items-center justify-center p-4 font-sans">
-       {uploadingState && (
-        <UploadingProgressModal
-          totalFiles={uploadingState.files.length}
-          progress={overallProgress}
-          t={t}
-        />
-       )}
+    <div className="bg-[#F2F2F7] min-h-screen flex items-center justify-center font-sans">
+       {/* Removed progress modal - no longer needed */}
        <NavigationConfirmationModal isOpen={!!navigationTarget} onConfirm={confirmNavigation} onCancel={cancelNavigation} t={t} />
        {toast && <Toast message={toast.message} onClose={() => setToast(null)} />}
-      <div className="relative w-full max-w-[390px] h-[844px] bg-white flex flex-col shadow-2xl rounded-3xl overflow-hidden">
+      <div className="relative w-full max-w-md h-screen bg-white flex flex-col overflow-hidden shadow-2xl">
         <main className="flex-1 overflow-y-auto no-scrollbar">
           {renderPage()}
         </main>
       </div>
     </div>
+  );
+};
+
+const App: React.FC = () => {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 };
 

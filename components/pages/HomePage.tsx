@@ -1,8 +1,10 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { apiService } from '../../lib/api';
 import { Project, User, Document, Template } from '../../App';
 import FileUpload from '../home/FileUpload';
 import UploadModal from '../modals/UploadModal';
 import ReadyToScanModal from '../modals/ReadyToScanModal';
+import CameraCapture from '../CameraCapture';
 import { TrashIcon } from '../icons/TrashIcon';
 import { DownloadIcon } from '../icons/DownloadIcon';
 import { ClockIcon } from '../icons/ClockIcon';
@@ -202,15 +204,20 @@ interface HomePageProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
   onDocumentDelete: (doc: Document, projectId: string) => void;
+  credits?: number;
+  onRefreshCredits?: () => void;
 }
 
-const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelectedForProcessing, onDocumentClick, t, onLogout, onDocumentDelete }) => {
+const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelectedForProcessing, onDocumentClick, t, onLogout, onDocumentDelete, credits, onRefreshCredits }) => {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<File[] | null>(null);
   const [uploadSource, setUploadSource] = useState<'camera' | 'file' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
+  const [apiDocuments, setApiDocuments] = useState<any[]>([]);
+  const [ocrJobs, setOcrJobs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -228,6 +235,17 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
       onFilesSelectedForProcessing(filesToScan, project.id);
       setStagedFiles(null);
       setUploadSource(null);
+      // Refresh project data after upload to show new documents
+      setTimeout(() => {
+        fetchProjectData();
+      }, 2000); // Wait 2 seconds for upload to complete
+      
+      // Refresh credits after OCR job starts and worker processes it
+      if (onRefreshCredits) {
+        setTimeout(() => {
+          onRefreshCredits();
+        }, 8000); // Wait 8 seconds for worker service to process and deduct credits
+      }
   };
   
   const handleAddMoreFiles = () => {
@@ -245,7 +263,13 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
 
   const handleCameraClick = () => {
     setUploadSource('camera');
-    cameraInputRef.current?.click();
+    setIsUploadModalOpen(false);
+    setIsCameraOpen(true);
+  };
+
+  const handleCameraCapture = (file: File) => {
+    setStagedFiles([file]);
+    setIsCameraOpen(false);
   };
   
   const handleCloseReadyToScanModal = () => {
@@ -274,7 +298,54 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
     }
   };
 
+  // Fetch documents and OCR jobs from API
+  const fetchProjectData = async () => {
+    try {
+      setIsLoading(true);
+      const [documents, jobs] = await Promise.all([
+        apiService.getProjectDocuments(project.id),
+        apiService.getProjectOcrJobs(project.id)
+      ]);
+      setApiDocuments(documents);
+      setOcrJobs(jobs);
+    } catch (error) {
+      console.error('Failed to fetch project data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProjectData();
+  }, [project.id]);
+
+  // Convert API documents to Document format for display
+  const convertApiDocumentToDocument = (apiDoc: any): Document => {
+    const latestJob = apiDoc.latestOcrJob;
+    const formatDate = (date: string | Date) => {
+      const d = new Date(date);
+      return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()} - ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+    };
+
+    return {
+      type: 'document',
+      name: apiDoc.filename,
+      template: apiDoc.mimeType || 'Unknown',
+      scanDate: formatDate(apiDoc.createdAt),
+      createdAt: formatDate(apiDoc.createdAt),
+      status: latestJob ? (latestJob.status === 'succeeded' ? 'saved' : latestJob.status === 'failed' ? 'new' : 'new') : 'new'
+    };
+  };
+
   const documents = useMemo(() => {
+    // Use API documents if available, otherwise fall back to static data
+    if (apiDocuments.length > 0) {
+      return apiDocuments
+        .map(convertApiDocumentToDocument)
+        .slice(0, 10);
+    }
+
+    // Fallback to existing static logic
     const allDocs: Document[] = [];
     const collectDocs = (items: (Document | Template)[]) => {
         items.forEach(item => {
@@ -290,7 +361,7 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
     allDocs.sort((a, b) => parseScanDate(b.scanDate).getTime() - parseScanDate(a.scanDate).getTime());
     
     return allDocs.slice(0, 10);
-  }, [project.items]);
+  }, [project.items, apiDocuments]);
 
 
   return (
@@ -300,6 +371,7 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
         onBack={onBack}
         user={user}
         onLogout={onLogout}
+        credits={credits}
         t={t}
       />
 
@@ -321,10 +393,14 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
         </div>
         
         <div className="space-y-3">
-            {documents.length > 0 ? (
-                documents.map((doc) => (
+            {isLoading ? (
+                <div className="bg-white rounded-xl p-8 shadow-sm text-center text-gray-500">
+                    <p>กำลังโหลด...</p>
+                </div>
+            ) : documents.length > 0 ? (
+                documents.map((doc, index) => (
                     <ScannedDocument 
-                        key={doc.name} 
+                        key={`${doc.name}-${index}`} 
                         doc={doc} 
                         t={t} 
                         onClick={() => onDocumentClick(doc)}
@@ -350,19 +426,17 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
         onChange={handleFileChange} 
         accept=".jpg,.jpeg,.png,.webp,.pdf" 
       />
-      <input 
-        ref={cameraInputRef} 
-        type="file" 
-        className="hidden" 
-        onChange={handleFileChange} 
-        accept="image/*" 
-        capture="environment" 
-      />
       <UploadModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onSelectFilesClick={handleSelectFilesClick}
         onCameraClick={handleCameraClick}
+        t={t}
+      />
+      <CameraCapture
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onCapture={handleCameraCapture}
         t={t}
       />
       <ReadyToScanModal
@@ -373,6 +447,8 @@ const HomePage: React.FC<HomePageProps> = ({ user, project, onBack, onFilesSelec
         onConfirmScan={handleConfirmScan}
         onAddFilesClick={handleAddMoreFiles}
         initialUploadSource={uploadSource}
+        selectedProjectId={project.id}
+        onRefreshData={fetchProjectData}
         t={t}
       />
        <ConfirmationModal

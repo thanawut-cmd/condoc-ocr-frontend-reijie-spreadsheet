@@ -62,6 +62,14 @@ export const translations = {
       logout: 'Log Out',
     },
     
+    // Workspace Selection Modal
+    workspaceSelection: {
+      title: 'Select Workspace',
+      subtitle: 'Select a workspace to continue.',
+      noWorkspaces: 'No workspaces found',
+      createFirst: 'Create a workspace to get started'
+    },
+    
     // Project Selection Modal
     projectSelection: {
       title: 'Select Project',
@@ -284,6 +292,14 @@ export const translations = {
       credits: 'เครดิต',
       left: 'เหลือ',
       logout: 'ออกจากระบบ',
+    },
+    
+    // Workspace Selection Modal
+    workspaceSelection: {
+      title: 'เลือก Workspace',
+      subtitle: 'เลือก workspace เพื่อดำเนินการต่อ',
+      noWorkspaces: 'ไม่พบ workspace',
+      createFirst: 'สร้าง workspace เพื่อเริ่มต้น',
     },
     
     // Project Selection Modal

@@ -1,11 +1,11 @@
 
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GoogleIcon } from './icons/GoogleIcon';
-import { MobileStatusIcons } from './icons/MobileStatusIcons';
 import { EyeSlashIcon } from './icons/EyeSlashIcon';
 import { EyeIcon } from './icons/EyeIcon';
 import { MicrosoftIcon } from './icons/MicrosoftIcon';
+import { useAuth } from '../contexts/AuthContext';
 
 interface LoginProps {
   onLogin: () => void;
@@ -13,17 +13,28 @@ interface LoginProps {
 }
 
 const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
+  const { login: googleLogin, isLoading: authLoading } = useAuth();
   const [signingInProvider, setSigningInProvider] = useState<null | 'google' | 'microsoft'>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
+  useEffect(() => {
+    // Check for error message from OAuth callback
+    const authError = sessionStorage.getItem('authError');
+    if (authError) {
+      setErrorMessage(authError);
+      sessionStorage.removeItem('authError');
+    }
+  }, []);
+
   const handleGoogleLogin = () => {
-    if (signingInProvider || isLoading) return;
+    if (signingInProvider || isLoading || authLoading) return;
     setSigningInProvider('google');
-    setTimeout(() => { onLogin(); }, 1500);
+    googleLogin();
   };
 
   const handleMicrosoftLogin = () => {
@@ -48,16 +59,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
 
   return (
     <div className="w-full h-full bg-white flex flex-col font-sans">
-      <header className="bg-white text-black px-4 pt-3 pb-3 flex-shrink-0">
-        <div className="flex justify-between items-center text-sm font-semibold">
-          <span className="w-12 text-left">9:41</span>
-          <div className="w-12 flex justify-end">
-            <MobileStatusIcons className="text-black" />
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 flex flex-col p-6 overflow-y-auto no-scrollbar">
+      <main className="flex-1 flex flex-col p-6 pt-8 overflow-y-auto no-scrollbar">
         <div className="mb-8">
             <img 
               src="https://condoc.ai/static/img/condoc-logo-1-2.png" 
@@ -71,11 +73,17 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
           <p className="text-base text-gray-600 mt-2">สวัสดี, ยินดีต้อนรับเข้าสู่ condoc.ai</p>
         </div>
 
+        {errorMessage && (
+          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+            <p className="text-sm text-red-600 font-medium">{errorMessage}</p>
+          </div>
+        )}
+
         <div className="space-y-4 flex flex-col flex-grow">
             <button 
               onClick={handleGoogleLogin}
               className="w-full flex items-center justify-center gap-3 border border-gray-300 bg-white rounded-xl py-3 text-base text-gray-800 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-70 disabled:cursor-wait"
-              disabled={isLoading || !!signingInProvider}
+              disabled={isLoading || authLoading || !!signingInProvider}
             >
               {signingInProvider === 'google' ? <Spinner /> : <GoogleIcon />}
               <span>เข้าสู่ระบบด้วย Google</span>
@@ -84,7 +92,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
             <button 
               onClick={handleMicrosoftLogin}
               className="w-full flex items-center justify-center gap-3 border border-gray-300 bg-white rounded-xl py-3 text-base text-gray-800 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-70 disabled:cursor-wait"
-              disabled={isLoading || !!signingInProvider}
+              disabled={isLoading || authLoading || !!signingInProvider}
             >
               {signingInProvider === 'microsoft' ? <Spinner /> : <MicrosoftIcon />}
               <span>เข้าสู่ระบบด้วย Microsoft</span>
@@ -127,7 +135,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
                 <button 
                   type="submit"
                   className="w-full flex items-center justify-center gap-3 bg-black text-white rounded-xl py-3.5 text-base font-semibold hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-wait"
-                  disabled={isLoading || !!signingInProvider}
+                  disabled={isLoading || authLoading || !!signingInProvider}
                 >
                   {isLoading ? <Spinner /> : <span>เข้าสู่ระบบ</span>}
                 </button>

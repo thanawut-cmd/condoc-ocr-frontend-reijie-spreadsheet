@@ -9,16 +9,21 @@ interface ProjectSelectionPageProps {
   user: User;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
+  onBack?: () => void;
+  credits?: number;
 }
 
-const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout }) => {
+const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits }) => {
   return (
-    <div className="relative w-full max-w-[390px] h-[844px] bg-[#F2F2F7] flex flex-col shadow-2xl rounded-3xl overflow-hidden">
+    <div className="relative w-full h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
       <Header
         title=""
         user={user}
         onLogout={onLogout}
+        showCredits={true}
+        credits={credits}
         t={t}
+        onBack={onBack}
       />
 
       {/* Main Content */}
