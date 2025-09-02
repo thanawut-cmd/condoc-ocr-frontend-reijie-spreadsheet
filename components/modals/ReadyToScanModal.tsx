@@ -16,7 +16,9 @@ interface ReadyToScanModalProps {
   onAddFilesClick: () => void;
   initialUploadSource: 'camera' | 'file' | null;
   selectedProjectId: string;
+  workspaceId: string;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  onRefreshCredits?: () => void;
 }
 
 const formatBytes = (bytes: number, decimals = 2) => {
@@ -52,13 +54,18 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   onAddFilesClick,
   initialUploadSource,
   selectedProjectId,
+  workspaceId,
   t,
+  onRefreshCredits,
 }) => {
-  const [totalCredits, setTotalCredits] = useState<number>(0);
+  const [totalCredits, setTotalCredits] = useState<number>(files.length || 0);
   const [isCalculatingCredits, setIsCalculatingCredits] = useState<boolean>(false);
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
   
   // Calculate total credits needed based on file types
   const calculateCredits = async (filesToCheck: File[]) => {
+    console.log('Calculating credits for files:', filesToCheck.map(f => ({ name: f.name, type: f.type, size: f.size })));
+    
     if (filesToCheck.length === 0) {
       setTotalCredits(0);
       return;
@@ -71,11 +78,16 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
       for (const file of filesToCheck) {
         if (file.type === 'application/pdf') {
           // Analyze PDF file to get page count (without saving)
+          console.log(`Analyzing PDF: ${file.name}`);
           const analysisResponse = await apiService.analyzeFile(selectedProjectId, file);
-          totalCreditsNeeded += analysisResponse.estimatedCredits || 1;
+          console.log(`PDF analysis response:`, analysisResponse);
+          const credits = analysisResponse.estimatedCredits || 1;
+          totalCreditsNeeded += credits;
+          console.log(`PDF ${file.name} needs ${credits} credits`);
         } else {
           // Images = 1 credit each
           totalCreditsNeeded += 1;
+          console.log(`Image ${file.name} needs 1 credit`);
         }
       }
     } catch (error) {
@@ -84,6 +96,7 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
       totalCreditsNeeded = filesToCheck.length;
     }
     
+    console.log(`Total credits needed: ${totalCreditsNeeded}`);
     setTotalCredits(totalCreditsNeeded);
     setIsCalculatingCredits(false);
   };
@@ -92,6 +105,13 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   React.useEffect(() => {
     calculateCredits(files);
   }, [files, selectedProjectId]);
+
+  // Reset processing state when modal opens/closes
+  React.useEffect(() => {
+    if (!isOpen) {
+      setIsProcessing(false);
+    }
+  }, [isOpen]);
 
   const handleRemoveFile = (indexToRemove: number) => {
     const newFiles = files.filter((_, index) => index !== indexToRemove);
@@ -102,12 +122,77 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     }
   };
 
-  const handleConfirm = () => {
-    if (files.length === 0) return;
+  const handleConfirm = async () => {
+    console.log('handleConfirm called', { 
+      filesLength: files.length, 
+      totalCredits, 
+      isProcessing,
+      workspaceId 
+    });
     
-    // Close modal and pass files to parent for processing
-    onClose();
-    onConfirmScan(files);
+    if (files.length === 0 || totalCredits === 0 || isProcessing) return;
+    
+    setIsProcessing(true);
+    
+    try {
+      // Deduct credits first
+      console.log('Calling deductCredits API...');
+      const deductResult = await apiService.deductCredits(workspaceId, totalCredits, `AI Scanner - ${files.length} files`);
+      
+      if (!deductResult.ok) {
+        // Show error message for insufficient credits
+        alert(`เครดิตไม่เพียงพอ ต้องการ ${totalCredits} เครดิต แต่มีเพียง ${deductResult.currentBalance} เครดิต`);
+        setIsProcessing(false);
+        return;
+      }
+      
+      // Refresh credits display
+      if (onRefreshCredits) {
+        onRefreshCredits();
+      }
+      
+      // Close modal immediately after starting processing
+      onClose();
+      
+      // Notify parent that processing has started
+      onConfirmScan(files);
+      
+      // Process OCR in background
+      const uploadedDocs = [];
+      
+      for (const file of files) {
+        try {
+          // 1. Upload document metadata
+          console.log(`Uploading metadata for ${file.name}...`);
+          const uploadResult = await apiService.uploadDocument(selectedProjectId, file);
+          console.log('Upload result:', uploadResult);
+          
+          // 2. Create OCR job with file
+          console.log(`Creating OCR job for document ${uploadResult.id}...`);
+          const ocrJob = await apiService.createOcrJob(selectedProjectId, uploadResult.id, file);
+          console.log('OCR job created:', ocrJob);
+          
+          uploadedDocs.push({
+            name: file.name,
+            documentId: uploadResult.id,
+            jobId: ocrJob.jobId
+          });
+          
+        } catch (error) {
+          console.error('Error processing file:', file.name, error);
+          // Continue with other files even if one fails
+        }
+      }
+      
+      if (uploadedDocs.length === 0) {
+        // Show error notification if all files failed
+        alert('ไม่สามารถประมวลผลไฟล์ได้');
+      }
+    } catch (error) {
+      console.error('Failed to process:', error);
+      alert('เกิดข้อผิดพลาดในการประมวลผล กรุณาลองใหม่อีกครั้ง');
+      setIsProcessing(false);
+    }
   };
   
   // Use calculated credits instead of simple file count
@@ -147,10 +232,12 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
             </button>
             <button 
                 onClick={handleConfirm}
-                disabled={files.length === 0 || isCalculatingCredits}
+                disabled={files.length === 0 || isCalculatingCredits || isProcessing}
                 className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400"
             >
-                {isCalculatingCredits ? 
+                {isProcessing ? 
+                  'กำลังประมวลผล...' :
+                  isCalculatingCredits ? 
                   'กำลังคำนวณ...' : 
                   t('fileUpload.aiScanner', { count: totalCredits })
                 }

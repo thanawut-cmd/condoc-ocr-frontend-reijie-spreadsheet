@@ -6,6 +6,7 @@ import { EyeSlashIcon } from './icons/EyeSlashIcon';
 import { EyeIcon } from './icons/EyeIcon';
 import { MicrosoftIcon } from './icons/MicrosoftIcon';
 import { useAuth } from '../contexts/AuthContext';
+import { apiService } from '../lib/api';
 
 interface LoginProps {
   onLogin: () => void;
@@ -13,7 +14,7 @@ interface LoginProps {
 }
 
 const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
-  const { login: googleLogin, isLoading: authLoading } = useAuth();
+  const { login: googleLogin, loginWithEmail, isLoading: authLoading } = useAuth();
   const [signingInProvider, setSigningInProvider] = useState<null | 'google' | 'microsoft'>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -40,14 +41,34 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
   const handleMicrosoftLogin = () => {
     if (signingInProvider || isLoading) return;
     setSigningInProvider('microsoft');
-    setTimeout(() => { onLogin(); }, 1500);
+    window.location.href = apiService.getMicrosoftAuthUrl();
   };
   
-  const handleEmailLogin = (e: React.FormEvent) => {
+  const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading || signingInProvider) return;
+    
     setIsLoading(true);
-    setTimeout(() => { onLogin(); }, 1500);
+    setErrorMessage(null);
+    
+    try {
+      // Use loginWithEmail from AuthContext which handles authentication state
+      await loginWithEmail(email, password);
+      
+      // Set flag to indicate fresh login
+      sessionStorage.setItem('justLoggedIn', 'true');
+      
+      // Authentication state is handled by AuthContext, no need to call onLogin
+    } catch (error: any) {
+      console.error('Login error:', error);
+      setErrorMessage(
+        error.response?.data?.message || 
+        error.message || 
+        'Invalid email or password. Please try again.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const Spinner = () => (
