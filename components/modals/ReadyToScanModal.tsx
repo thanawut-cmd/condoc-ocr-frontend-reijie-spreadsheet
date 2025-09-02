@@ -16,7 +16,6 @@ interface ReadyToScanModalProps {
   onAddFilesClick: () => void;
   initialUploadSource: 'camera' | 'file' | null;
   selectedProjectId: string;
-  onRefreshData?: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
@@ -53,39 +52,10 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   onAddFilesClick,
   initialUploadSource,
   selectedProjectId,
-  onRefreshData,
   t,
 }) => {
-  const [createdJobIds, setCreatedJobIds] = useState<string[]>([]);
   const [totalCredits, setTotalCredits] = useState<number>(0);
   const [isCalculatingCredits, setIsCalculatingCredits] = useState<boolean>(false);
-  
-  if (!isOpen) return null;
-  
-  const checkOcrJobsAndRefreshCredits = async () => {
-    if (createdJobIds.length === 0) return;
-    
-    try {
-      // Check if any jobs have started (moved from queued to running/completed/failed)
-      for (const jobId of createdJobIds) {
-        const jobStatus = await apiService.getOcrJobStatus(jobId);
-        if (jobStatus.status !== 'queued') {
-          // Job has been processed by worker, refresh credits now
-          if (onRefreshData) {
-            setTimeout(() => onRefreshData(), 500);
-          }
-          return; // Exit after first non-queued job
-        }
-      }
-      
-      // All jobs still queued, check again in 2 seconds
-      setTimeout(() => {
-        checkOcrJobsAndRefreshCredits();
-      }, 2000);
-    } catch (error) {
-      console.error('Failed to check OCR job status:', error);
-    }
-  };
   
   // Calculate total credits needed based on file types
   const calculateCredits = async (filesToCheck: File[]) => {
@@ -121,7 +91,7 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   // Calculate credits when files change
   React.useEffect(() => {
     calculateCredits(files);
-  }, [files]);
+  }, [files, selectedProjectId]);
 
   const handleRemoveFile = (indexToRemove: number) => {
     const newFiles = files.filter((_, index) => index !== indexToRemove);
@@ -130,44 +100,14 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     if (newFiles.length === 0) {
         onClose();
     }
-    // Recalculate credits when files change
-    calculateCredits(newFiles);
   };
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     if (files.length === 0) return;
     
-    try {
-      const jobIds: string[] = [];
-      
-      // Upload files and create OCR jobs
-      for (const file of files) {
-        const uploadResponse = await apiService.uploadDocument(selectedProjectId, file);
-        const ocrResponse = await apiService.createOcrJob(selectedProjectId, uploadResponse.id);
-        jobIds.push(ocrResponse.jobId);
-      }
-      
-      setCreatedJobIds(jobIds);
-      
-      // Close modal and go back to project page immediately
-      onClose();
-      onConfirmScan(files);
-      
-      // Refresh data after a short delay to show new documents
-      if (onRefreshData) {
-        setTimeout(() => {
-          onRefreshData();
-        }, 2000);
-      }
-      
-      // Check OCR job status before refreshing credits
-      setTimeout(() => {
-        checkOcrJobsAndRefreshCredits();
-      }, 3000); // Start checking after 3 seconds
-    } catch (error) {
-      console.error('Failed to start OCR processing:', error);
-      // Could show error toast here
-    }
+    // Close modal and pass files to parent for processing
+    onClose();
+    onConfirmScan(files);
   };
   
   // Use calculated credits instead of simple file count
@@ -176,6 +116,7 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     ? t('uploadModal.camera')
     : t('uploadModal.selectFile');
 
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[100]" onClick={onClose}>

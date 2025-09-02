@@ -9,6 +9,8 @@ interface WorkspaceSelectionPageProps {
   user: User;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
+  isLoading?: boolean;
+  error?: string | null;
 }
 
 const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({ 
@@ -16,7 +18,9 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
   onConfirmWorkspace, 
   user, 
   t, 
-  onLogout 
+  onLogout,
+  isLoading = false,
+  error = null
 }) => {
   return (
     <div className="relative w-full h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
@@ -31,8 +35,23 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
       {/* Main Content */}
       <main className="p-4 flex-1 overflow-y-auto no-scrollbar">
         <h1 className="text-2xl font-bold text-black mb-4 px-2">{t('workspaceSelection.title')}</h1>
-        <div className="space-y-3">
-          {workspaces.map(workspace => {
+        
+        {isLoading && (
+          <div className="flex items-center justify-center py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
+            <span className="ml-3 text-gray-600">{t('loading')}</span>
+          </div>
+        )}
+        
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+            <p className="text-red-600">{error}</p>
+          </div>
+        )}
+        
+        {!isLoading && !error && (
+          <div className="space-y-3">
+            {workspaces.map(workspace => {
             const totalProjects = workspace.projects.length;
             const totalDocuments = workspace.projects.reduce((sum, project) => sum + project.items.length, 0);
             
@@ -64,7 +83,8 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
               </div>
             );
           })}
-        </div>
+          </div>
+        )}
       </main>
     </div>
   );

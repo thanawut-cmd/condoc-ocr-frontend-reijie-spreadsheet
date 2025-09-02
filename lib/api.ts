@@ -114,6 +114,11 @@ class ApiService {
     return response.data.balance;
   }
 
+  async getWorkspaceProjects(workspaceId: string): Promise<any[]> {
+    const response = await this.client.get(`/workspaces/${workspaceId}/projects`);
+    return response.data;
+  }
+
   async uploadDocument(projectId: string, file: File, meta?: any): Promise<any> {
     const formData = new FormData();
     
@@ -149,8 +154,28 @@ class ApiService {
     return response.data;
   }
 
+  async getProjectDetails(projectId: string): Promise<any> {
+    const response = await this.client.get(`/projects/${projectId}`);
+    return response.data;
+  }
+
   async getProjectDocuments(projectId: string): Promise<any[]> {
     const response = await this.client.get(`/projects/${projectId}/documents`);
+    return response.data;
+  }
+
+  async softDeleteDocument(projectId: string, documentId: string): Promise<any> {
+    const response = await this.client.delete(`/projects/${projectId}/documents/${documentId}`);
+    return response.data;
+  }
+
+  async restoreDocument(projectId: string, documentId: string): Promise<any> {
+    const response = await this.client.patch(`/projects/${projectId}/documents/${documentId}/restore`);
+    return response.data;
+  }
+
+  async getDeletedDocuments(projectId: string): Promise<any[]> {
+    const response = await this.client.get(`/projects/${projectId}/documents/deleted`);
     return response.data;
   }
 
@@ -171,6 +196,26 @@ class ApiService {
     formData.append('file', encodedFile);
 
     const response = await this.client.post(`/projects/${projectId}/documents/analyze`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data; charset=utf-8'
+      }
+    });
+    return response.data;
+  }
+
+  async callOcrWebhook(projectId: string, file: File, expectedFormat: any): Promise<any> {
+    const formData = new FormData();
+    
+    // Create a new File object with properly encoded name to handle Thai characters
+    const encodedFile = new File([file], encodeURIComponent(file.name), {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+    
+    formData.append('file', encodedFile);
+    formData.append('expected_format', JSON.stringify(expectedFormat));
+
+    const response = await this.client.post('https://auto.pirsquare.net/webhook/upload/mis-ocr/v1', formData, {
       headers: {
         'Content-Type': 'multipart/form-data; charset=utf-8'
       }

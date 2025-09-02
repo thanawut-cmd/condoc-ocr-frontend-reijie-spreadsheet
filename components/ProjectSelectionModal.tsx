@@ -27,8 +27,8 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
       />
 
       {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-5xl">
+      <main className="flex-1 overflow-y-auto p-6">
+        <div className="w-full max-w-5xl mx-auto min-h-full flex flex-col justify-center">
             <h1 className="text-4xl font-bold text-gray-800 mb-8 text-center">{t('projectSelection.title')}</h1>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {projects.map(project => (

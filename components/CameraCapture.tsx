@@ -31,6 +31,13 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
     setIsLoading(true);
     setError(null);
 
+    // Check if getUserMedia is supported
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setError('เบราว์เซอร์นี้ไม่รองรับการใช้งานกล้อง');
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -43,11 +50,32 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
+        
+        // Wait for video to be ready
+        videoRef.current.addEventListener('loadedmetadata', () => {
+          if (videoRef.current) {
+            videoRef.current.play().catch(console.error);
+            setIsLoading(false);
+          }
+        });
+        
+        // Fallback timeout
+        setTimeout(() => {
+          if (isLoading) {
+            setIsLoading(false);
+          }
+        }, 5000);
       }
-      setIsLoading(false);
     } catch (err) {
       console.error('Error accessing camera:', err);
-      setError('ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตการใช้งานกล้อง');
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      if (errorMessage.includes('Permission denied') || errorMessage.includes('NotAllowedError')) {
+        setError('กรุณาอนุญาตการใช้งานกล้องในเบราว์เซอร์');
+      } else if (errorMessage.includes('NotFoundError') || errorMessage.includes('DevicesNotFoundError')) {
+        setError('ไม่พบกล้องในอุปกรณ์');
+      } else {
+        setError('ไม่สามารถเข้าถึงกล้องได้ กรุณาลองใหม่อีกครั้ง');
+      }
       setIsLoading(false);
     }
   };
@@ -60,17 +88,35 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
   };
 
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    console.log('Capture photo clicked');
+    
+    if (!videoRef.current || !canvasRef.current) {
+      console.log('Video ref or canvas ref not available');
+      setError('ไม่สามารถถ่ายรูปได้ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
 
-    if (!context) return;
+    if (!context) {
+      console.log('Cannot get canvas context');
+      setError('เกิดข้อผิดพลาดในการถ่ายรูป');
+      return;
+    }
+
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      console.log('Video dimensions not ready:', video.videoWidth, video.videoHeight);
+      setError('กล้องยังไม่พร้อม กรุณารอสักครู่');
+      return;
+    }
 
     // Set canvas dimensions to match video
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
+
+    console.log('Canvas dimensions set to:', canvas.width, 'x', canvas.height);
 
     // Draw the video frame to canvas
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -78,9 +124,13 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
     // Convert canvas to blob
     canvas.toBlob((blob) => {
       if (blob) {
+        console.log('Photo captured successfully, blob size:', blob.size);
         const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
         onCapture(file);
         onClose();
+      } else {
+        console.log('Failed to create blob');
+        setError('ไม่สามารถสร้างไฟล์รูปภาพได้');
       }
     }, 'image/jpeg', 0.8);
   };
@@ -137,13 +187,20 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
 
       {/* Controls */}
       {!isLoading && !error && (
-        <div className="bg-black p-6 flex justify-center">
+        <div className="bg-black p-6 flex justify-center items-center gap-4">
           <button
             onClick={capturePhoto}
-            className="w-16 h-16 bg-white rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors"
+            className="relative w-20 h-20 bg-white rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors shadow-lg active:scale-95"
           >
-            <div className="w-12 h-12 bg-gray-300 rounded-full"></div>
+            <div className="w-16 h-16 border-4 border-gray-400 rounded-full flex items-center justify-center">
+              <div className="w-12 h-12 bg-gray-400 rounded-full"></div>
+            </div>
+            {/* Capture animation ring */}
+            <div className="absolute inset-0 border-2 border-blue-500 rounded-full animate-pulse opacity-0 hover:opacity-100"></div>
           </button>
+          <div className="text-white text-sm">
+            <p>แตะเพื่อถ่ายรูป</p>
+          </div>
         </div>
       )}
     </div>

@@ -19,6 +19,7 @@ interface EditDocumentPageProps {
   onSetDirty: (isDirty: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
+  credits?: number;
 }
 
 // Helper to format date and time as DD/MM/YYYY - HH:mm
@@ -213,7 +214,7 @@ const AutoSaveIndicator: React.FC<{ status: 'idle' | 'saving' | 'saved'; t: (key
 };
 
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
   const [docState] = useState(document);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -288,6 +289,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         onBack={onBack}
         user={user}
         onLogout={onLogout}
+        credits={credits}
         t={t}
       />
       <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
@@ -346,9 +348,10 @@ interface BatchEditDocumentPageProps {
   onSetDirty: (isDirty: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
+  credits?: number;
 }
 
-export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, user, onBack, onSave, onSetDirty, t, onLogout }) => {
+export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
   const [scannedDataMap, setScannedDataMap] = useState<Record<string, ScannedDataItem[]>>({});
   const [isDirtyMap, setIsDirtyMap] = useState<Record<string, boolean>>({});
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -430,6 +433,7 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
         onBack={onBack}
         user={user}
         onLogout={onLogout}
+        credits={credits}
         t={t}
       />
       <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">

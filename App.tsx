@@ -10,6 +10,8 @@ import WorkspaceSelectionPage from './components/WorkspaceSelectionModal';
 import EditDocumentPage, { BatchEditDocumentPage } from './components/pages/EditDocumentPage';
 import { translations } from './lib/i18n';
 import { CloseIcon } from './components/icons/CloseIcon';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { apiService } from './lib/api';
 
 
 // --- Toast Notification Component ---
@@ -142,6 +144,8 @@ export interface Document {
   pageCount: number;
   deletedAt?: string; // ISO string date
   scannedData?: ScannedDataItem[];
+  documentId?: string; // Backend document ID
+  ocrJobId?: string; // OCR job ID for tracking
 }
 
 export interface Template {
@@ -178,7 +182,7 @@ export type EnrichedDocument = Document & {
 // New type for a batch of scanned documents
 export interface ScannedBatch {
   id: string;
-  status: 'processing' | 'processed';
+  status: 'processing' | 'processed' | 'error';
   documents: Document[];
   createdAt: string;
   projectId: string;
@@ -283,10 +287,29 @@ const NoProjectSelected: React.FC<{ t: (key: string) => string }> = ({ t }) => (
 );
 
 
-const App: React.FC = () => {
+const AppContent: React.FC = () => {
+  const { user: authUser, isAuthenticated, isLoading, logout } = useAuth();
+  
+  // Check if we're handling OAuth callback
+  const isOAuthCallback = useMemo(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.has('token') || urlParams.has('accessToken') || urlParams.has('error');
+  }, []);
+  
   const [user, setUser] = useState<User>({ name: 'Nattira Bam', avatarUrl: '' });
+
+  // Update user data when authUser changes
+  useEffect(() => {
+    if (authUser) {
+      setUser({
+        name: authUser.name,
+        avatarUrl: authUser.picture || ''
+      });
+    }
+  }, [authUser]);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
   const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
+  const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(false);
   
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspacesLoading, setWorkspacesLoading] = useState<boolean>(false);
@@ -310,6 +333,9 @@ const App: React.FC = () => {
   
   // State for new scanned document batches
   const [scannedBatches, setScannedBatches] = useState<ScannedBatch[]>([]);
+  
+  // Trigger for refreshing documents
+  const [documentsRefreshTrigger, setDocumentsRefreshTrigger] = useState<number>(0);
 
   // State for delete confirmation
   const [documentToDelete, setDocumentToDelete] = useState<EnrichedDocument | null>(null);
@@ -353,66 +379,67 @@ const App: React.FC = () => {
     setWorkspacesError(null);
     
     try {
-        const savedState = localStorage.getItem(WORKSPACES_KEY);
-        const loadedWorkspacesData = savedState ? JSON.parse(savedState) : null;
-
-        if (loadedWorkspacesData) {
-            // FIX: Rehydrating from localStorage loses type information. This logic ensures that `Document` objects
-            // have their `status` property correctly typed as the union 'new' | 'saved' | 'trashed' instead of just 'string'.
-            // This is done by explicitly reconstructing the objects to satisfy TypeScript's strict type checking
-            // when the state is updated, resolving the assignment error.
-            const fixDocumentStatus = (doc: any): Document => ({
-                ...doc,
-                status: doc.status as 'new' | 'saved' | 'trashed',
-            });
-
-            const rehydratedWorkspaces: Workspace[] = (loadedWorkspacesData as any[]).map((ws: any): Workspace => {
-                const mockWorkspace = mockWorkspaces.find(mws => mws.id === ws.id);
-                
-                const rehydratedProjects: Project[] = (ws.projects as any[] || []).map((p: any): Project => {
-                    const mockProject = mockWorkspace?.projects.find(mp => mp.id === p.id);
-
-                    const fixItemStatus = (item: any): Template | Document => {
-                        if (item.type === 'template') {
-                            const template: Template = {
-                                ...item,
-                                documents: (item.documents as any[] || []).map(fixDocumentStatus),
-                            };
-                            return template;
-                        }
-                        // Assume it's a document if not a template
-                        return fixDocumentStatus(item);
-                    };
-                    
-                    return {
-                        id: p.id,
-                        name: p.name,
-                        description: p.description,
-                        items: (p.items as any[] || []).map(fixItemStatus),
-                        icon: mockProject ? mockProject.icon : <ProjectIcon className="h-5 w-5 text-gray-500"/>,
-                        lastUsed: mockProject ? mockProject.lastUsed : 'N/A'
-                    };
-                });
-                
-                return {
-                    id: ws.id,
-                    name: ws.name,
-                    avatarUrl: ws.avatarUrl,
-                    projects: rehydratedProjects
-                };
-            });
-            setWorkspaces(rehydratedWorkspaces);
-        } else {
-            setWorkspaces(mockWorkspaces);
-        }
-      }
+      // Call real API to get user's workspaces
+      const workspacesFromApi = await apiService.getUserWorkspaces();
+      
+      // Transform API data to match frontend structure
+      const transformedWorkspaces: Workspace[] = workspacesFromApi.map((ws: any) => ({
+        id: ws.id,
+        name: ws.name,
+        avatarUrl: `https://placehold.co/32x32/007AFF/ffffff?text=${ws.name.charAt(0)}`,
+        projects: ws.projects.map((project: any) => ({
+          id: project.id,
+          name: project.name,
+          description: project.description || '',
+          items: [], // Empty for now, will be populated when needed
+          icon: <ProjectIcon className="h-5 w-5 text-gray-500"/>,
+          lastUsed: new Date(project.createdAt).toLocaleDateString('th-TH', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          })
+        }))
+      }));
+      
+      setWorkspaces(transformedWorkspaces);
+      
+      // Save to localStorage for offline use
+      localStorage.setItem(WORKSPACES_KEY, JSON.stringify(transformedWorkspaces));
       
     } catch (error) {
-      console.error('Failed to load workspaces:', error);
+      console.error('Failed to load workspaces from API:', error);
       setWorkspacesError('Failed to load workspaces');
       
-      // Fallback to mock data on error
-      setWorkspaces(mockWorkspaces);
+      // Try to load from localStorage as fallback
+      try {
+        const savedState = localStorage.getItem(WORKSPACES_KEY);
+        if (savedState) {
+          const loadedWorkspacesData = JSON.parse(savedState);
+          
+          // Rehydrate localStorage data with proper typing
+          const rehydratedWorkspaces: Workspace[] = loadedWorkspacesData.map((ws: any) => ({
+            id: ws.id,
+            name: ws.name,
+            avatarUrl: ws.avatarUrl,
+            projects: (ws.projects || []).map((project: any) => ({
+              id: project.id,
+              name: project.name,
+              description: project.description || '',
+              items: project.items || [],
+              icon: <ProjectIcon className="h-5 w-5 text-gray-500"/>,
+              lastUsed: project.lastUsed || 'N/A'
+            }))
+          }));
+          
+          setWorkspaces(rehydratedWorkspaces);
+        } else {
+          // Final fallback to mock data only if no localStorage data
+          setWorkspaces(mockWorkspaces);
+        }
+      } catch (localStorageError) {
+        console.error('Failed to load from localStorage:', localStorageError);
+        setWorkspaces(mockWorkspaces);
+      }
     } finally {
       setWorkspacesLoading(false);
     }
@@ -433,14 +460,16 @@ const App: React.FC = () => {
     }
   }, [isAuthenticated, isLoading]);
 
-  // Handle default project restoration separately
+  // Handle auto-selection and default project restoration
   useEffect(() => {
-    // Only restore default project if user was already authenticated before this session
+    if (!isAuthenticated || isLoading || workspaces.length === 0) return;
+
     // Check if we're coming from OAuth callback by looking for cleared URL params
     const isFromOAuthCallback = window.location.search === '' && 
                                sessionStorage.getItem('justLoggedIn') === 'true';
     
-    if (isAuthenticated && !isLoading && workspaces.length > 0 && !isFromOAuthCallback) {
+    // First try to restore default project (for existing users)
+    if (!isFromOAuthCallback) {
         const defaultProjectId = localStorage.getItem(DEFAULT_PROJECT_KEY);
         if (defaultProjectId) {
             let found = false;
@@ -457,7 +486,26 @@ const App: React.FC = () => {
             }
             if (!found) { // Default project might have been deleted
                 localStorage.removeItem(DEFAULT_PROJECT_KEY);
+            } else {
+                return; // Successfully restored default project, exit early
             }
+        }
+    }
+
+    // Auto-selection logic for new/fresh login users
+    if (workspaces.length === 1) {
+        const singleWorkspace = workspaces[0];
+        setSelectedWorkspaceId(singleWorkspace.id);
+        setIsWorkspaceConfirmed(true);
+        
+        // If workspace has only one project, auto-select it too
+        if (singleWorkspace.projects.length === 1) {
+            const singleProject = singleWorkspace.projects[0];
+            setSelectedProjectId(singleProject.id);
+            setIsProjectConfirmed(true);
+            
+            // Set as default for future sessions
+            localStorage.setItem(DEFAULT_PROJECT_KEY, singleProject.id);
         }
     }
     
@@ -573,13 +621,18 @@ const App: React.FC = () => {
     }
   };
 
+  // Auto-load credits when workspace is selected
+  useEffect(() => {
+    if (selectedWorkspaceId && isWorkspaceConfirmed) {
+      loadWorkspaceCredits(selectedWorkspaceId);
+    }
+  }, [selectedWorkspaceId, isWorkspaceConfirmed]);
+
   const handleWorkspaceSelectionConfirm = (workspaceId: string) => {
     setSelectedWorkspaceId(workspaceId);
     setIsWorkspaceConfirmed(true);
     setIsProjectConfirmed(false); // Reset project confirmation
     setSelectedProjectId(null);
-    // Load credits for selected workspace
-    loadWorkspaceCredits(workspaceId);
   };
   
   const confirmNavigation = () => {
@@ -623,47 +676,113 @@ const App: React.FC = () => {
     }
   };
 
-  const handleStartProcessingBatch = (files: File[], projectId: string) => {
+  const handleStartProcessingBatch = async (files: File[], projectId: string) => {
     if (files.length === 0) return;
 
     const project = workspaces.flatMap(ws => ws.projects).find(p => p.id === projectId);
     const projectName = project ? project.name : 'Unknown Template';
 
-    const newDocs: Document[] = files.map(file => {
-      const userInitials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
-      const nowStr = formatDate(new Date());
-      return {
-          name: file.name,
-          scanDate: nowStr,
-          createdAt: nowStr,
-          template: projectName,
-          type: 'document',
-          uploader: { name: user.name, initials: userInitials },
-          status: 'new', // status is 'new', but the batch status is 'processing'
-          pageCount: 1, // Placeholder
-      };
-    });
+    // Create a temporary batch to show processing status
+    const tempBatchId = `batch_${Date.now()}`;
+    const userInitials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
+    const nowStr = formatDate(new Date());
+    
+    const tempDocs: Document[] = files.map(file => ({
+      name: file.name,
+      scanDate: nowStr,
+      createdAt: nowStr,
+      template: projectName,
+      type: 'document' as const,
+      uploader: { name: user.name, initials: userInitials },
+      status: 'new' as const,
+      pageCount: 1,
+    }));
 
-    const newBatch: ScannedBatch = {
-      id: `batch_${Date.now()}`,
+    const tempBatch: ScannedBatch = {
+      id: tempBatchId,
       status: 'processing',
-      documents: newDocs,
-      createdAt: formatDate(new Date()),
+      documents: tempDocs,
+      createdAt: nowStr,
       projectId: projectId,
     };
 
-    setScannedBatches(prev => [newBatch, ...prev]);
-    setNewlyAddedBatchInfo({ batchId: newBatch.id, projectId: newBatch.projectId });
+    // Add temporary batch to UI
+    setScannedBatches(prev => [tempBatch, ...prev]);
+    setNewlyAddedBatchInfo({ batchId: tempBatch.id, projectId: tempBatch.projectId });
 
-
-    // Simulate processing time
-    setTimeout(() => {
-        setScannedBatches(prev => prev.map(batch =>
-            batch.id === newBatch.id ? { ...batch, status: 'processed' } : batch
-        ));
-    }, 5000); // 5 seconds
+    try {
+      // Get project details including schema_json
+      const projectDetails = await apiService.getProjectDetails(projectId);
+      console.log('Project details:', projectDetails);
+      
+      // Process files one by one
+      const uploadedDocs: Document[] = [];
+      
+      for (const file of files) {
+        try {
+          // 1. Analyze file first to get page count and validate
+          const analysis = await apiService.analyzeFile(projectId, file);
+          console.log('File analysis:', analysis);
+          
+          // 2. Call OCR webhook with file and expected_format
+          const ocrResult = await apiService.callOcrWebhook(
+            projectId,
+            file, 
+            projectDetails.schemaJson || {}
+          );
+          console.log('OCR webhook result:', ocrResult);
+          
+          // 3. Upload document to our backend (for tracking purposes)
+          const uploadResult = await apiService.uploadDocument(projectId, file, {
+            pageCount: analysis.pageCount,
+            fileType: analysis.fileType,
+            ocrResult: ocrResult // Store OCR result from webhook
+          });
+          console.log('Upload result:', uploadResult);
+          
+          // Create document object
+          const doc: Document = {
+            name: file.name,
+            scanDate: nowStr,
+            createdAt: nowStr,
+            template: projectName,
+            type: 'document' as const,
+            uploader: { name: user.name, initials: userInitials },
+            status: 'new' as const,
+            pageCount: analysis.pageCount || 1,
+            documentId: uploadResult.id,
+            scannedData: ocrResult.data || [], // Use OCR result directly
+          };
+          
+          uploadedDocs.push(doc);
+          
+        } catch (error) {
+          console.error('Error processing file:', file.name, error);
+          showToast(t('toasts.uploadError', { name: file.name }));
+        }
+      }
+      
+      // Update batch status to processed with OCR results
+      setScannedBatches(prev => prev.map(batch => 
+        batch.id === tempBatchId 
+          ? { ...batch, status: 'processed' as const, documents: uploadedDocs }
+          : batch
+      ));
+      
+      showToast(t('toasts.ocrCompleted', { count: uploadedDocs.length }));
+      
+    } catch (error) {
+      console.error('Error processing batch:', error);
+      // Update batch status to error
+      setScannedBatches(prev => prev.map(batch => 
+        batch.id === tempBatchId 
+          ? { ...batch, status: 'error' as const }
+          : batch
+      ));
+      showToast(t('toasts.processingError'));
+    }
   };
-  
+
   const handleViewBatch = (batch: ScannedBatch) => {
     if (batch.status === 'processed') {
       setBatchEditingInfo({ docs: batch.documents, projectId: batch.projectId });
@@ -746,32 +865,56 @@ const App: React.FC = () => {
     setDocumentToDelete(doc);
   };
 
-  const confirmDeleteDocument = () => {
+  const confirmDeleteDocument = async () => {
     if (!documentToDelete) return;
 
-    setWorkspacesState(prev => {
-        return prev.map(ws => {
-            return {
-                ...ws,
-                projects: ws.projects.map(p => {
-                    if (p.id === documentToDelete.projectId) {
-                        const newItems = p.items.map(item => {
-                            if (item.type === 'document' && item.name === documentToDelete.name) {
-                                const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
-                                return trashedDoc;
-                            }
-                            return item;
-                        });
-                        return { ...p, items: newItems };
-                    }
-                    return p;
-                })
-            };
-        });
-    });
+    try {
+      // Call API to soft delete the document
+      console.log('Deleting document:', {
+        projectId: documentToDelete.projectId,
+        documentId: documentToDelete.documentId,
+        documentName: documentToDelete.name
+      });
+      
+      if (documentToDelete.documentId) {
+        await apiService.softDeleteDocument(documentToDelete.projectId, documentToDelete.documentId);
+        console.log('Soft delete API call successful');
+      } else {
+        console.warn('No documentId found, skipping API call');
+      }
 
-    showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
-    setDocumentToDelete(null);
+      // Remove from local state (since we now load from API, this will be updated on next reload)
+      setWorkspacesState(prev => {
+          return prev.map(ws => {
+              return {
+                  ...ws,
+                  projects: ws.projects.map(p => {
+                      if (p.id === documentToDelete.projectId) {
+                          const newItems = p.items.map(item => {
+                              if (item.type === 'document' && item.name === documentToDelete.name) {
+                                  const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
+                                  return trashedDoc;
+                              }
+                              return item;
+                          });
+                          return { ...p, items: newItems };
+                      }
+                      return p;
+                  })
+              };
+          });
+      });
+
+      showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
+      setDocumentToDelete(null);
+      
+      // Trigger document refresh in HomePage
+      setDocumentsRefreshTrigger(prev => prev + 1);
+
+    } catch (error) {
+      console.error('Failed to delete document:', error);
+      showToast('เกิดข้อผิดพลาดในการลบเอกสาร');
+    }
   };
 
   const handleRequestDeleteBatch = (batch: ScannedBatch) => {
@@ -794,21 +937,59 @@ const App: React.FC = () => {
     return scannedBatches.filter(batch => batch.projectId === selectedProjectId);
   }, [scannedBatches, selectedProjectId]);
 
-  if (!isLoggedIn) {
+  // Show loading during OAuth callback processing
+  if (isOAuthCallback && isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
+          <p className="text-gray-600 text-lg">{t('auth.processing') || 'กำลังเข้าสู่ระบบ...'}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
     return <Login onLogin={handleLogin} t={t} />;
   }
 
   let currentPage: React.ReactNode;
 
-  if (!isProjectConfirmed || !selectedProject) {
-    const allProjects = workspaces.flatMap(ws => ws.projects);
+  // Show loading if workspaces are still loading or auto-selection is happening
+  if (workspacesLoading || (!isWorkspaceConfirmed && workspaces.length === 0)) {
+    currentPage = (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
+          <p className="text-gray-600 text-lg">{t('loading') || 'กำลังโหลด...'}</p>
+        </div>
+      </div>
+    );
+  } else if (!isWorkspaceConfirmed) {
+    currentPage = (
+      <WorkspaceSelectionPage
+        workspaces={workspaces}
+        onConfirmWorkspace={handleWorkspaceSelectionConfirm}
+        user={user}
+        t={t}
+        onLogout={handleLogout}
+        isLoading={workspacesLoading}
+        error={workspacesError}
+      />
+    );
+  } else if (!isProjectConfirmed || !selectedProject) {
+    const selectedWorkspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
+    const workspaceProjects = selectedWorkspace ? selectedWorkspace.projects : [];
+    const showBackButton = workspaces.length > 1;
     currentPage = (
       <ProjectSelectionPage
-        projects={allProjects}
+        projects={workspaceProjects}
         onConfirmProject={handleConfirmProject}
         user={user}
         t={t}
         onLogout={handleLogout}
+        onBack={showBackButton ? handleBackToWorkspaceSelection : undefined}
+        credits={workspaceCredits}
       />
     );
   } else if (batchEditingInfo) {
@@ -821,6 +1002,7 @@ const App: React.FC = () => {
             onSetDirty={setIsPageDirty}
             t={t}
             onLogout={handleLogout}
+            credits={workspaceCredits}
         />
     );
   } else if (editingDocumentInfo) {
@@ -833,6 +1015,7 @@ const App: React.FC = () => {
               onSetDirty={setIsPageDirty}
               t={t}
               onLogout={handleLogout}
+              credits={workspaceCredits}
           />
       );
   } else {
@@ -849,9 +1032,16 @@ const App: React.FC = () => {
               t={t}
               onLogout={handleLogout}
               newlyAddedDocsInfo={newlyAddedDocsInfo}
+              credits={workspaceCredits}
               newlyAddedBatchInfo={newlyAddedBatchInfo}
               onDeleteDocument={handleRequestDeleteDocument}
               onDeleteBatch={handleRequestDeleteBatch}
+              onRefreshCredits={() => {
+                if (selectedWorkspaceId) {
+                  loadWorkspaceCredits(selectedWorkspaceId);
+                }
+              }}
+              documentsRefreshTrigger={documentsRefreshTrigger}
           />
       </div>
     );

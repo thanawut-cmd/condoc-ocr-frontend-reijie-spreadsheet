@@ -29,7 +29,36 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsLoading(true);
     
     try {
-      // Check if user has valid tokens
+      // First, check if we're coming from OAuth callback
+      const urlParams = new URLSearchParams(window.location.search);
+      const accessToken = urlParams.get('token') || urlParams.get('accessToken');
+      const refreshToken = urlParams.get('refreshToken');
+      const errorParam = urlParams.get('error');
+
+      if (errorParam) {
+        throw new Error(decodeURIComponent(errorParam));
+      }
+
+      if (accessToken && refreshToken) {
+        // Store tokens from OAuth callback
+        apiService.setTokens({ accessToken, refreshToken });
+        
+        // Fetch user profile
+        const userProfile = await apiService.getUserProfile();
+        setUser(userProfile);
+        setIsAuthenticated(true);
+        
+        // Set flag to indicate fresh login
+        sessionStorage.setItem('justLoggedIn', 'true');
+        
+        // Clear URL parameters
+        const newUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, newUrl);
+        
+        return;
+      }
+
+      // Check if user has existing valid tokens
       if (apiService.isAuthenticated()) {
         // Try to fetch user profile to validate token
         const userProfile = await apiService.getUserProfile();
@@ -42,6 +71,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       apiService.clearTokens();
       setUser(null);
       setIsAuthenticated(false);
+      
+      // Store error for display
+      if (error instanceof Error) {
+        sessionStorage.setItem('authError', error.message);
+      }
     } finally {
       setIsLoading(false);
     }
