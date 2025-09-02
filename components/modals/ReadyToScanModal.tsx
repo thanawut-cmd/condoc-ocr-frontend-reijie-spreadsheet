@@ -1,8 +1,11 @@
-import React from 'react';
+
+
+import React, { useState } from 'react';
 import { CloseIcon } from '../icons/CloseIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { PlusIcon } from '../icons/PlusIcon';
+import { apiService } from '../../lib/api';
 
 interface ReadyToScanModalProps {
   isOpen: boolean;
@@ -12,6 +15,7 @@ interface ReadyToScanModalProps {
   onConfirmScan: (files: File[]) => void;
   onAddFilesClick: () => void;
   initialUploadSource: 'camera' | 'file' | null;
+  selectedProjectId: string;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
@@ -47,9 +51,47 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   onConfirmScan,
   onAddFilesClick,
   initialUploadSource,
+  selectedProjectId,
   t,
 }) => {
-  if (!isOpen) return null;
+  const [totalCredits, setTotalCredits] = useState<number>(0);
+  const [isCalculatingCredits, setIsCalculatingCredits] = useState<boolean>(false);
+  
+  // Calculate total credits needed based on file types
+  const calculateCredits = async (filesToCheck: File[]) => {
+    if (filesToCheck.length === 0) {
+      setTotalCredits(0);
+      return;
+    }
+    
+    setIsCalculatingCredits(true);
+    let totalCreditsNeeded = 0;
+    
+    try {
+      for (const file of filesToCheck) {
+        if (file.type === 'application/pdf') {
+          // Analyze PDF file to get page count (without saving)
+          const analysisResponse = await apiService.analyzeFile(selectedProjectId, file);
+          totalCreditsNeeded += analysisResponse.estimatedCredits || 1;
+        } else {
+          // Images = 1 credit each
+          totalCreditsNeeded += 1;
+        }
+      }
+    } catch (error) {
+      console.error('Failed to calculate credits:', error);
+      // Fallback: assume 1 credit per file
+      totalCreditsNeeded = filesToCheck.length;
+    }
+    
+    setTotalCredits(totalCreditsNeeded);
+    setIsCalculatingCredits(false);
+  };
+
+  // Calculate credits when files change
+  React.useEffect(() => {
+    calculateCredits(files);
+  }, [files, selectedProjectId]);
 
   const handleRemoveFile = (indexToRemove: number) => {
     const newFiles = files.filter((_, index) => index !== indexToRemove);
@@ -61,17 +103,20 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   };
 
   const handleConfirm = () => {
-      if (files.length > 0) {
-          onConfirmScan(files);
-      }
+    if (files.length === 0) return;
+    
+    // Close modal and pass files to parent for processing
+    onClose();
+    onConfirmScan(files);
   };
   
-  const credits = files.length; // Assuming 1 credit per file
+  // Use calculated credits instead of simple file count
   
   const addMoreButtonText = initialUploadSource === 'camera'
     ? t('uploadModal.camera')
     : t('uploadModal.selectFile');
 
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[100]" onClick={onClose}>
@@ -102,10 +147,13 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
             </button>
             <button 
                 onClick={handleConfirm}
-                disabled={files.length === 0}
+                disabled={files.length === 0 || isCalculatingCredits}
                 className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400"
             >
-                {t('fileUpload.scanWithAI')}
+                {isCalculatingCredits ? 
+                  'กำลังคำนวณ...' : 
+                  t('fileUpload.aiScanner', { count: totalCredits })
+                }
             </button>
         </div>
       </div>

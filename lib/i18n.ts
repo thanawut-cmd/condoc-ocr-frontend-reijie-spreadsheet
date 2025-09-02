@@ -68,6 +68,14 @@ export const translations = {
       logout: 'Log Out',
     },
     
+    // Workspace Selection Modal
+    workspaceSelection: {
+      title: 'Select Workspace',
+      subtitle: 'Select a workspace to continue.',
+      noWorkspaces: 'No workspaces found',
+      createFirst: 'Create a workspace to get started'
+    },
+    
     // Project Selection Modal
     projectSelection: {
       title: 'Select Project',
@@ -244,6 +252,11 @@ export const translations = {
       docsRestored: '{count} documents restored.',
       docRestored: '"{name}" has been restored.',
       batchDeleted: 'Batch with {count} documents has been deleted.',
+      filesUploaded: '{count} files uploaded and processing started!',
+      uploadError: 'Error uploading {name}',
+      processingError: 'Error processing files',
+      ocrCompleted: 'OCR processing completed for {count} documents!',
+      ocrTimeout: 'OCR processing is taking longer than expected',
     },
   },
   th: {
@@ -313,6 +326,14 @@ export const translations = {
       credits: 'เครดิต',
       left: 'เหลือ',
       logout: 'ออกจากระบบ',
+    },
+    
+    // Workspace Selection Modal
+    workspaceSelection: {
+      title: 'เลือก Workspace',
+      subtitle: 'เลือก workspace เพื่อดำเนินการต่อ',
+      noWorkspaces: 'ไม่พบ workspace',
+      createFirst: 'สร้าง workspace เพื่อเริ่มต้น',
     },
     
     // Project Selection Modal
@@ -491,6 +512,11 @@ export const translations = {
       docsRestored: 'กู้คืนเอกสาร {count} ฉบับเรียบร้อยแล้ว',
       docRestored: 'กู้คืน "{name}" เรียบร้อยแล้ว',
       batchDeleted: 'ลบชุดเอกสารสแกน {count} ฉบับเรียบร้อยแล้ว',
+      filesUploaded: 'อัพโหลดไฟล์ {count} ไฟล์และเริ่มประมวลผลเรียบร้อยแล้ว!',
+      uploadError: 'เกิดข้อผิดพลาดในการอัพโหลด {name}',
+      processingError: 'เกิดข้อผิดพลาดในการประมวลผลไฟล์',
+      ocrCompleted: 'ประมวลผล OCR เสร็จสิ้นสำหรับ {count} เอกสารแล้ว!',
+      ocrTimeout: 'การประมวลผล OCR ใช้เวลานานกว่าที่คาดไว้',
     },
   },
 };

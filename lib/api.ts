@@ -1,0 +1,272 @@
+import axios, { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
+
+interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+interface GoogleUser {
+  id: string;
+  email: string;
+  name: string;
+  picture: string;
+}
+
+interface AuthResponse {
+  user: GoogleUser;
+  tokens: AuthTokens;
+}
+
+class ApiService {
+  private client;
+
+  constructor() {
+    this.client = axios.create({
+      baseURL: API_BASE_URL,
+      timeout: 10000,
+      withCredentials: true,
+    });
+
+    this.setupInterceptors();
+  }
+
+  private setupInterceptors() {
+    // Request interceptor to add auth token
+    this.client.interceptors.request.use(
+      (config: InternalAxiosRequestConfig) => {
+        const token = this.getAccessToken();
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+      },
+      (error) => {
+        return Promise.reject(error);
+      }
+    );
+
+    // Response interceptor to handle token refresh
+    this.client.interceptors.response.use(
+      (response: AxiosResponse) => response,
+      async (error) => {
+        const originalRequest = error.config;
+
+        if (error.response?.status === 401 && !originalRequest._retry) {
+          originalRequest._retry = true;
+
+          try {
+            const refreshToken = this.getRefreshToken();
+            if (refreshToken) {
+              const response = await this.refreshAccessToken(refreshToken);
+              this.setTokens(response.tokens);
+              
+              // Retry the original request with new token
+              originalRequest.headers.Authorization = `Bearer ${response.tokens.accessToken}`;
+              return this.client(originalRequest);
+            }
+          } catch (refreshError) {
+            // Refresh failed, redirect to login
+            this.clearTokens();
+            window.location.href = '/login';
+            return Promise.reject(refreshError);
+          }
+        }
+
+        return Promise.reject(error);
+      }
+    );
+  }
+
+  // Auth methods
+  getGoogleAuthUrl(): string {
+    return `${API_BASE_URL}/auth/google`;
+  }
+
+  async refreshAccessToken(refreshToken: string): Promise<AuthResponse> {
+    const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
+      refreshToken
+    });
+    return response.data;
+  }
+
+  async getUserProfile(): Promise<GoogleUser> {
+    const response = await this.client.get('/auth/me');
+    return response.data.user;
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.client.post('/auth/logout');
+    } finally {
+      this.clearTokens();
+    }
+  }
+
+  async getUserWorkspaces(): Promise<any[]> {
+    const response = await this.client.get('/workspaces');
+    return response.data;
+  }
+
+  async getWorkspaceCredits(workspaceId: string): Promise<number> {
+    const response = await this.client.get(`/workspaces/${workspaceId}/credits/balance`);
+    return response.data.balance;
+  }
+
+  async getWorkspaceProjects(workspaceId: string): Promise<any[]> {
+    const response = await this.client.get(`/workspaces/${workspaceId}/projects`);
+    return response.data;
+  }
+
+  async uploadDocument(projectId: string, file: File, meta?: any): Promise<any> {
+    const formData = new FormData();
+    
+    // Create a new File object with properly encoded name to handle Thai characters
+    const encodedFile = new File([file], encodeURIComponent(file.name), {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+    
+    formData.append('file', encodedFile);
+    if (meta) {
+      formData.append('meta', JSON.stringify(meta));
+    }
+
+    const response = await this.client.post(`/projects/${projectId}/documents/upload`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data; charset=utf-8'
+      }
+    });
+    return response.data;
+  }
+
+  async createOcrJob(projectId: string, documentId: string, mode: 'per_document' | 'per_page' = 'per_document'): Promise<any> {
+    const response = await this.client.post(`/projects/${projectId}/ocr-jobs`, {
+      documentId,
+      mode
+    });
+    return response.data;
+  }
+
+  async getOcrJobStatus(jobId: string): Promise<any> {
+    const response = await this.client.get(`/ocr-jobs/${jobId}`);
+    return response.data;
+  }
+
+  async getProjectDetails(projectId: string): Promise<any> {
+    const response = await this.client.get(`/projects/${projectId}`);
+    return response.data;
+  }
+
+  async getProjectDocuments(projectId: string): Promise<any[]> {
+    const response = await this.client.get(`/projects/${projectId}/documents`);
+    return response.data;
+  }
+
+  async softDeleteDocument(projectId: string, documentId: string): Promise<any> {
+    const response = await this.client.delete(`/projects/${projectId}/documents/${documentId}`);
+    return response.data;
+  }
+
+  async restoreDocument(projectId: string, documentId: string): Promise<any> {
+    const response = await this.client.patch(`/projects/${projectId}/documents/${documentId}/restore`);
+    return response.data;
+  }
+
+  async getDeletedDocuments(projectId: string): Promise<any[]> {
+    const response = await this.client.get(`/projects/${projectId}/documents/deleted`);
+    return response.data;
+  }
+
+  async getProjectOcrJobs(projectId: string): Promise<any[]> {
+    const response = await this.client.get(`/projects/${projectId}/ocr-jobs`);
+    return response.data;
+  }
+
+  async analyzeFile(projectId: string, file: File): Promise<any> {
+    const formData = new FormData();
+    
+    // Create a new File object with properly encoded name to handle Thai characters
+    const encodedFile = new File([file], encodeURIComponent(file.name), {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+    
+    formData.append('file', encodedFile);
+
+    const response = await this.client.post(`/projects/${projectId}/documents/analyze`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data; charset=utf-8'
+      }
+    });
+    return response.data;
+  }
+
+  async callOcrWebhook(projectId: string, file: File, expectedFormat: any): Promise<any> {
+    const formData = new FormData();
+    
+    // Create a new File object with properly encoded name to handle Thai characters
+    const encodedFile = new File([file], encodeURIComponent(file.name), {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+    
+    formData.append('file', encodedFile);
+    formData.append('expected_format', JSON.stringify(expectedFormat));
+
+    const response = await this.client.post('https://auto.pirsquare.net/webhook/upload/mis-ocr/v1', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data; charset=utf-8'
+      }
+    });
+    return response.data;
+  }
+
+  // Token management
+  setTokens(tokens: AuthTokens): void {
+    localStorage.setItem('accessToken', tokens.accessToken);
+    localStorage.setItem('refreshToken', tokens.refreshToken);
+  }
+
+  getAccessToken(): string | null {
+    return localStorage.getItem('accessToken');
+  }
+
+  getRefreshToken(): string | null {
+    return localStorage.getItem('refreshToken');
+  }
+
+  clearTokens(): void {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+  }
+
+  isAuthenticated(): boolean {
+    return !!this.getAccessToken();
+  }
+
+  // Generic API methods
+  async get(endpoint: string): Promise<any> {
+    const response = await this.client.get(endpoint);
+    return response.data;
+  }
+
+  async post(endpoint: string, data: any): Promise<any> {
+    const response = await this.client.post(endpoint, data);
+    return response.data;
+  }
+
+  async put(endpoint: string, data: any): Promise<any> {
+    const response = await this.client.put(endpoint, data);
+    return response.data;
+  }
+
+  async delete(endpoint: string): Promise<any> {
+    const response = await this.client.delete(endpoint);
+    return response.data;
+  }
+}
+
+export const apiService = new ApiService();
+export type { GoogleUser, AuthTokens, AuthResponse };

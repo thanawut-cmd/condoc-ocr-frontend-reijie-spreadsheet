@@ -9,11 +9,13 @@ interface HeaderProps {
   user?: User;
   onLogout?: () => void;
   credits?: number;
+  showCredits?: boolean;
+  showLogout?: boolean;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 1999092, t }) => {
-  const showUserProfile = user && onLogout;
+const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, t }) => {
+  const showUserProfile = user && onLogout && (showCredits || showLogout);
 
   return (
     <header className="bg-white text-black px-4 py-3 flex-shrink-0 border-b border-gray-200">
@@ -29,7 +31,7 @@ const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits 
           </h1>
         </div>
         {showUserProfile && (
-          <UserProfile user={user} credits={credits} onLogout={onLogout} t={t} />
+          <UserProfile user={user} credits={showCredits ? credits : undefined} onLogout={onLogout} t={t} />
         )}
       </div>
     </header>
