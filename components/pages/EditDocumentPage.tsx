@@ -8,6 +8,7 @@ import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
 import Header from '../Header';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
+import { apiService } from '../../lib/api';
 
 type EnrichedDocument = AppEnrichedDocument;
 
@@ -110,7 +111,17 @@ const ScannedDataForm: React.FC<{
     data: ScannedDataItem[];
     onDataChange: (itemId: number, field: string, newValue: any, lineItemId?: number) => void;
     t: (key: string) => string;
-}> = ({ data, onDataChange, t }) => {
+    isLoading?: boolean;
+}> = ({ data, onDataChange, t, isLoading }) => {
+    if (isLoading) {
+        return (
+            <div className="text-center py-12 text-gray-500">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
+                <p className="text-sm">กำลังโหลดข้อมูล OCR...</p>
+            </div>
+        );
+    }
+    
     if (!data || data.length === 0) {
         return (
             <div className="text-center py-12 text-gray-500 border-2 border-dashed rounded-lg bg-white">
@@ -120,64 +131,173 @@ const ScannedDataForm: React.FC<{
         );
     }
 
-    const item = data[0];
-    const mainFields = Object.keys(item).filter(key => key !== 'id' && key !== 'lineItems');
-    const lineItems = item.lineItems || [];
+    // If there's only one item, render it as before
+    if (data.length === 1) {
+        const item = data[0];
+        const mainFields = Object.keys(item).filter(key => 
+            key !== 'id' && 
+            key !== 'lineItems' && 
+            item[key] !== null && 
+            item[key] !== undefined
+        );
+        const lineItems = item.lineItems || [];
 
-    const renderField = (header: string) => (
-        <div key={`${item.id}-${header}`}>
-            <label className="block text-sm font-medium text-gray-500 mb-1">
-                {header}
-            </label>
-            <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
-                <EditableField
-                    value={item[header]}
-                    onChange={(newValue) => onDataChange(item.id, header, newValue)}
-                />
+        const renderField = (header: string) => (
+            <div key={`${item.id}-${header}`}>
+                <label className="block text-sm font-medium text-gray-500 mb-1">
+                    {header}
+                </label>
+                <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
+                    <EditableField
+                        value={item[header]}
+                        onChange={(newValue) => onDataChange(item.id, header, newValue)}
+                    />
+                </div>
             </div>
-        </div>
-    );
+        );
 
-    const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
-    
-    return (
-        <div className="space-y-4">
-            {mainFields.slice(0, 3).map(renderField)}
+        const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
+        
+        return (
+            <div className="space-y-4">
+                {mainFields.slice(0, 3).map(renderField)}
 
-            {lineItems.length > 0 && (
-                <div className="space-y-3">
-                    <h3 className="text-xl font-bold text-gray-800 px-1">{t('editDocPage.infoScannedByAI')} (Line Items)</h3>
-                    <div className="bg-white border border-gray-300 rounded-lg overflow-hidden">
-                        <table className="w-full text-base">
-                            <thead className="bg-gray-50">
-                                <tr>
-                                    {lineItemHeaders.map(header => (
-                                        <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
-                                            {header}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {lineItems.map(lineItem => (
-                                    <tr key={lineItem.id} className="border-t border-gray-200">
+                {lineItems.length > 0 && (
+                    <div className="space-y-3">
+                        <h3 className="text-xl font-bold text-gray-800 px-1">{t('editDocPage.infoScannedByAI')} (Line Items)</h3>
+                        <div className="bg-white border border-gray-300 rounded-lg overflow-hidden">
+                            <table className="w-full text-base">
+                                <thead className="bg-gray-50">
+                                    <tr>
                                         {lineItemHeaders.map(header => (
-                                            <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
-                                                <EditableField
-                                                    value={lineItem[header]}
-                                                    onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                />
-                                            </td>
+                                            <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
+                                                {header}
+                                            </th>
                                         ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {lineItems.map(lineItem => (
+                                        <tr key={lineItem.id} className="border-t border-gray-200">
+                                            {lineItemHeaders.map(header => (
+                                                <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
+                                                    <EditableField
+                                                        value={lineItem[header]}
+                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                    />
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
 
-            {mainFields.slice(3).map(renderField)}
+                {mainFields.slice(3).map(renderField)}
+            </div>
+        );
+    }
+
+    // Multiple items - display as a table
+    // Get all unique field names from all items (excluding id and lineItems)
+    const allFields = new Set<string>();
+    data.forEach(item => {
+        Object.keys(item).forEach(key => {
+            if (key !== 'id' && key !== 'lineItems' && item[key] !== null && item[key] !== undefined) {
+                allFields.add(key);
+            }
+        });
+    });
+    const headers = Array.from(allFields);
+
+    return (
+        <div className="space-y-4">
+            <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xl font-bold text-gray-800">{t('editDocPage.infoScannedByAI')}</h3>
+                <span className="text-sm text-gray-500">
+                    {data.length} {data.length === 1 ? 'item' : 'items'}
+                </span>
+            </div>
+            
+            {/* Main fields table */}
+            <div className="bg-white border border-gray-300 rounded-lg overflow-x-auto">
+                <table className="w-full text-base">
+                    <thead className="bg-gray-50">
+                        <tr>
+                            <th className="p-3 font-semibold text-gray-500 text-left border-b border-r border-gray-300 sticky left-0 bg-gray-50">
+                                #
+                            </th>
+                            {headers.map(header => (
+                                <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300 whitespace-nowrap">
+                                    {header}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {data.map((item, index) => (
+                            <tr key={item.id} className="border-t border-gray-200 hover:bg-gray-50">
+                                <td className="p-3 border-r border-gray-200 font-medium text-gray-600 sticky left-0 bg-white">
+                                    {index + 1}
+                                </td>
+                                {headers.map(header => (
+                                    <td key={`${item.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
+                                        <EditableField
+                                            value={item[header] || ''}
+                                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
+                                        />
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            {/* Line items for each main item */}
+            {data.map((item, index) => {
+                const lineItems = item.lineItems || [];
+                if (lineItems.length === 0) return null;
+
+                const lineItemHeaders = Object.keys(lineItems[0]).filter(key => key !== 'id');
+
+                return (
+                    <div key={`lineItems-${item.id}`} className="space-y-3">
+                        <h4 className="text-lg font-semibold text-gray-700 px-1">
+                            Item {index + 1} - Line Items
+                        </h4>
+                        <div className="bg-white border border-gray-300 rounded-lg overflow-hidden">
+                            <table className="w-full text-base">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        {lineItemHeaders.map(header => (
+                                            <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
+                                                {header}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {lineItems.map(lineItem => (
+                                        <tr key={lineItem.id} className="border-t border-gray-200">
+                                            {lineItemHeaders.map(header => (
+                                                <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
+                                                    <EditableField
+                                                        value={lineItem[header]}
+                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                    />
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                );
+            })}
         </div>
     );
 };
@@ -219,11 +339,89 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [isLoadingOcrData, setIsLoadingOcrData] = useState(true);
   const debounceTimer = useRef<number | null>(null);
   
   useEffect(() => {
-    setScannedData(document.scannedData || generateMockScannedData(document.template));
-  }, [document]);
+    // Load OCR results from API
+    const loadOcrResults = async () => {
+      setIsLoadingOcrData(true);
+      try {
+        const response = await apiService.getDocumentOcrResults(document.documentId);
+        console.log('OCR Results Response:', response);
+        
+        if (response) {
+          let transformedData: ScannedDataItem[] = [];
+          
+          // Check if response has success flag and data
+          if (response.success && response.data) {
+            // Handle response with success flag
+            const ocrData = response.data;
+            
+            // Check if data is an array (multiple items) or single object
+            if (Array.isArray(ocrData)) {
+              transformedData = ocrData.map((item, index) => ({
+                id: index + 1,
+                ...item
+              }));
+            } else if (typeof ocrData === 'object') {
+              // Single object - check if it already has the correct structure
+              if ('extractedData' in ocrData) {
+                // OCR result might have extractedData field
+                transformedData = [{
+                  id: 1,
+                  ...ocrData.extractedData
+                }];
+              } else {
+                // Direct data object
+                transformedData = [{
+                  id: 1,
+                  ...ocrData
+                }];
+              }
+            }
+          } else if (Array.isArray(response)) {
+            // Response is directly an array
+            transformedData = response.map((item, index) => ({
+              id: index + 1,
+              ...item
+            }));
+          } else if (typeof response === 'object' && !response.success) {
+            // Response is directly the data object without success wrapper
+            if ('extractedData' in response) {
+              transformedData = [{
+                id: 1,
+                ...response.extractedData
+              }];
+            } else {
+              transformedData = [{
+                id: 1,
+                ...response
+              }];
+            }
+          }
+          
+          console.log('Transformed OCR Data:', transformedData);
+          setScannedData(transformedData);
+        } else {
+          // No OCR data available
+          console.log('No OCR data found in response');
+          setScannedData([]);
+        }
+      } catch (error) {
+        console.error('Failed to load OCR results:', error);
+        // Check if it's a 404 error (no OCR results yet)
+        if (error.response?.status === 404) {
+          console.log('No OCR results found for this document yet');
+        }
+        setScannedData([]);
+      } finally {
+        setIsLoadingOcrData(false);
+      }
+    };
+    
+    loadOcrResults();
+  }, [document.documentId]);
 
   useEffect(() => {
     onSetDirty(isDirty);
@@ -273,13 +471,43 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
     }, 1500); // 1.5 second debounce
   };
 
-  const handleSave = () => {
-      const updatedDoc = {
-          ...document,
-          scanDate: formatDate(new Date()), // Update scan date on save
-          scannedData: scannedData,
-      };
-      onSave(updatedDoc);
+  const handleSave = async () => {
+      setSaveStatus('saving');
+      
+      try {
+          // Transform the scanned data back to the format expected by the API
+          // Remove the 'id' field that was added for UI purposes
+          const dataToSave = scannedData.length === 1 
+              ? (() => {
+                  const { id, ...rest } = scannedData[0];
+                  return rest;
+              })()
+              : scannedData.map(({ id, ...rest }) => rest);
+          
+          // Save to backend
+          await apiService.updateDocumentOcrResults(document.documentId, dataToSave);
+          
+          setSaveStatus('saved');
+          setIsDirty(false);
+          
+          // Update local document state
+          const updatedDoc = {
+              ...document,
+              scanDate: formatDate(new Date()), // Update scan date on save
+              scannedData: scannedData,
+          };
+          onSave(updatedDoc);
+          
+          // Hide saved message after 3 seconds
+          setTimeout(() => {
+              setSaveStatus('idle');
+          }, 3000);
+      } catch (error) {
+          console.error('Failed to save OCR results:', error);
+          setSaveStatus('idle');
+          // You might want to show an error toast/notification here
+          alert('Failed to save changes. Please try again.');
+      }
   };
 
   return (
@@ -319,6 +547,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                 data={scannedData}
                 onDataChange={handleDataChange}
                 t={t}
+                isLoading={isLoadingOcrData}
             />
         </div>
       </main>
@@ -328,10 +557,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         </div>
         <button
           onClick={handleSave}
-          disabled={saveStatus === 'saving'}
-          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base"
+          disabled={saveStatus === 'saving' || !isDirty}
+          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
         >
-          {t('save')}
+          {saveStatus === 'saving' ? (
+            <>
+              <SpinnerIcon />
+              <span>{t('saving')}</span>
+            </>
+          ) : (
+            t('save')
+          )}
         </button>
       </footer>
     </div>
@@ -402,24 +638,54 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
     });
   };
 
-  const handleSaveAll = () => {
+  const handleSaveAll = async () => {
     if (documents.length === 0) return;
 
     setSaveStatus('saving');
-    const updatedDocs = documents.map(doc => {
-      const editedData = scannedDataMap[doc.name];
-      return {
-          ...doc,
-          scanDate: formatDate(new Date()),
-          scannedData: editedData,
-      };
-    });
-
-    setTimeout(() => {
-        onSave(updatedDocs);
-        setSaveStatus('saved'); 
-        setIsDirtyMap({}); 
-    }, 1500);
+    
+    try {
+      // Save each document's OCR results
+      const savePromises = documents.map(async (doc) => {
+        const editedData = scannedDataMap[doc.name];
+        if (editedData && isDirtyMap[doc.name]) {
+          // Transform the data - remove 'id' fields
+          const dataToSave = editedData.length === 1 
+            ? (() => {
+                const { id, ...rest } = editedData[0];
+                return rest;
+              })()
+            : editedData.map(({ id, ...rest }) => rest);
+          
+          // Save to backend
+          await apiService.updateDocumentOcrResults(doc.documentId, dataToSave);
+        }
+      });
+      
+      await Promise.all(savePromises);
+      
+      // Update local state after all saves complete
+      const updatedDocs = documents.map(doc => {
+        const editedData = scannedDataMap[doc.name];
+        return {
+            ...doc,
+            scanDate: formatDate(new Date()),
+            scannedData: editedData,
+        };
+      });
+      
+      onSave(updatedDocs);
+      setSaveStatus('saved'); 
+      setIsDirtyMap({});
+      
+      // Hide saved message after 3 seconds
+      setTimeout(() => {
+        setSaveStatus('idle');
+      }, 3000);
+    } catch (error) {
+      console.error('Failed to save batch OCR results:', error);
+      setSaveStatus('idle');
+      alert('Failed to save changes. Please try again.');
+    }
   };
   
   const dirtyCount = Object.values(isDirtyMap).filter(Boolean).length;
@@ -488,13 +754,28 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
           ))}
         </div>
       </main>
-      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
+      <footer className="relative bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
+        <div className="absolute top-1/2 left-4 -translate-y-1/2">
+          <AutoSaveIndicator status={saveStatus} t={t} />
+        </div>
         <button
           onClick={handleSaveAll}
-          disabled={documents.length === 0 || saveStatus === 'saving'}
-          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base"
+          disabled={documents.length === 0 || saveStatus === 'saving' || !anyDirty}
+          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
         >
-          {saveStatus === 'saving' ? t('saving') : t('saveAll')}
+          {saveStatus === 'saving' ? (
+            <>
+              <SpinnerIcon />
+              <span>{t('saving')}</span>
+            </>
+          ) : (
+            <>
+              {t('saveAll')}
+              {dirtyCount > 0 && (
+                <span className="ml-1 text-sm opacity-75">({dirtyCount})</span>
+              )}
+            </>
+          )}
         </button>
       </footer>
     </div>

@@ -12,6 +12,7 @@ import { apiService } from '../../lib/api';
 interface HomePageProps {
   user: User;
   project: Project;
+  workspaceId: string;
   scannedBatches: ScannedBatch[];
   onBack: () => void;
   onFilesSelectedForProcessing: (files: File[], projectId: string) => void;
@@ -41,6 +42,7 @@ const parseDateString = (dateStr: string): Date => {
 const HomePage: React.FC<HomePageProps> = ({
   user,
   project,
+  workspaceId,
   scannedBatches,
   onBack,
   onFilesSelectedForProcessing,
@@ -66,6 +68,7 @@ const HomePage: React.FC<HomePageProps> = ({
   const [sessionNewBatches, setSessionNewBatches] = useState<Set<string>>(new Set());
   const [projectDocuments, setProjectDocuments] = useState<Document[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState<boolean>(false);
+  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (newlyAddedDocsInfo && newlyAddedDocsInfo.projectId === project.id) {
@@ -96,6 +99,11 @@ const HomePage: React.FC<HomePageProps> = ({
       const documents = await apiService.getProjectDocuments(project.id);
       console.log('Loaded project documents:', documents);
       
+      // Sort documents by createdAt descending (newest first)
+      documents.sort((a: any, b: any) => {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+      
       // Helper to format date as DD/MM/YYYY - HH:mm
       const formatDate = (date: Date): string => {
         const day = String(date.getDate()).padStart(2, '0');
@@ -111,6 +119,12 @@ const HomePage: React.FC<HomePageProps> = ({
         const createdDate = new Date(doc.createdAt);
         const formattedDate = formatDate(createdDate);
         
+        // Get OCR status from latest job
+        let ocrStatus: 'queued' | 'running' | 'succeeded' | 'failed' | undefined;
+        if (doc.latestOcrJob) {
+          ocrStatus = doc.latestOcrJob.status;
+        }
+        
         return {
           name: doc.filename || doc.name,
           scanDate: formattedDate,
@@ -124,7 +138,8 @@ const HomePage: React.FC<HomePageProps> = ({
           status: 'saved' as const,
           pageCount: doc.pageCount || 1,
           documentId: doc.id,
-          scannedData: doc.ocrResults || []
+          scannedData: doc.ocrResults || [],
+          ocrStatus
         };
       });
       
@@ -149,13 +164,58 @@ const HomePage: React.FC<HomePageProps> = ({
     }
   }, [documentsRefreshTrigger]);
 
+  // Setup polling for OCR status updates
+  useEffect(() => {
+    // Check if any documents are processing
+    const hasProcessingDocs = projectDocuments.some(doc => 
+      doc.ocrStatus === 'queued' || doc.ocrStatus === 'running'
+    );
+
+    if (hasProcessingDocs) {
+      // Start polling every 5 seconds
+      const interval = setInterval(() => {
+        loadProjectDocuments();
+      }, 5000);
+      
+      setPollingInterval(interval);
+      
+      return () => {
+        if (interval) {
+          clearInterval(interval);
+        }
+      };
+    } else {
+      // Stop polling if no documents are processing
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+        setPollingInterval(null);
+      }
+    }
+  }, [projectDocuments]);
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+      }
+    };
+  }, [pollingInterval]);
+
   const handleOpenUploadModal = () => setIsUploadModalOpen(true);
   
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files.length > 0) {
-      setStagedFiles(Array.from(event.target.files));
-      setUploadSource('file');
-      setIsReadyToScanModalOpen(true);
+      const newFiles = Array.from(event.target.files);
+      
+      // If modal is already open, append files instead of replacing
+      if (isReadyToScanModalOpen) {
+        setStagedFiles(prev => [...prev, ...newFiles]);
+      } else {
+        setStagedFiles(newFiles);
+        setUploadSource('file');
+        setIsReadyToScanModalOpen(true);
+      }
     }
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -168,8 +228,10 @@ const HomePage: React.FC<HomePageProps> = ({
   };
   
   const handleCameraClick = () => {
+    console.log('Camera button clicked');
     setIsUploadModalOpen(false);
     setIsCameraOpen(true);
+    console.log('Camera state set to true');
   };
 
   const handleCameraCapture = (file: File) => {
@@ -180,27 +242,34 @@ const HomePage: React.FC<HomePageProps> = ({
   };
   
   const handleConfirmScan = async (filesToScan: File[]) => {
-    // Process files
-    onFilesSelectedForProcessing(filesToScan, project.id);
-    setIsReadyToScanModalOpen(false);
+    // Modal already closed by ReadyToScanModal itself
     setStagedFiles([]);
     
-    // Reload documents and credits after processing
-    setTimeout(() => {
+    // Show success notification
+    // Process files (this was moved to ReadyToScanModal)
+    
+    // Start polling for document updates
+    loadProjectDocuments();
+    if (onRefreshCredits) {
+      onRefreshCredits();
+    }
+    
+    // Poll for status updates
+    const pollInterval = setInterval(() => {
       loadProjectDocuments();
-      if (onRefreshCredits) {
-        onRefreshCredits();
-      }
-    }, 2000); // Wait 2 seconds for processing to complete
+    }, 3000); // Check every 3 seconds
+    
+    // Stop polling after 30 seconds
+    setTimeout(() => {
+      clearInterval(pollInterval);
+    }, 30000);
   };
 
   const displayItems = useMemo(() => {
     // Use API documents instead of mock data from project.items
+    // Documents are already sorted by createdAt desc from API
     const sortedDocs = projectDocuments
-      .filter(doc => doc.status !== 'trashed')
-      .sort((a, b) => {
-        return parseDateString(b.scanDate).getTime() - parseDateString(a.scanDate).getTime();
-      });
+      .filter(doc => doc.status !== 'trashed');
     
     const enrichedDocs: EnrichedDocument[] = sortedDocs.map(doc => ({
       ...doc,
@@ -242,7 +311,7 @@ const HomePage: React.FC<HomePageProps> = ({
         t={t}
       />
       <main className="flex-1 overflow-y-auto">
-        <div className="p-4 space-y-6 md:max-w-[1200px] md:mx-auto md:pt-24 md:px-24 md:space-y-12">
+        <div className="p-4 pb-24 space-y-6 md:max-w-[1200px] md:mx-auto md:pt-24 md:px-24 md:pb-32 md:space-y-12">
             <div className="md:text-center">
               <h2 className="text-xl font-bold text-gray-800 mb-2 px-1 md:text-4xl md:mb-6">{t('homePage.addNewDocument')}</h2>
               <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 md:bg-transparent md:p-0 md:shadow-none md:border-none">
@@ -270,6 +339,7 @@ const HomePage: React.FC<HomePageProps> = ({
                 sessionNewDocs={sessionNewDocs}
                 sessionNewBatches={sessionNewBatches}
                 projectName={project.name}
+                isPolling={!!pollingInterval}
             />
         </div>
       </main>
@@ -291,7 +361,9 @@ const HomePage: React.FC<HomePageProps> = ({
         onAddFilesClick={handleSelectFilesClick}
         initialUploadSource={uploadSource}
         selectedProjectId={project.id}
+        workspaceId={workspaceId}
         t={t}
+        onRefreshCredits={onRefreshCredits}
       />
 
       <CameraCapture

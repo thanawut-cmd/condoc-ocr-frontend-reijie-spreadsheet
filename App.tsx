@@ -146,6 +146,7 @@ export interface Document {
   scannedData?: ScannedDataItem[];
   documentId?: string; // Backend document ID
   ocrJobId?: string; // OCR job ID for tracking
+  ocrStatus?: 'queued' | 'running' | 'succeeded' | 'failed'; // OCR processing status
 }
 
 export interface Template {
@@ -162,6 +163,7 @@ export interface Project {
     icon?: React.ReactNode;
     items: (Template | Document)[];
     lastUsed: string;
+    documentCount?: number;
 }
 
 export interface Workspace {
@@ -397,7 +399,8 @@ const AppContent: React.FC = () => {
             year: 'numeric',
             month: 'long',
             day: 'numeric'
-          })
+          }),
+          documentCount: project.documentCount || 0
         }))
       }));
       
@@ -427,7 +430,8 @@ const AppContent: React.FC = () => {
               description: project.description || '',
               items: project.items || [],
               icon: <ProjectIcon className="h-5 w-5 text-gray-500"/>,
-              lastUsed: project.lastUsed || 'N/A'
+              lastUsed: project.lastUsed || 'N/A',
+              documentCount: project.documentCount || 0
             }))
           }));
           
@@ -628,6 +632,38 @@ const AppContent: React.FC = () => {
     }
   }, [selectedWorkspaceId, isWorkspaceConfirmed]);
 
+  // Clear any persisted mock data on mount
+  useEffect(() => {
+    // Clear mock workspaces from localStorage if they contain mock data
+    const savedWorkspaces = localStorage.getItem('workspaces');
+    if (savedWorkspaces) {
+      try {
+        const workspaces = JSON.parse(savedWorkspaces);
+        const hasMockData = workspaces.some((ws: any) => 
+          ws.projects?.some((p: any) => 
+            p.name === 'สัญญา/ข้อตกลง' || 
+            p.items?.some((item: any) => item.name === 'เอกสารที่สแกน')
+          )
+        );
+        
+        if (hasMockData) {
+          console.warn('Clearing mock data from localStorage');
+          localStorage.removeItem('workspaces');
+          localStorage.removeItem('selectedWorkspaceId');
+          localStorage.removeItem('selectedProjectId');
+        }
+      } catch (e) {
+        console.error('Error parsing saved workspaces:', e);
+      }
+    }
+    
+    // Clear any persisted batch data from localStorage
+    localStorage.removeItem('scannedBatches');
+    
+    // Clear any mock batches from state
+    setScannedBatches([]);
+  }, []); // Run only once on mount
+
   const handleWorkspaceSelectionConfirm = (workspaceId: string) => {
     setSelectedWorkspaceId(workspaceId);
     setIsWorkspaceConfirmed(true);
@@ -677,116 +713,22 @@ const AppContent: React.FC = () => {
   };
 
   const handleStartProcessingBatch = async (files: File[], projectId: string) => {
-    if (files.length === 0) return;
-
-    const project = workspaces.flatMap(ws => ws.projects).find(p => p.id === projectId);
-    const projectName = project ? project.name : 'Unknown Template';
-
-    // Create a temporary batch to show processing status
-    const tempBatchId = `batch_${Date.now()}`;
-    const userInitials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
-    const nowStr = formatDate(new Date());
+    // Modal now handles the API calls directly
+    // This function just shows success message and triggers refresh
     
-    const tempDocs: Document[] = files.map(file => ({
-      name: file.name,
-      scanDate: nowStr,
-      createdAt: nowStr,
-      template: projectName,
-      type: 'document' as const,
-      uploader: { name: user.name, initials: userInitials },
-      status: 'new' as const,
-      pageCount: 1,
-    }));
-
-    const tempBatch: ScannedBatch = {
-      id: tempBatchId,
-      status: 'processing',
-      documents: tempDocs,
-      createdAt: nowStr,
-      projectId: projectId,
-    };
-
-    // Add temporary batch to UI
-    setScannedBatches(prev => [tempBatch, ...prev]);
-    setNewlyAddedBatchInfo({ batchId: tempBatch.id, projectId: tempBatch.projectId });
-
-    try {
-      // Get project details including schema_json
-      const projectDetails = await apiService.getProjectDetails(projectId);
-      console.log('Project details:', projectDetails);
-      
-      // Process files one by one
-      const uploadedDocs: Document[] = [];
-      
-      for (const file of files) {
-        try {
-          // 1. Analyze file first to get page count and validate
-          const analysis = await apiService.analyzeFile(projectId, file);
-          console.log('File analysis:', analysis);
-          
-          // 2. Call OCR webhook with file and expected_format
-          const ocrResult = await apiService.callOcrWebhook(
-            projectId,
-            file, 
-            projectDetails.schemaJson || {}
-          );
-          console.log('OCR webhook result:', ocrResult);
-          
-          // 3. Upload document to our backend (for tracking purposes)
-          const uploadResult = await apiService.uploadDocument(projectId, file, {
-            pageCount: analysis.pageCount,
-            fileType: analysis.fileType,
-            ocrResult: ocrResult // Store OCR result from webhook
-          });
-          console.log('Upload result:', uploadResult);
-          
-          // Create document object
-          const doc: Document = {
-            name: file.name,
-            scanDate: nowStr,
-            createdAt: nowStr,
-            template: projectName,
-            type: 'document' as const,
-            uploader: { name: user.name, initials: userInitials },
-            status: 'new' as const,
-            pageCount: analysis.pageCount || 1,
-            documentId: uploadResult.id,
-            scannedData: ocrResult.data || [], // Use OCR result directly
-          };
-          
-          uploadedDocs.push(doc);
-          
-        } catch (error) {
-          console.error('Error processing file:', file.name, error);
-          showToast(t('toasts.uploadError', { name: file.name }));
-        }
-      }
-      
-      // Update batch status to processed with OCR results
-      setScannedBatches(prev => prev.map(batch => 
-        batch.id === tempBatchId 
-          ? { ...batch, status: 'processed' as const, documents: uploadedDocs }
-          : batch
-      ));
-      
-      showToast(t('toasts.ocrCompleted', { count: uploadedDocs.length }));
-      
-    } catch (error) {
-      console.error('Error processing batch:', error);
-      // Update batch status to error
-      setScannedBatches(prev => prev.map(batch => 
-        batch.id === tempBatchId 
-          ? { ...batch, status: 'error' as const }
-          : batch
-      ));
-      showToast(t('toasts.processingError'));
-    }
+    if (files.length === 0) return;
+    
+    showToast(t('toasts.uploadSuccess', { count: files.length }));
+    
+    // Trigger document refresh after a short delay
+    setTimeout(() => {
+      setDocumentsRefreshTrigger(prev => prev + 1);
+    }, 3000); // Wait 3 seconds for processing to start
   };
 
   const handleViewBatch = (batch: ScannedBatch) => {
-    if (batch.status === 'processed') {
-      setBatchEditingInfo({ docs: batch.documents, projectId: batch.projectId });
-    }
+    // Batch viewing is no longer used since we don't create batches
+    console.warn('handleViewBatch called but batches are deprecated');
   };
 
   const handleViewDocument = (doc: EnrichedDocument) => {
@@ -922,11 +864,7 @@ const AppContent: React.FC = () => {
   };
 
   const confirmDeleteBatch = () => {
-      if (!batchToDelete) return;
-
-      setScannedBatches(prev => prev.filter(batch => batch.id !== batchToDelete.id));
-
-      showToast(t('toasts.batchDeleted', { count: batchToDelete.documents.length }));
+      // Batch deletion is no longer used
       setBatchToDelete(null);
   };
 
@@ -934,8 +872,9 @@ const AppContent: React.FC = () => {
   const selectedProject = useMemo(() => selectedWorkspace?.projects.find(p => p.id === selectedProjectId), [selectedWorkspace, selectedProjectId]);
 
   const batchesForCurrentProject = useMemo(() => {
-    return scannedBatches.filter(batch => batch.projectId === selectedProjectId);
-  }, [scannedBatches, selectedProjectId]);
+    // Return empty array since we don't use batches anymore
+    return [];
+  }, []);
 
   // Show loading during OAuth callback processing
   if (isOAuthCallback && isLoading) {
@@ -1024,6 +963,7 @@ const AppContent: React.FC = () => {
           <HomePage
               user={user}
               project={selectedProject}
+              workspaceId={selectedWorkspaceId!}
               scannedBatches={batchesForCurrentProject}
               onBack={handleBackToProjectSelection}
               onFilesSelectedForProcessing={handleStartProcessingBatch}

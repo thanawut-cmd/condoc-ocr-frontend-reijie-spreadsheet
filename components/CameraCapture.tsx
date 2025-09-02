@@ -16,6 +16,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    console.log('CameraCapture isOpen changed:', isOpen);
     if (isOpen) {
       startCamera();
     } else {
@@ -28,6 +29,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
   }, [isOpen]);
 
   const startCamera = async () => {
+    console.log('Starting camera...');
     setIsLoading(true);
     setError(null);
 
@@ -38,30 +40,70 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       return;
     }
 
+    // Check if we're on HTTPS (required for camera access)
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+      setError('กล้องต้องใช้งานผ่าน HTTPS เท่านั้น');
+      setIsLoading(false);
+      return;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment', // Use back camera on mobile
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      });
+      // First try with environment camera
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'environment', // Use back camera on mobile
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+      } catch (envError) {
+        // If environment camera fails, try any camera
+        console.log('Environment camera failed, trying default camera');
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+      }
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
         
-        // Wait for video to be ready
-        videoRef.current.addEventListener('loadedmetadata', () => {
+        // Function to handle video ready
+        const handleVideoReady = async () => {
           if (videoRef.current) {
-            videoRef.current.play().catch(console.error);
-            setIsLoading(false);
+            try {
+              await videoRef.current.play();
+              console.log('Video playing successfully');
+              setIsLoading(false);
+            } catch (playError) {
+              console.error('Error playing video:', playError);
+              setError('ไม่สามารถเล่นวิดีโอได้');
+              setIsLoading(false);
+            }
           }
-        });
+        };
+        
+        // Check if video is already ready
+        if (videoRef.current.readyState >= 3) {
+          console.log('Video already ready');
+          handleVideoReady();
+        } else {
+          // Wait for video to be ready
+          videoRef.current.addEventListener('loadedmetadata', handleVideoReady);
+          
+          // Also listen for canplay event as backup
+          videoRef.current.addEventListener('canplay', handleVideoReady);
+        }
         
         // Fallback timeout
         setTimeout(() => {
           if (isLoading) {
+            console.log('Timeout reached, forcing loading to false');
             setIsLoading(false);
           }
         }, 5000);
@@ -74,7 +116,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       } else if (errorMessage.includes('NotFoundError') || errorMessage.includes('DevicesNotFoundError')) {
         setError('ไม่พบกล้องในอุปกรณ์');
       } else {
-        setError('ไม่สามารถเข้าถึงกล้องได้ กรุณาลองใหม่อีกครั้ง');
+        setError(`ไม่สามารถเข้าถึงกล้องได้: ${errorMessage}`);
       }
       setIsLoading(false);
     }
@@ -135,18 +177,22 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
     }, 'image/jpeg', 0.8);
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    console.log('Camera component not open');
+    return null;
+  }
 
+  console.log('Rendering camera component');
   return (
     <div className="fixed inset-0 bg-black z-[200] flex flex-col">
       {/* Header */}
-      <div className="bg-black text-white p-4 flex justify-between items-center">
+      <div className="bg-black bg-opacity-80 text-white p-4 flex justify-between items-center absolute top-0 left-0 right-0 z-10">
         <h2 className="text-lg font-semibold">ถ่ายรูป</h2>
         <button
           onClick={onClose}
-          className="p-2 rounded-full hover:bg-gray-700 transition-colors"
+          className="p-2 rounded-full bg-white bg-opacity-20 hover:bg-opacity-30 transition-all"
         >
-          <CloseIcon className="text-white" />
+          <CloseIcon className="text-white w-6 h-6" />
         </button>
       </div>
 
@@ -171,15 +217,14 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
           </div>
         )}
 
-        {!isLoading && !error && (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className="max-w-full max-h-full object-contain"
-          />
-        )}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className={`max-w-full max-h-full object-contain ${(!isLoading && !error) ? 'block' : 'hidden'}`}
+          style={{ backgroundColor: 'black' }}
+        />
 
         {/* Hidden canvas for capture */}
         <canvas ref={canvasRef} className="hidden" />
@@ -187,19 +232,30 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
 
       {/* Controls */}
       {!isLoading && !error && (
-        <div className="bg-black p-6 flex justify-center items-center gap-4">
-          <button
-            onClick={capturePhoto}
-            className="relative w-20 h-20 bg-white rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors shadow-lg active:scale-95"
-          >
-            <div className="w-16 h-16 border-4 border-gray-400 rounded-full flex items-center justify-center">
-              <div className="w-12 h-12 bg-gray-400 rounded-full"></div>
-            </div>
-            {/* Capture animation ring */}
-            <div className="absolute inset-0 border-2 border-blue-500 rounded-full animate-pulse opacity-0 hover:opacity-100"></div>
-          </button>
-          <div className="text-white text-sm">
-            <p>แตะเพื่อถ่ายรูป</p>
+        <div className="bg-black p-6">
+          <div className="flex justify-center items-center gap-8">
+            {/* Cancel Button */}
+            <button
+              onClick={onClose}
+              className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center hover:bg-gray-600 transition-colors shadow-lg active:scale-95"
+            >
+              <CloseIcon className="text-white w-8 h-8" />
+            </button>
+            
+            {/* Capture Button */}
+            <button
+              onClick={capturePhoto}
+              className="relative w-20 h-20 bg-white rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors shadow-lg active:scale-95"
+            >
+              <div className="w-16 h-16 border-4 border-gray-400 rounded-full flex items-center justify-center">
+                <div className="w-12 h-12 bg-gray-400 rounded-full"></div>
+              </div>
+              {/* Capture animation ring */}
+              <div className="absolute inset-0 border-2 border-blue-500 rounded-full animate-pulse opacity-0 hover:opacity-100"></div>
+            </button>
+          </div>
+          <div className="text-white text-center mt-4">
+            <p className="text-sm">แตะเพื่อถ่ายรูป</p>
           </div>
         </div>
       )}

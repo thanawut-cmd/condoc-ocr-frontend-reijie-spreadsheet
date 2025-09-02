@@ -49,7 +49,7 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
                     </div>
                     <div className="flex items-center flex-shrink-0">
                         <SimpleFileIcon />
-                        <span className="ml-1.5">{t('homePage.docCount', { count: project.items.length })}</span>
+                        <span className="ml-1.5">{t('homePage.docCount', { count: project.documentCount || 0 })}</span>
                     </div>
                   </div>
                 </div>

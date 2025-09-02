@@ -84,6 +84,18 @@ class ApiService {
     return `${API_BASE_URL}/auth/google`;
   }
 
+  getMicrosoftAuthUrl(): string {
+    return `${API_BASE_URL}/auth/microsoft`;
+  }
+
+  async loginWithEmail(email: string, password: string): Promise<AuthResponse> {
+    const response = await axios.post(`${API_BASE_URL}/auth/login`, {
+      email,
+      password
+    });
+    return response.data;
+  }
+
   async refreshAccessToken(refreshToken: string): Promise<AuthResponse> {
     const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
       refreshToken
@@ -136,15 +148,29 @@ class ApiService {
     const response = await this.client.post(`/projects/${projectId}/documents/upload`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data; charset=utf-8'
-      }
+      },
+      // Increase timeout for file uploads to 2 minutes
+      // Large files may take time to upload
+      timeout: 120000
     });
     return response.data;
   }
 
-  async createOcrJob(projectId: string, documentId: string, mode: 'per_document' | 'per_page' = 'per_document'): Promise<any> {
-    const response = await this.client.post(`/projects/${projectId}/ocr-jobs`, {
-      documentId,
-      mode
+  async createOcrJob(projectId: string, documentId: string, file: File, mode: 'per_document' | 'per_page' = 'per_document'): Promise<any> {
+    const formData = new FormData();
+    
+    // Add file to form data
+    formData.append('file', file);
+    formData.append('documentId', documentId);
+    formData.append('mode', mode);
+    
+    const response = await this.client.post(`/projects/${projectId}/ocr-jobs`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      },
+      // Increase timeout for OCR operations to 5 minutes (300 seconds)
+      // OCR processing can take time, especially for large files or multi-page PDFs
+      timeout: 300000
     });
     return response.data;
   }
@@ -179,6 +205,14 @@ class ApiService {
     return response.data;
   }
 
+  async deductCredits(workspaceId: string, amount: number, note?: string): Promise<any> {
+    const response = await this.client.post(`/workspaces/${workspaceId}/credits/deduct`, {
+      amount,
+      note
+    });
+    return response.data;
+  }
+
   async getProjectOcrJobs(projectId: string): Promise<any[]> {
     const response = await this.client.get(`/projects/${projectId}/ocr-jobs`);
     return response.data;
@@ -198,27 +232,22 @@ class ApiService {
     const response = await this.client.post(`/projects/${projectId}/documents/analyze`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data; charset=utf-8'
-      }
+      },
+      // Increase timeout for file analysis to 1 minute
+      // PDF analysis may take time for large files
+      timeout: 60000
     });
     return response.data;
   }
 
-  async callOcrWebhook(projectId: string, file: File, expectedFormat: any): Promise<any> {
-    const formData = new FormData();
-    
-    // Create a new File object with properly encoded name to handle Thai characters
-    const encodedFile = new File([file], encodeURIComponent(file.name), {
-      type: file.type,
-      lastModified: file.lastModified
-    });
-    
-    formData.append('file', encodedFile);
-    formData.append('expected_format', JSON.stringify(expectedFormat));
+  async getDocumentOcrResults(documentId: string): Promise<any> {
+    const response = await this.client.get(`/documents/${documentId}/ocr-results`);
+    return response.data;
+  }
 
-    const response = await this.client.post('https://auto.pirsquare.net/webhook/upload/mis-ocr/v1', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data; charset=utf-8'
-      }
+  async updateDocumentOcrResults(documentId: string, extractedData: any): Promise<any> {
+    const response = await this.client.post(`/documents/${documentId}/ocr-results`, {
+      extractedData
     });
     return response.data;
   }

@@ -44,6 +44,10 @@ export const translations = {
     // Statuses
     status: {
       pending: 'Pending Review',
+      queued: 'Queued',
+      processing: 'Processing',
+      completed: 'Completed',
+      failed: 'Failed',
     },
 
     // Login Page
@@ -256,6 +260,7 @@ export const translations = {
       uploadError: 'Error uploading {name}',
       processingError: 'Error processing files',
       ocrCompleted: 'OCR processing completed for {count} documents!',
+      uploadSuccess: 'Uploaded {count} documents successfully! Processing OCR...',
       ocrTimeout: 'OCR processing is taking longer than expected',
     },
   },
@@ -304,6 +309,10 @@ export const translations = {
     // Statuses
     status: {
       pending: 'รอตรวจสอบ',
+      queued: 'รอประมวลผล',
+      processing: 'กำลังประมวลผล',
+      completed: 'เสร็จสิ้น',
+      failed: 'ล้มเหลว',
     },
 
     // Login Page
@@ -516,6 +525,7 @@ export const translations = {
       uploadError: 'เกิดข้อผิดพลาดในการอัพโหลด {name}',
       processingError: 'เกิดข้อผิดพลาดในการประมวลผลไฟล์',
       ocrCompleted: 'ประมวลผล OCR เสร็จสิ้นสำหรับ {count} เอกสารแล้ว!',
+      uploadSuccess: 'อัพโหลด {count} เอกสารสำเร็จ! กำลังประมวลผล OCR...',
       ocrTimeout: 'การประมวลผล OCR ใช้เวลานานกว่าที่คาดไว้',
     },
   },

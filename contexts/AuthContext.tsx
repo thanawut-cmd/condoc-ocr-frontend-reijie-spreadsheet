@@ -6,6 +6,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: () => void;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
   logout: () => void;
   setUser: (user: GoogleUser | null) => void;
 }
@@ -86,6 +87,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     window.location.href = apiService.getGoogleAuthUrl();
   };
 
+  const loginWithEmail = async (email: string, password: string) => {
+    setIsLoading(true);
+    try {
+      const response = await apiService.loginWithEmail(email, password);
+      apiService.setTokens(response.tokens);
+      setUser(response.user);
+      setIsAuthenticated(true);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logout = async () => {
     setIsLoading(true);
     try {
@@ -104,6 +117,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isAuthenticated,
     isLoading,
     login,
+    loginWithEmail,
     logout,
     setUser: (newUser: GoogleUser | null) => {
       setUser(newUser);
