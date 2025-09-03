@@ -1,0 +1,119 @@
+name: Deploy Frontend
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+
+    - name: Create deployment archive
+      run: |
+        echo "📦 Creating frontend deployment archive..."
+        # Create archive excluding unnecessary files
+        tar -czf /tmp/condoc-frontend.tar.gz \
+          --exclude='node_modules' \
+          --exclude='.git' \
+          --exclude='.github' \
+          --exclude='dist' \
+          --exclude='.env.local' \
+          --exclude='.DS_Store' \
+          --exclude='*.tar.gz' \
+          --exclude='*.log' \
+          --exclude='coverage' \
+          .
+        
+        # Move archive to current directory for upload
+        mv /tmp/condoc-frontend.tar.gz ./condoc-frontend.tar.gz
+
+    - name: Copy files to frontend server
+      uses: appleboy/scp-action@v0.1.7
+      with:
+        host: 128.199.120.251
+        username: root
+        key: ${{ secrets.SERVER_SSH_KEY }}
+        source: "condoc-frontend.tar.gz"
+        target: "/tmp/"
+
+    - name: Deploy frontend to server
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: 128.199.120.251
+        username: root
+        key: ${{ secrets.SERVER_SSH_KEY }}
+        script: |
+          set -e
+          
+          echo "🚀 Starting frontend deployment..."
+          echo "📅 Time: $(date)"
+          
+          # Navigate to project directory
+          cd /opt
+          
+          # Backup current deployment
+          if [ -d "condoc-frontend" ]; then
+            echo "📦 Backing up current deployment..."
+            rm -rf condoc-frontend.backup
+            cp -r condoc-frontend condoc-frontend.backup
+          fi
+          
+          # Create directory if it doesn't exist
+          mkdir -p condoc-frontend
+          cd condoc-frontend
+          
+          # Extract new code
+          echo "📄 Extracting new frontend code..."
+          tar -xzf /tmp/condoc-frontend.tar.gz
+          rm /tmp/condoc-frontend.tar.gz
+          
+          # Stop existing containers
+          echo "🛑 Stopping existing frontend containers..."
+          docker-compose down || true
+          
+          # Remove old images
+          echo "🗑️ Cleaning old images..."
+          docker image prune -f || true
+          
+          # Build and start new containers
+          echo "🔨 Building and starting frontend..."
+          docker-compose up --build -d
+          
+          # Wait for services
+          echo "⏳ Waiting for frontend service..."
+          sleep 15
+          
+          # Health check
+          echo "🔍 Health check..."
+          if curl -f http://localhost/health >/dev/null 2>&1; then
+            echo "✅ Frontend is healthy"
+          else
+            echo "⚠️ Frontend health check failed, checking logs..."
+            docker-compose logs --tail=20
+          fi
+          
+          # Status
+          echo "📊 Deployment status:"
+          docker-compose ps
+          
+          echo "✅ Frontend deployment completed!"
+          echo "🌐 Application should be available at http://128.199.120.251"
+
+    - name: Notification
+      if: always()
+      run: |
+        if [ "${{ job.status }}" = "success" ]; then
+          echo "✅ Frontend deployed successfully to http://128.199.120.251"
+        else
+          echo "❌ Frontend deployment failed!"
+        fi
