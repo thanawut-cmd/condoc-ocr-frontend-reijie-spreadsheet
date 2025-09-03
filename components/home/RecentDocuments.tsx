@@ -181,9 +181,16 @@ const downloadCSV = async (docName: string, documentId: string) => {
     let csvContent = "";
     
     // Check if we have OCR data
-    if (ocrResults && ocrResults.extractedData) {
-      const data = ocrResults.extractedData;
-      
+    let data = null;
+    if (ocrResults && ocrResults.success && ocrResults.data) {
+      data = ocrResults.data;
+    } else if (ocrResults && ocrResults.extractedData) {
+      data = ocrResults.extractedData;
+    } else if (ocrResults && typeof ocrResults === 'object') {
+      data = ocrResults;
+    }
+    
+    if (data) {
       // Convert JSON data to CSV format
       if (Array.isArray(data)) {
         // If data is an array, create CSV with headers

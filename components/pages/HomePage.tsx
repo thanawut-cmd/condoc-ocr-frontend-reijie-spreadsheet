@@ -235,10 +235,15 @@ const HomePage: React.FC<HomePageProps> = ({
   };
 
   const handleCameraCapture = (file: File) => {
-    setStagedFiles([file]);
+    // If modal is already open, append files instead of replacing
+    if (isReadyToScanModalOpen && uploadSource === 'camera') {
+      setStagedFiles(prev => [...prev, file]);
+    } else {
+      setStagedFiles([file]);
+      setUploadSource('camera');
+      setIsReadyToScanModalOpen(true);
+    }
     setIsCameraOpen(false);
-    setUploadSource('camera');
-    setIsReadyToScanModalOpen(true);
   };
   
   const handleConfirmScan = async (filesToScan: File[]) => {
@@ -358,7 +363,14 @@ const HomePage: React.FC<HomePageProps> = ({
         files={stagedFiles}
         onFilesChange={setStagedFiles}
         onConfirmScan={handleConfirmScan}
-        onAddFilesClick={handleSelectFilesClick}
+        onAddFilesClick={() => {
+          // Check the upload source and open appropriate interface
+          if (uploadSource === 'camera') {
+            setIsCameraOpen(true);
+          } else {
+            fileInputRef.current?.click();
+          }
+        }}
         initialUploadSource={uploadSource}
         selectedProjectId={project.id}
         workspaceId={workspaceId}

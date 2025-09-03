@@ -3,6 +3,7 @@ import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
 import { GridViewIcon } from '../icons/GridViewIcon';
+import EditableProductTable from '../EditableProductTable';
 import { ListViewIcon } from '../icons/ListViewIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
@@ -52,25 +53,213 @@ const generateMockScannedData = (template: Document['template']): ScannedDataIte
     return data;
 };
 
-const EditableField: React.FC<{ value: string | number; onChange: (newValue: string | number) => void }> = ({ value, onChange }) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [currentValue, setCurrentValue] = useState(String(value));
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setCurrentValue(String(value));
-  }, [value]);
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
+// Helper function to format values for display
+const formatDisplayValue = (value: any): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') {
+    // Handle arrays
+    if (Array.isArray(value)) {
+      // Check if it's an array of simple values
+      if (value.length > 0 && typeof value[0] !== 'object') {
+        return value.join(', ');
+      }
+      // For complex arrays, just show count
+      return `[${value.length} รายการ]`;
     }
-  }, [isEditing]);
+    // Handle objects
+    try {
+      // For objects, try to extract meaningful fields
+      const keys = Object.keys(value);
+      if (keys.length === 0) return '[ว่าง]';
+      
+      // Look for common display fields
+      if (value.name) return String(value.name);
+      if (value.title) return String(value.title);
+      if (value.label) return String(value.label);
+      if (value.description) return String(value.description);
+      if (value.text) return String(value.text);
+      if (value.value) return String(value.value);
+      
+      // If no common fields, try to create meaningful summary
+      const summaryParts = [];
+      const displayKeys = keys.filter(k => k !== 'id' && k !== '_id').slice(0, 2);
+      
+      for (const key of displayKeys) {
+        if (value[key] !== null && value[key] !== undefined) {
+          const val = value[key];
+          if (typeof val === 'number') {
+            summaryParts.push(`${key}: ${val.toLocaleString()}`);
+          } else if (typeof val !== 'object') {
+            summaryParts.push(`${key}: ${String(val).substring(0, 30)}`);
+          }
+        }
+      }
+      
+      if (summaryParts.length > 0) {
+        return summaryParts.join(', ');
+      }
+      
+      return `[ข้อมูล ${keys.length} ฟิลด์]`;
+    } catch {
+      return '[ข้อมูลซับซ้อน]';
+    }
+  }
+  return String(value);
+};
+
+// Helper function to extract meaningful text from object
+const extractMeaningfulText = (obj: any): string => {
+  if (!obj || typeof obj !== 'object') return String(obj || '');
+  
+  // Priority fields to look for in Thai documents
+  const priorityFields = [
+    'ชื่อสินค้า', 'สินค้า', 'รายการ', 'Item', 'ProductName', 'Name', 'name',
+    'จำนวน', 'ปริมาณ', 'Quantity', 'Qty', 'qty', 'amount',
+    'ราคา', 'ราคาต่อหน่วย', 'Price', 'price', 'UnitPrice',
+    'รวม', 'ยอดรวม', 'Total', 'total', 'Amount',
+    'รายละเอียด', 'Description', 'description', 'detail'
+  ];
+  
+  // Try to find meaningful content
+  for (const field of priorityFields) {
+    if (obj[field]) {
+      const value = obj[field];
+      // If it's quantity or price, format it nicely
+      if (['จำนวน', 'ปริมาณ', 'Quantity', 'Qty', 'qty', 'amount'].includes(field)) {
+        return `${field}: ${value}`;
+      }
+      if (['ราคา', 'Price', 'price', 'ราคาต่อหน่วย', 'UnitPrice'].includes(field)) {
+        return `${field}: ${typeof value === 'number' ? value.toLocaleString() : value}`;
+      }
+      return String(value);
+    }
+  }
+  
+  // If no priority field found, create a summary
+  const keys = Object.keys(obj).filter(k => k !== 'id' && k !== '_id');
+  if (keys.length > 0) {
+    const summaryParts = [];
+    for (let i = 0; i < Math.min(2, keys.length); i++) {
+      const key = keys[i];
+      const value = obj[key];
+      if (value) {
+        summaryParts.push(`${key}: ${String(value).substring(0, 20)}`);
+      }
+    }
+    return summaryParts.join(', ');
+  }
+  
+  return '[ข้อมูล]';
+};
+
+// Component to render complex data in a user-friendly way
+// Component to render complex data in a user-friendly way with edit capability
+const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => void }> = ({ value, onChange }) => {
+  if (!value || typeof value !== 'object') return null;
+  
+  // For arrays (like product items)
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="text-gray-400">ไม่มีข้อมูล</span>;
+    
+    // Check if it's an array of objects
+    if (value.length > 0 && typeof value[0] === 'object') {
+      // Extract field labels from first item
+      const firstItem = value[0];
+      const hasProductInfo = firstItem.hasOwnProperty('ชื่อสินค้า') || 
+                           firstItem.hasOwnProperty('SAMPLE') ||
+                           firstItem.hasOwnProperty('รายการ') ||
+                           firstItem.hasOwnProperty('item') ||
+                           firstItem.hasOwnProperty('name') ||
+                           firstItem.hasOwnProperty('Item');
+      
+      if (hasProductInfo) {
+        // This is a product list - show editable dropdown table
+        console.log('Rendering EditableProductTable with value:', value);
+        return <EditableProductTable value={value} onChange={onChange} />;
+      }
+    }
+    
+    // Simple array values
+    return (
+      <div className="flex flex-wrap gap-1">
+        {value.slice(0, 5).map((item, idx) => (
+          <span key={idx} className="text-sm bg-gray-100 px-2 py-1 rounded">
+            {String(item)}
+          </span>
+        ))}
+        {value.length > 5 && (
+          <span className="text-sm text-gray-500">+{value.length - 5}</span>
+        )}
+      </div>
+    );
+  }
+  
+  // For objects
+  const entries = Object.entries(value).filter(([key]) => 
+    key !== 'id' && key !== '_id' && value[key] !== null && value[key] !== undefined
+  );
+  
+  if (entries.length === 0) return <span className="text-gray-400">ไม่มีข้อมูล</span>;
+  
+  // Format as readable text
+  const summary = entries.slice(0, 2).map(([key, val]) => {
+    if (typeof val === 'number') {
+      return `${key}: ${val.toLocaleString()}`;
+    }
+    return `${key}: ${String(val).substring(0, 30)}`;
+  }).join(', ');
+  
+  return (
+    <span className="text-gray-700 text-sm">
+      {summary}{entries.length > 2 && <span className="text-gray-400"> ...</span>}
+    </span>
+  );
+};
+
+const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void }> = ({ value, onChange }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [currentValue, setCurrentValue] = useState(formatDisplayValue(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Determine if value is complex (object/array) - but not product arrays
+  const isComplexValue = typeof value === 'object' && value !== null;
+  const isProductArray = Array.isArray(value) && value.length > 0 && 
+    typeof value[0] === 'object' && 
+    (value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') || 
+     value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item'));
+  const formattedValue = formatDisplayValue(value);
+
+  useEffect(() => {
+    setCurrentValue(formattedValue);
+  }, [value, formattedValue]);
+
+  useEffect(() => {
+    if (isEditing) {
+      if (isComplexValue && !isProductArray && textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.select();
+      } else if (!isComplexValue && inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.select();
+      }
+    }
+  }, [isEditing, isComplexValue, isProductArray]);
 
   const handleBlur = () => {
     setIsEditing(false);
-    if (currentValue !== String(value)) {
+    if (currentValue !== formattedValue) {
+      // Try to parse JSON if it looks like JSON
+      if (currentValue.trim().startsWith('{') || currentValue.trim().startsWith('[')) {
+        try {
+          const parsedValue = JSON.parse(currentValue);
+          onChange(parsedValue);
+          return;
+        } catch {
+          // If parsing fails, just use the string value
+        }
+      }
+      // Handle numeric values
       const isOriginalNumeric = typeof value === 'number';
       const parsedNumber = Number(currentValue);
       const finalValue = isOriginalNumeric && !isNaN(parsedNumber) ? parsedNumber : currentValue;
@@ -78,15 +267,40 @@ const EditableField: React.FC<{ value: string | number; onChange: (newValue: str
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') inputRef.current?.blur();
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey && (!isComplexValue || isProductArray)) {
+      e.preventDefault();
+      handleBlur();
+    }
     else if (e.key === 'Escape') {
-      setCurrentValue(String(value));
+      setCurrentValue(formattedValue);
       setIsEditing(false);
     }
   };
 
+  // For product arrays, show the special component and don't allow direct editing
+  if (isProductArray) {
+    return (
+      <div className="w-full p-3 text-gray-900 text-base">
+        <ComplexDataDisplay value={value} onChange={onChange} />
+      </div>
+    );
+  }
+
   if (isEditing) {
+    if (isComplexValue) {
+      return (
+        <textarea
+          ref={textareaRef}
+          value={currentValue}
+          onChange={(e) => setCurrentValue(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className="w-full p-3 bg-white border-0 focus:outline-none text-gray-900 text-base resize-vertical min-h-[100px]"
+          rows={5}
+        />
+      );
+    }
     return (
         <input
           ref={inputRef}
@@ -100,9 +314,17 @@ const EditableField: React.FC<{ value: string | number; onChange: (newValue: str
     );
   }
   
+  const displayValue = isComplexValue && !isProductArray
+    ? <ComplexDataDisplay value={value} onChange={onChange} />
+    : formattedValue;
+
   return (
-    <div onClick={() => setIsEditing(true)} className="w-full p-3 cursor-pointer text-gray-900 text-base truncate" title={String(value)}>
-      {String(value) || <span className="text-gray-400">Input Text</span>}
+    <div 
+      onClick={() => !isProductArray && setIsEditing(true)} 
+      className={`w-full p-3 ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors`}
+      title={!isProductArray ? "คลิกเพื่อแก้ไข" : ""}
+    >
+      {displayValue || <span className="text-gray-400">คลิกเพื่อเพิ่มข้อมูล</span>}
     </div>
   );
 };
@@ -222,19 +444,34 @@ const ScannedDataForm: React.FC<{
                 </span>
             </div>
             
-            {/* Main fields table */}
-            <div className="bg-white border border-gray-300 rounded-lg overflow-x-auto">
+            {/* Desktop: Table view */}
+            <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-x-auto">
                 <table className="w-full text-base">
                     <thead className="bg-gray-50">
                         <tr>
                             <th className="p-3 font-semibold text-gray-500 text-left border-b border-r border-gray-300 sticky left-0 bg-gray-50">
                                 #
                             </th>
-                            {headers.map(header => (
-                                <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300 whitespace-nowrap">
-                                    {header}
-                                </th>
-                            ))}
+                            {headers.map(header => {
+                                // Convert field names to Thai labels
+                                const labelMap: Record<string, string> = {
+                                    'VAT(%)': 'ภาษีมูลค่าเพิ่ม (%)',
+                                    'VAT': 'VAT (%)',
+                                    'เงินทอน': 'เงินทอน',
+                                    'ชำระแล้ว': 'ยอดชำระ',
+                                    'รายการสินค้า': 'รายการสินค้า',
+                                    'จำนวนเงินรวม': 'ยอดรวมสุทธิ',
+                                    'จำนวนเงินรวม (รวม VAT)': 'ยอดรวม (รวม VAT)',
+                                    'จำนวนเงินรวม (ก่อน VAT)': 'ยอดรวม (ก่อน VAT)',
+                                };
+                                const displayLabel = labelMap[header] || header;
+                                
+                                return (
+                                    <th key={header} className="p-3 font-semibold text-gray-600 text-left border-b border-r last:border-r-0 border-gray-300 whitespace-nowrap">
+                                        {displayLabel}
+                                    </th>
+                                );
+                            })}
                         </tr>
                     </thead>
                     <tbody>
@@ -256,6 +493,43 @@ const ScannedDataForm: React.FC<{
                     </tbody>
                 </table>
             </div>
+            
+            {/* Mobile: Card view */}
+            <div className="md:hidden space-y-4">
+                {data.map((item, index) => (
+                    <div key={item.id} className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
+                        <div className="font-semibold text-gray-700 text-lg">Item {index + 1}</div>
+                        {headers.map(header => {
+                            // Convert field names to Thai labels
+                            const labelMap: Record<string, string> = {
+                                'VAT(%)': 'ภาษีมูลค่าเพิ่ม (%)',
+                                'VAT': 'VAT (%)',
+                                'เงินทอน': 'เงินทอน',
+                                'ชำระแล้ว': 'ยอดชำระ',
+                                'รายการสินค้า': 'รายการสินค้า',
+                                'จำนวนเงินรวม': 'ยอดรวมสุทธิ',
+                                'จำนวนเงินรวม (รวม VAT)': 'ยอดรวม (รวม VAT)',
+                                'จำนวนเงินรวม (ก่อน VAT)': 'ยอดรวม (ก่อน VAT)',
+                            };
+                            const displayLabel = labelMap[header] || header;
+                            
+                            return (
+                                <div key={`${item.id}-${header}`}>
+                                    <label className="block text-sm font-medium text-gray-600 mb-1">
+                                        {displayLabel}
+                                    </label>
+                                    <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                        <EditableField
+                                            value={item[header] || ''}
+                                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                ))}
+            </div>
 
             {/* Line items for each main item */}
             {data.map((item, index) => {
@@ -269,32 +543,143 @@ const ScannedDataForm: React.FC<{
                         <h4 className="text-lg font-semibold text-gray-700 px-1">
                             Item {index + 1} - Line Items
                         </h4>
-                        <div className="bg-white border border-gray-300 rounded-lg overflow-hidden">
-                            <table className="w-full text-base">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        {lineItemHeaders.map(header => (
-                                            <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
-                                                {header}
-                                            </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {lineItems.map(lineItem => (
-                                        <tr key={lineItem.id} className="border-t border-gray-200">
-                                            {lineItemHeaders.map(header => (
-                                                <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
-                                                    <EditableField
-                                                        value={lineItem[header]}
-                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                    />
-                                                </td>
-                                            ))}
+                        {/* Desktop: Enhanced table view with sticky columns and better styling */}
+                        <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-base">
+                                    <thead className="bg-gray-50 border-b border-gray-300">
+                                        <tr>
+                                            {lineItemHeaders.map((header, idx) => {
+                                                const isItemColumn = header === 'Item' || header === 'รายการ' || header === 'ชื่อสินค้า';
+                                                const isQtyColumn = header === 'Qty' || header === 'จำนวน';
+                                                const isPriceColumn = header === 'Price' || header === 'ราคา';
+                                                const isTotalColumn = header === 'Total' || header === 'รวม';
+                                                
+                                                return (
+                                                    <th key={header} className={`p-3 font-medium text-gray-700 text-left whitespace-nowrap ${
+                                                        idx === 0 ? 'sticky left-0 bg-gray-50 z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]' : ''
+                                                    } ${
+                                                        isItemColumn ? 'min-w-[250px]' : 
+                                                        isQtyColumn ? 'w-24 text-center' :
+                                                        isPriceColumn ? 'w-36 text-right' :
+                                                        isTotalColumn ? 'w-36 text-right font-semibold' : 'min-w-[150px]'
+                                                    }`}>
+                                                        {header}
+                                                    </th>
+                                                );
+                                            })}
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {lineItems.map((lineItem, rowIdx) => (
+                                            <tr key={lineItem.id} className="hover:bg-gray-50 transition-colors">
+                                                {lineItemHeaders.map((header, colIdx) => {
+                                                    const isQtyColumn = header === 'Qty' || header === 'จำนวน';
+                                                    const isPriceColumn = header === 'Price' || header === 'ราคา';
+                                                    const isTotalColumn = header === 'Total' || header === 'รวม';
+                                                    
+                                                    return (
+                                                        <td key={`${lineItem.id}-${header}`} className={`p-0 ${
+                                                            colIdx === 0 ? 'sticky left-0 bg-white z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]' : ''
+                                                        } ${
+                                                            isQtyColumn ? 'text-center' :
+                                                            isPriceColumn || isTotalColumn ? 'text-right' : ''
+                                                        }`}>
+                                                            <EditableField
+                                                                value={lineItem[header] || ''}
+                                                                onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                            />
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    {/* Add totals row if applicable */}
+                                    {lineItems.length > 0 && lineItemHeaders.some(h => h === 'Total' || h === 'รวม') && (
+                                        <tfoot className="border-t-2 border-gray-300">
+                                            <tr className="bg-gray-50">
+                                                <td colSpan={lineItemHeaders.length - 1} className="p-3 text-right font-semibold text-gray-700">
+                                                    รวมทั้งหมด:
+                                                </td>
+                                                <td className="p-3 text-right font-bold text-lg text-gray-900">
+                                                    {lineItems.reduce((sum, item) => {
+                                                        const total = parseFloat((item['Total'] || item['รวม'] || '0').toString().replace(/,/g, ''));
+                                                        return sum + (isNaN(total) ? 0 : total);
+                                                    }, 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </td>
+                                            </tr>
+                                        </tfoot>
+                                    )}
+                                </table>
+                            </div>
+                        </div>
+                        
+                        {/* Mobile: Enhanced expandable accordion view */}
+                        <div className="md:hidden space-y-2">
+                            {lineItems.map((lineItem, lineIndex) => {
+                                const itemName = lineItem['Item'] || lineItem['รายการ'] || lineItem['ชื่อสินค้า'] || `รายการที่ ${lineIndex + 1}`;
+                                const qty = lineItem['Qty'] || lineItem['จำนวน'];
+                                const price = lineItem['Price'] || lineItem['ราคา'];
+                                const total = lineItem['Total'] || lineItem['รวม'];
+                                
+                                return (
+                                    <details key={lineItem.id} className="group">
+                                        <summary className="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors list-none">
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex-1">
+                                                    <div className="font-medium text-gray-900">
+                                                        {itemName}
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-gray-600">
+                                                        {qty && (
+                                                            <span>จำนวน: <span className="font-medium">{qty}</span></span>
+                                                        )}
+                                                        {price && (
+                                                            <span>ราคา: <span className="font-medium">{price}</span></span>
+                                                        )}
+                                                        {total && (
+                                                            <span className="font-semibold text-gray-800">รวม: {total}</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform ml-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                                </svg>
+                                            </div>
+                                        </summary>
+                                        <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-4">
+                                            {lineItemHeaders.map(header => (
+                                                <div key={`${lineItem.id}-${header}`} className="mb-3 last:mb-0">
+                                                    <label className="block text-sm font-medium text-gray-600 mb-1">
+                                                        {header}
+                                                    </label>
+                                                    <div className="bg-white border border-gray-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
+                                                        <EditableField
+                                                            value={lineItem[header] || ''}
+                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </details>
+                                );
+                            })}
+                            {/* Mobile totals */}
+                            {lineItems.length > 0 && lineItemHeaders.some(h => h === 'Total' || h === 'รวม') && (
+                                <div className="bg-gray-100 border border-gray-300 rounded-lg p-4 mt-4">
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-semibold text-gray-700">รวมทั้งหมด:</span>
+                                        <span className="font-bold text-lg text-gray-900">
+                                            {lineItems.reduce((sum, item) => {
+                                                const total = parseFloat((item['Total'] || item['รวม'] || '0').toString().replace(/,/g, ''));
+                                                return sum + (isNaN(total) ? 0 : total);
+                                            }, 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 );
@@ -336,12 +721,15 @@ const AutoSaveIndicator: React.FC<{ status: 'idle' | 'saving' | 'saved'; t: (key
 
 
 const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
-  const [docState] = useState(document);
+  const [docState, setDocState] = useState(document);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [isLoadingOcrData, setIsLoadingOcrData] = useState(true);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [documentName, setDocumentName] = useState(document.name);
   const debounceTimer = useRef<number | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   
   useEffect(() => {
     // Load OCR results from API
@@ -425,6 +813,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   }, [document.documentId]);
 
   useEffect(() => {
+    setDocumentName(document.name);
+  }, [document.name]);
+
+  useEffect(() => {
     onSetDirty(isDirty);
   }, [isDirty, onSetDirty]);
   
@@ -436,6 +828,22 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       }
     };
   }, []);
+
+  const handleNameSave = async () => {
+    setIsEditingName(false);
+    if (documentName !== docState.name && documentName.trim() !== '') {
+      try {
+        await apiService.updateDocumentName(document.projectId, document.documentId, documentName.trim());
+        setDocState(prev => ({ ...prev, name: documentName.trim() }));
+        // Update parent component if needed
+        onSave({ ...docState, name: documentName.trim() });
+      } catch (error) {
+        console.error('Failed to update document name:', error);
+        alert('Failed to update document name. Please try again.');
+        setDocumentName(docState.name); // Revert to original name
+      }
+    }
+  };
 
   const handleDataChange = (itemId: number, field: string, newValue: any, lineItemId?: number) => {
     if (!isDirty) {
@@ -527,7 +935,35 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-base">
                 <div>
                     <p className="text-sm font-medium text-gray-500">{t('fileName')}</p>
-                    <p className="font-semibold text-gray-800 truncate">{docState.name}</p>
+                    {isEditingName ? (
+                        <input
+                            ref={nameInputRef}
+                            type="text"
+                            value={documentName}
+                            onChange={(e) => setDocumentName(e.target.value)}
+                            onBlur={handleNameSave}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') nameInputRef.current?.blur();
+                                else if (e.key === 'Escape') {
+                                    setDocumentName(docState.name);
+                                    setIsEditingName(false);
+                                }
+                            }}
+                            className="w-full font-semibold text-gray-800 bg-white border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                            autoFocus
+                        />
+                    ) : (
+                        <div 
+                            className="w-full font-semibold text-gray-800 truncate cursor-text hover:bg-gray-50 border border-gray-200 hover:border-gray-300 rounded px-2 py-1 transition-all duration-200 relative group bg-gray-50/50" 
+                            onClick={() => setIsEditingName(true)}
+                            title={`${documentName} (คลิกเพื่อแก้ไข)`}
+                        >
+                            {documentName}
+                            <span className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity text-xs">
+                                ✏️
+                            </span>
+                        </div>
+                    )}
                 </div>
                 <div>
                     <p className="text-sm font-medium text-gray-500">{t('project')}</p>

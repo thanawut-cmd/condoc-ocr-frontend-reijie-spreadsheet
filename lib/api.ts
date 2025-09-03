@@ -252,6 +252,13 @@ class ApiService {
     return response.data;
   }
 
+  async updateDocumentName(projectId: string, documentId: string, name: string): Promise<any> {
+    const response = await this.client.patch(`/projects/${projectId}/documents/${documentId}/name`, {
+      name
+    });
+    return response.data;
+  }
+
   // Token management
   setTokens(tokens: AuthTokens): void {
     localStorage.setItem('accessToken', tokens.accessToken);
