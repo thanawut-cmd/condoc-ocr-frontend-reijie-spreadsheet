@@ -5,6 +5,7 @@ import { Document as AppDocument, ScannedBatch } from '../../App';
 import { MoreVerticalIcon } from '../icons/MoreVerticalIcon';
 import { DownloadIcon } from '../icons/DownloadIcon';
 import { TrashIcon } from '../icons/TrashIcon';
+import { apiService } from '../../lib/api';
 
 // Extended document type for UI display
 export type EnrichedDocument = AppDocument & {
@@ -72,9 +73,20 @@ const ScannedBatchCard: React.FC<{
         setIsMenuOpen(false);
     }
     
-    const handleDownload = (e: React.MouseEvent) => {
+    const handleDownload = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        downloadCSV(`batch_${batch.id}`);
+        // For batch, we'll download the first document's CSV
+        // You can modify this to download all documents or merge them
+        if (batch.documents && batch.documents.length > 0) {
+            const firstDoc = batch.documents[0];
+            if (firstDoc.documentId) {
+                await downloadCSV(firstDoc.name, firstDoc.documentId);
+            } else {
+                alert('Document ID not available for download');
+            }
+        } else {
+            alert('No documents in this batch to download');
+        }
         setIsMenuOpen(false);
     }
 
@@ -115,16 +127,38 @@ const ScannedBatchCard: React.FC<{
                             <MoreVerticalIcon />
                         </button>
                         {isMenuOpen && (
-                            <div ref={menuRef} className="absolute top-full right-0 mt-2 w-56 bg-white rounded-lg shadow-2xl border border-gray-300 z-50 animate-slide-in-up overflow-hidden" style={{ animationDuration: '0.2s', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
-                                <ul className="py-2">
+                            <div ref={menuRef} 
+                                className="absolute top-0 right-0 mt-2 w-56 overflow-hidden" 
+                                style={{ 
+                                    zIndex: 999999,
+                                    opacity: 1,
+                                    backgroundColor: '#ffffff',
+                                    borderRadius: '0.5rem',
+                                    border: 'none',
+                                    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.1)',
+                                    transform: 'translateZ(0)',
+                                    backfaceVisibility: 'hidden',
+                                    isolation: 'isolate'
+                                }}>
+                                <ul className="py-2" style={{ backgroundColor: '#ffffff' }}>
+                                    {batch.status === 'processed' && (
+                                        <li>
+                                            <button onClick={handleDownload} 
+                                                className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
+                                                style={{ color: '#374151', backgroundColor: 'transparent' }}
+                                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f3f4f6'}
+                                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>
+                                                <DownloadIcon className="w-4 h-4" />
+                                                <span>ดาวน์โหลด .CSV</span>
+                                            </button>
+                                        </li>
+                                    )}
                                     <li>
-                                        <button onClick={handleDownload} className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors">
-                                            <DownloadIcon className="w-4 h-4" />
-                                            <span>ดาวน์โหลด .CSV</span>
-                                        </button>
-                                    </li>
-                                    <li>
-                                        <button onClick={handleDelete} className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors">
+                                        <button onClick={handleDelete} 
+                                            className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
+                                            style={{ color: '#dc2626', backgroundColor: 'transparent' }}
+                                            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fef2f2'; e.currentTarget.style.color = '#b91c1c'; }}
+                                            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = '#dc2626'; }}>
                                             <TrashIcon className="w-4 h-4" />
                                             <span>ลบชุดเอกสาร</span>
                                         </button>
@@ -139,19 +173,70 @@ const ScannedBatchCard: React.FC<{
     );
 };
 
-const downloadCSV = (docName: string) => {
-  const csvContent = ""; // Blank as requested
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  if (link.download !== undefined) {
-    const url = URL.createObjectURL(blob);
-    const filename = docName.includes('.') ? docName.split('.').slice(0, -1).join('.') : docName;
-    link.setAttribute('href', url);
-    link.setAttribute('download', `${filename}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+const downloadCSV = async (docName: string, documentId: string) => {
+  try {
+    // Fetch OCR results from API
+    const ocrResults = await apiService.getDocumentOcrResults(documentId);
+    
+    let csvContent = "";
+    
+    // Check if we have OCR data
+    if (ocrResults && ocrResults.extractedData) {
+      const data = ocrResults.extractedData;
+      
+      // Convert JSON data to CSV format
+      if (Array.isArray(data)) {
+        // If data is an array, create CSV with headers
+        if (data.length > 0) {
+          const headers = Object.keys(data[0]);
+          csvContent = headers.join(',') + '\n';
+          
+          data.forEach(row => {
+            const values = headers.map(header => {
+              const value = row[header];
+              // Escape values that contain commas or quotes
+              if (value && (value.toString().includes(',') || value.toString().includes('"'))) {
+                return `"${value.toString().replace(/"/g, '""')}"`;
+              }
+              return value || '';
+            });
+            csvContent += values.join(',') + '\n';
+          });
+        }
+      } else if (typeof data === 'object') {
+        // If data is an object, create key-value pairs
+        csvContent = "Field,Value\n";
+        Object.entries(data).forEach(([key, value]) => {
+          const val = value || '';
+          if (val.toString().includes(',') || val.toString().includes('"')) {
+            csvContent += `"${key}","${val.toString().replace(/"/g, '""')}"\n`;
+          } else {
+            csvContent += `${key},${val}\n`;
+          }
+        });
+      }
+    }
+    
+    // If no data, create empty CSV
+    if (!csvContent) {
+      csvContent = "No OCR data available\n";
+    }
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    if (link.download !== undefined) {
+      const url = URL.createObjectURL(blob);
+      const filename = docName.includes('.') ? docName.split('.').slice(0, -1).join('.') : docName;
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${filename}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  } catch (error) {
+    console.error('Failed to download CSV:', error);
+    alert('Failed to download CSV. Please try again.');
   }
 };
 
@@ -188,9 +273,13 @@ const DocumentCard: React.FC<{
         setIsMenuOpen(false);
     }
     
-    const handleDownload = (e: React.MouseEvent) => {
+    const handleDownload = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        downloadCSV(doc.name);
+        if (doc.documentId) {
+            await downloadCSV(doc.name, doc.documentId);
+        } else {
+            alert('Document ID not available for download');
+        }
         setIsMenuOpen(false);
     }
     
@@ -273,16 +362,38 @@ const DocumentCard: React.FC<{
                 <MoreVerticalIcon />
             </button>
              {isMenuOpen && (
-                <div ref={menuRef} className="absolute top-full right-0 mt-2 w-56 bg-white rounded-lg shadow-2xl border border-gray-300 z-50 animate-slide-in-up overflow-hidden" style={{ animationDuration: '0.2s', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
-                    <ul className="py-2">
+                <div ref={menuRef} 
+                    className="absolute top-full right-0 mt-2 w-56 overflow-hidden" 
+                    style={{ 
+                        zIndex: 999999,
+                        opacity: 1,
+                        backgroundColor: '#ffffff',
+                        borderRadius: '0.5rem',
+                        border: 'none',
+                        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.1)',
+                        transform: 'translateZ(0)',
+                        backfaceVisibility: 'hidden',
+                        isolation: 'isolate'
+                    }}>
+                    <ul className="py-2" style={{ backgroundColor: '#ffffff' }}>
+                        {(!doc.ocrStatus || doc.ocrStatus === 'succeeded') && (
+                            <li>
+                                <button onClick={handleDownload} 
+                                    className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
+                                    style={{ color: '#374151', backgroundColor: 'transparent' }}
+                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f3f4f6'}
+                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>
+                                    <DownloadIcon className="w-4 h-4" />
+                                    <span>ดาวน์โหลด .CSV</span>
+                                </button>
+                            </li>
+                        )}
                         <li>
-                            <button onClick={handleDownload} className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors">
-                                <DownloadIcon className="w-4 h-4" />
-                                <span>ดาวน์โหลด .CSV</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button onClick={handleDelete} className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors">
+                            <button onClick={handleDelete} 
+                                className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
+                                style={{ color: '#dc2626', backgroundColor: 'transparent' }}
+                                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fef2f2'; e.currentTarget.style.color = '#b91c1c'; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = '#dc2626'; }}>
                                 <TrashIcon className="w-4 h-4" />
                                 <span>ลบเอกสาร</span>
                             </button>
