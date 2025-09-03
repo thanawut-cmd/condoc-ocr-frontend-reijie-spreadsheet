@@ -218,6 +218,11 @@ class ApiService {
     return response.data;
   }
 
+  async getDocumentOcrResults(documentId: string): Promise<any> {
+    const response = await this.client.get(`/documents/${documentId}/ocr-results`);
+    return response.data;
+  }
+
   async analyzeFile(projectId: string, file: File): Promise<any> {
     const formData = new FormData();
     
@@ -237,11 +242,6 @@ class ApiService {
       // PDF analysis may take time for large files
       timeout: 60000
     });
-    return response.data;
-  }
-
-  async getDocumentOcrResults(documentId: string): Promise<any> {
-    const response = await this.client.get(`/documents/${documentId}/ocr-results`);
     return response.data;
   }
 

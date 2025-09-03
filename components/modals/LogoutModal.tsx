@@ -18,16 +18,17 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
   };
 
+  if (!isOpen) return null;
+
   return (
     <div
-      className={`absolute inset-0 z-[100] transition-opacity duration-300 ease-in-out ${isOpen ? 'bg-black bg-opacity-60' : 'bg-transparent pointer-events-none'}`}
+      className="fixed inset-0 z-[100] transition-opacity duration-300 ease-in-out bg-black bg-opacity-60"
       onClick={onClose}
       aria-modal="true"
       role="dialog"
-      aria-hidden={!isOpen}
     >
       <div
-        className={`absolute top-0 right-0 h-full bg-white w-[300px] flex flex-col p-4 gap-4 transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+        className="absolute top-0 right-0 h-full bg-white w-[300px] flex flex-col p-4 gap-4 transform transition-transform duration-300 ease-in-out translate-x-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 p-2 border-b border-gray-200 pb-4">

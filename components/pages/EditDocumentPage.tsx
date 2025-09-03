@@ -8,6 +8,7 @@ import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
 import Header from '../Header';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
+import { DownloadIcon } from '../icons/DownloadIcon';
 import { apiService } from '../../lib/api';
 
 type EnrichedDocument = AppEnrichedDocument;
@@ -591,14 +592,19 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
   const [scannedDataMap, setScannedDataMap] = useState<Record<string, ScannedDataItem[]>>({});
   const [isDirtyMap, setIsDirtyMap] = useState<Record<string, boolean>>({});
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [editingDocumentName, setEditingDocumentName] = useState<string | null>(null);
+  const [documentNames, setDocumentNames] = useState<Record<string, string>>({});
   const debounceTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const initialData: Record<string, ScannedDataItem[]> = {};
+    const initialNames: Record<string, string> = {};
     documents.forEach(doc => {
       initialData[doc.name] = doc.scannedData || generateMockScannedData(doc.template);
+      initialNames[doc.name] = doc.name;
     });
     setScannedDataMap(initialData);
+    setDocumentNames(initialNames);
   }, [documents]);
 
   const anyDirty = useMemo(() => Object.values(isDirtyMap).some(d => d), [isDirtyMap]);
@@ -636,6 +642,80 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
         });
         return { ...prevMap, [docName]: newData };
     });
+  };
+
+  const downloadCSV = () => {
+    if (documents.length === 0) return;
+
+    let csvContent = "";
+    
+    // Get all data from all documents
+    const allData: any[] = [];
+    
+    documents.forEach((doc, docIndex) => {
+      const docData = scannedDataMap[doc.name] || [];
+      docData.forEach((item, itemIndex) => {
+        const { id, lineItems, ...mainData } = item;
+        
+        // Add main data with document info
+        const row = {
+          'เอกสาร': doc.name,
+          'รายการที่': itemIndex + 1,
+          ...mainData
+        };
+        allData.push(row);
+        
+        // Add line items if they exist
+        if (lineItems && lineItems.length > 0) {
+          lineItems.forEach((lineItem, lineIndex) => {
+            const { id: lineId, ...lineData } = lineItem;
+            const lineRow = {
+              'เอกสาร': doc.name,
+              'รายการที่': `${itemIndex + 1}.${lineIndex + 1}`,
+              ...lineData
+            };
+            allData.push(lineRow);
+          });
+        }
+      });
+    });
+    
+    if (allData.length > 0) {
+      // Create CSV headers
+      const headers = Object.keys(allData[0]);
+      csvContent = headers.join(',') + '\n';
+      
+      // Add data rows
+      allData.forEach(row => {
+        const values = headers.map(header => {
+          const value = row[header] || '';
+          // Escape values that contain commas or quotes
+          if (value.toString().includes(',') || value.toString().includes('"')) {
+            return `"${value.toString().replace(/"/g, '""')}"`;
+          }
+          return value;
+        });
+        csvContent += values.join(',') + '\n';
+      });
+    } else {
+      csvContent = "ไม่มีข้อมูลสำหรับดาวน์โหลด\n";
+    }
+    
+    // Download file
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    if (link.download !== undefined) {
+      const url = URL.createObjectURL(blob);
+      const filename = documents.length === 1 
+        ? documents[0].name.split('.').slice(0, -1).join('.') || 'document'
+        : 'batch_documents';
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${filename}_scanned_data.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
   };
 
   const handleSaveAll = async () => {
@@ -721,13 +801,46 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
                     </div>
                 </div>
                 <div>
-                    <p className="text-sm font-medium text-gray-500 mb-2">{t('editDocPage.fileNames', { count: documents.length })}</p>
+                    <div className="flex items-center justify-between mb-2">
+                        <p className="text-sm font-medium text-gray-500">{t('editDocPage.fileNames', { count: documents.length })}</p>
+                        <button
+                            onClick={downloadCSV}
+                            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                        >
+                            <DownloadIcon className="w-3 h-3" />
+                            ดาวน์โหลด CSV
+                        </button>
+                    </div>
                     <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-40 overflow-y-auto no-scrollbar">
                         <ul className="space-y-1.5">
                             {documents.map((doc, index) => (
                                 <li key={doc.name} className="flex items-center gap-3 text-sm text-gray-700">
                                     <span className="flex-shrink-0 font-mono text-xs bg-gray-200 text-gray-600 rounded-full h-5 w-5 flex items-center justify-center">{index + 1}</span>
-                                    <span className="truncate" title={doc.name}>{doc.name}</span>
+                                    {editingDocumentName === doc.name ? (
+                                        <input
+                                            type="text"
+                                            value={documentNames[doc.name] || doc.name}
+                                            onChange={(e) => setDocumentNames(prev => ({ ...prev, [doc.name]: e.target.value }))}
+                                            onBlur={() => setEditingDocumentName(null)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') setEditingDocumentName(null);
+                                                else if (e.key === 'Escape') {
+                                                    setDocumentNames(prev => ({ ...prev, [doc.name]: doc.name }));
+                                                    setEditingDocumentName(null);
+                                                }
+                                            }}
+                                            className="flex-1 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                                            autoFocus
+                                        />
+                                    ) : (
+                                        <span 
+                                            className="flex-1 truncate cursor-pointer hover:text-blue-600 transition-colors" 
+                                            title={documentNames[doc.name] || doc.name}
+                                            onClick={() => setEditingDocumentName(doc.name)}
+                                        >
+                                            {documentNames[doc.name] || doc.name}
+                                        </span>
+                                    )}
                                 </li>
                             ))}
                         </ul>
@@ -741,7 +854,9 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
             <div key={doc.name} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col">
               <div className="flex items-center gap-3 mb-3">
                   <span className="font-bold text-lg text-gray-600 bg-gray-100 rounded-full h-8 w-8 flex items-center justify-center flex-shrink-0">{index + 1}</span>
-                  <h2 className="font-semibold text-base text-gray-800 truncate" title={doc.name}>{doc.name}</h2>
+                  <h2 className="font-semibold text-base text-gray-800 truncate" title={documentNames[doc.name] || doc.name}>
+                    {documentNames[doc.name] || doc.name}
+                  </h2>
               </div>
               <div className="flex-grow">
                 <ScannedDataForm
