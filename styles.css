@@ -27,7 +27,7 @@ body {
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
-  overscroll-behavior: none;
+  overscroll-behavior: auto;
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   background-color: #fff;
   color: #000;
@@ -38,7 +38,7 @@ body {
   height: 100vh;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 
 /* Mobile-specific styles */
@@ -66,4 +66,17 @@ input, textarea {
   -moz-user-select: text;
   -ms-user-select: text;
   user-select: text;
+}
+
+/* Fix scroll behavior */
+* {
+  touch-action: manipulation;
+}
+
+body, html {
+  touch-action: pan-y pinch-zoom;
+}
+
+#root {
+  touch-action: pan-y pinch-zoom;
 }
