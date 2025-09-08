@@ -6,7 +6,7 @@ import { User } from '../App';
 interface HeaderProps {
   title: string;
   onBack?: () => void;
-  user?: User;
+  user?: User & { sellerId?: string };
   onLogout?: () => void;
   credits?: number;
   showCredits?: boolean;
@@ -15,7 +15,15 @@ interface HeaderProps {
 }
 
 const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, t }) => {
-  const showUserProfile = user && onLogout && (showCredits || showLogout);
+  // Debug: Log user data
+  console.log('Header component - user data:', user);
+  console.log('Header component - sellerId:', user?.sellerId);
+  
+  // For external users (users with sellerId), hide credits but show navigation
+  const isExternalUser = !!user?.sellerId;
+  
+  // Determine if user profile should be shown
+  const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
 
   return (
     <header className="bg-white text-black px-4 py-3 flex-shrink-0 border-b border-gray-200">

@@ -112,6 +112,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
 export interface User {
   name: string;
   avatarUrl: string;
+  sellerId?: string;
 }
 
 export interface Uploader {
@@ -305,10 +306,67 @@ const AppContent: React.FC = () => {
     if (authUser) {
       setUser({
         name: authUser.name,
-        avatarUrl: authUser.picture || ''
+        avatarUrl: authUser.picture || '',
+        sellerId: authUser.sellerId
       });
     }
   }, [authUser]);
+
+  // Global message listener for iframe logout (App level)
+  useEffect(() => {
+    const handleGlobalMessage = (event: MessageEvent) => {
+      console.log('🌐 [APP LEVEL] Message received:', event.data);
+      
+      if (event.data && event.data.type === 'logout') {
+        console.log('🌐 [APP LEVEL] Logout message detected, calling logout...');
+        logout();
+      }
+    };
+
+    window.addEventListener('message', handleGlobalMessage);
+    console.log('🌐 [APP LEVEL] Global message listener registered');
+
+    return () => {
+      window.removeEventListener('message', handleGlobalMessage);
+    };
+  }, [logout]);
+
+  // Fallback: Check for external logout signal via localStorage
+  useEffect(() => {
+    const checkLogoutSignal = () => {
+      const logoutSignal = localStorage.getItem('external_logout_signal');
+      if (logoutSignal) {
+        console.log('🔄 [FALLBACK] External logout signal detected');
+        localStorage.removeItem('external_logout_signal');
+        logout();
+      }
+    };
+
+    // Check immediately
+    checkLogoutSignal();
+
+    // Poll every second (only for external users)
+    let interval: NodeJS.Timeout | null = null;
+    if (authUser?.sellerId) {
+      interval = setInterval(checkLogoutSignal, 1000);
+      console.log('🔄 [FALLBACK] Logout polling started for external user');
+    }
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+        console.log('🔄 [FALLBACK] Logout polling stopped');
+      }
+    };
+  }, [authUser?.sellerId, logout]);
+
+  // Add test function to simulate external logout
+  useEffect(() => {
+    (window as any).simulateExternalLogout = () => {
+      console.log('🧪 Simulating external logout...');
+      localStorage.setItem('external_logout_signal', 'true');
+    };
+  }, []);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
   const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
   const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(false);
