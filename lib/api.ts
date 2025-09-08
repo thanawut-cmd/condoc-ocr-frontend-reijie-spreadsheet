@@ -12,6 +12,7 @@ interface GoogleUser {
   email: string;
   name: string;
   picture: string;
+  sellerId?: string;
 }
 
 interface AuthResponse {
@@ -92,6 +93,13 @@ class ApiService {
     const response = await axios.post(`${API_BASE_URL}/auth/login`, {
       email,
       password
+    });
+    return response.data;
+  }
+
+  async loginWithExternalToken(token: string): Promise<AuthResponse> {
+    const response = await axios.post(`${API_BASE_URL}/auth/external-token`, {
+      token
     });
     return response.data;
   }

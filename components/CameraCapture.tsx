@@ -40,17 +40,25 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       return;
     }
 
-    // Check if we're on HTTPS (required for camera access)
-    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
-      setError('กล้องต้องใช้งานผ่าน HTTPS เท่านั้น');
-      setIsLoading(false);
-      return;
-    }
 
     try {
+      // First check camera permissions
+      try {
+        const permissionStatus = await navigator.permissions.query({ name: 'camera' as PermissionName });
+        console.log('Camera permission status:', permissionStatus.state);
+        
+        // Listen for permission changes
+        permissionStatus.addEventListener('change', () => {
+          console.log('Permission changed to:', permissionStatus.state);
+        });
+      } catch (permError) {
+        console.log('Cannot query permissions:', permError);
+      }
+
       // First try with environment camera
       let stream: MediaStream;
       try {
+        console.log('Attempting to access environment camera...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: 'environment', // Use back camera on mobile
@@ -58,15 +66,18 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
             height: { ideal: 720 }
           }
         });
+        console.log('Environment camera access successful');
       } catch (envError) {
         // If environment camera fails, try any camera
-        console.log('Environment camera failed, trying default camera');
+        console.error('Environment camera failed:', envError);
+        console.log('Trying default camera...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             width: { ideal: 1280 },
             height: { ideal: 720 }
           }
         });
+        console.log('Default camera access successful');
       }
 
       if (videoRef.current) {
@@ -110,11 +121,32 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       }
     } catch (err) {
       console.error('Error accessing camera:', err);
+      
+      // Log more details about the error
+      if (err instanceof Error) {
+        console.error('Error name:', err.name);
+        console.error('Error message:', err.message);
+        if ('constraint' in err) {
+          console.error('Failed constraint:', (err as any).constraint);
+        }
+      }
+      
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-      if (errorMessage.includes('Permission denied') || errorMessage.includes('NotAllowedError')) {
+      const errorName = err instanceof Error ? err.name : 'Unknown';
+      
+      if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
         setError('กรุณาอนุญาตการใช้งานกล้องในเบราว์เซอร์');
-      } else if (errorMessage.includes('NotFoundError') || errorMessage.includes('DevicesNotFoundError')) {
+        
+        // Try to show browser-specific instructions
+        if (navigator.userAgent.includes('Chrome')) {
+          console.log('Chrome detected. Check chrome://settings/content/camera');
+        }
+      } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
         setError('ไม่พบกล้องในอุปกรณ์');
+      } else if (errorName === 'NotReadableError') {
+        setError('กล้องถูกใช้งานโดยแอปอื่น กรุณาปิดแอปอื่นที่ใช้กล้อง');
+      } else if (errorName === 'OverconstrainedError') {
+        setError('การตั้งค่ากล้องไม่รองรับ');
       } else {
         setError(`ไม่สามารถเข้าถึงกล้องได้: ${errorMessage}`);
       }

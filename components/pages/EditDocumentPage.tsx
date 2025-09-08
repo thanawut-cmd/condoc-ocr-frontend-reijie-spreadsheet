@@ -280,11 +280,7 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void }>
 
   // For product arrays, show the special component and don't allow direct editing
   if (isProductArray) {
-    return (
-      <div className="w-full p-3 text-gray-900 text-base">
-        <ComplexDataDisplay value={value} onChange={onChange} />
-      </div>
-    );
+    return <ComplexDataDisplay value={value} onChange={onChange} />;
   }
 
   if (isEditing) {
@@ -365,19 +361,30 @@ const ScannedDataForm: React.FC<{
         );
         const lineItems = item.lineItems || [];
 
-        const renderField = (header: string) => (
-            <div key={`${item.id}-${header}`}>
-                <label className="block text-sm font-medium text-gray-500 mb-1">
-                    {header}
-                </label>
-                <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
-                    <EditableField
-                        value={item[header]}
-                        onChange={(newValue) => onDataChange(item.id, header, newValue)}
-                    />
+        const renderField = (header: string) => {
+            // For product arrays, show count in label
+            const fieldValue = item[header];
+            const isProductArray = Array.isArray(fieldValue) && fieldValue.length > 0 && 
+                typeof fieldValue[0] === 'object' && 
+                (fieldValue[0].hasOwnProperty('ชื่อสินค้า') || fieldValue[0].hasOwnProperty('SAMPLE') || 
+                 fieldValue[0].hasOwnProperty('รายการ') || fieldValue[0].hasOwnProperty('Item'));
+                 
+            const labelText = isProductArray ? `${header} (${fieldValue.length} รายการ)` : header;
+            
+            return (
+                <div key={`${item.id}-${header}`}>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">
+                        {labelText}
+                    </label>
+                    <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
+                        <EditableField
+                            value={item[header]}
+                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
+                        />
+                    </div>
                 </div>
-            </div>
-        );
+            );
+        };
 
         const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
         
@@ -920,7 +927,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   };
 
   return (
-    <div className="flex flex-col h-screen bg-[#F2F2F7]">
+    <div className="flex flex-col h-screen bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
       <Header
         title={t('editDocPage.title')}
         onBack={onBack}
@@ -929,7 +936,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         credits={credits}
         t={t}
       />
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-6 space-y-4" style={{ minHeight: 0 }}>
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
             <h2 className="text-xl font-bold text-gray-800 mb-3">{t('editDocPage.documentInfo')}</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-base">
@@ -1209,7 +1216,7 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
   const commonInfo = documents.length > 0 ? documents[0] : null;
 
   return (
-    <div className="flex flex-col h-screen bg-[#F2F2F7]">
+    <div className="flex flex-col h-screen bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
       <Header
         title={t('batchEditDocPage.title')}
         onBack={onBack}
@@ -1218,7 +1225,7 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
         credits={credits}
         t={t}
       />
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-6 space-y-4" style={{ minHeight: 0 }}>
         {commonInfo && (
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 mb-6">
                 <h2 className="text-2xl font-bold text-gray-900 mb-4">{t('editDocPage.documentInfo')}</h2>
