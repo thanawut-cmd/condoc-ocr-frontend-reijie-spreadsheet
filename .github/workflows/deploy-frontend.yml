@@ -40,7 +40,7 @@ jobs:
     - name: Copy files to frontend server
       uses: appleboy/scp-action@v0.1.7
       with:
-        host: 128.199.120.251
+        host: 188.166.211.113
         username: root
         key: ${{ secrets.SERVER_SSH_KEY }}
         source: "condoc-frontend.tar.gz"
@@ -49,7 +49,7 @@ jobs:
     - name: Deploy frontend to server
       uses: appleboy/ssh-action@v1.0.3
       with:
-        host: 128.199.120.251
+        host: 188.166.211.113
         username: root
         key: ${{ secrets.SERVER_SSH_KEY }}
         script: |
@@ -107,13 +107,13 @@ jobs:
           docker-compose ps
           
           echo "✅ Frontend deployment completed!"
-          echo "🌐 Application should be available at http://128.199.120.251"
+          echo "🌐 Application should be available at http://188.166.211.113"
 
     - name: Notification
       if: always()
       run: |
         if [ "${{ job.status }}" = "success" ]; then
-          echo "✅ Frontend deployed successfully to http://128.199.120.251"
+          echo "✅ Frontend deployed successfully to http://188.166.211.113"
         else
           echo "❌ Frontend deployment failed!"
         fi
