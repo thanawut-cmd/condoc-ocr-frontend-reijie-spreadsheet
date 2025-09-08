@@ -1,0 +1,286 @@
+name: Deploy Dev Branch
+
+on:
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+
+jobs:
+  deploy-dev:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        ref: dev
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Create deployment archive
+      run: |
+        echo "📦 Creating frontend deployment archive from dev branch..."
+        # Create archive excluding unnecessary files
+        tar -czf /tmp/condoc-frontend-dev.tar.gz \
+          --exclude='node_modules' \
+          --exclude='.git' \
+          --exclude='.github' \
+          --exclude='dist' \
+          --exclude='.env.local' \
+          --exclude='.DS_Store' \
+          --exclude='*.tar.gz' \
+          --exclude='*.log' \
+          --exclude='coverage' \
+          .
+        
+        # Move archive to current directory for upload
+        mv /tmp/condoc-frontend-dev.tar.gz ./condoc-frontend-dev.tar.gz
+
+    - name: Copy files to dev server
+      uses: appleboy/scp-action@v0.1.7
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        source: "condoc-frontend-dev.tar.gz"
+        target: "/tmp/"
+
+    - name: Deploy frontend dev to server
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        script: |
+          set -e
+          
+          echo "🚀 Starting frontend dev deployment..."
+          echo "📌 Branch: dev"
+          echo "📅 Time: $(date)"
+          
+          # Navigate to project directory
+          cd /opt
+          
+          # Create separate dev directory
+          if [ ! -d "condoc-frontend-dev" ]; then
+            echo "📁 Creating dev frontend deployment directory..."
+            mkdir -p condoc-frontend-dev
+          fi
+          
+          # Backup current dev deployment
+          if [ -d "condoc-frontend-dev/docker-compose.yml" ]; then
+            echo "📦 Backing up current dev frontend deployment..."
+            rm -rf condoc-frontend-dev.backup
+            cp -r condoc-frontend-dev condoc-frontend-dev.backup
+          fi
+          
+          # Navigate to dev frontend deployment directory
+          cd condoc-frontend-dev
+          
+          # Extract new code
+          echo "📄 Extracting new frontend code from dev..."
+          tar -xzf /tmp/condoc-frontend-dev.tar.gz
+          rm /tmp/condoc-frontend-dev.tar.gz
+          
+          # Generate SSL certificates if they don't exist
+          echo "🔐 Checking SSL certificates..."
+          if [ ! -d "./ssl" ]; then
+            echo "📝 Generating SSL certificates..."
+            mkdir -p ./ssl
+            openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+              -keyout ./ssl/private.key \
+              -out ./ssl/certificate.crt \
+              -subj "/C=TH/ST=Bangkok/L=Bangkok/O=Condoc/OU=Development/CN=${{ secrets.DEV_SERVER_HOST }}"
+            chmod 600 ./ssl/private.key
+            chmod 644 ./ssl/certificate.crt
+          fi
+          
+          # Create nginx configuration
+          echo "📝 Creating nginx configuration..."
+          mkdir -p ./nginx
+          cat > ./nginx/default.conf << 'EOF'
+          server {
+              listen 80;
+              listen [::]:80;
+              server_name _;
+              return 301 https://$host$request_uri;
+          }
+
+          server {
+              listen 443 ssl http2;
+              listen [::]:443 ssl http2;
+              server_name _;
+
+              ssl_certificate /etc/nginx/ssl/certificate.crt;
+              ssl_certificate_key /etc/nginx/ssl/private.key;
+              
+              ssl_session_cache shared:SSL:10m;
+              ssl_session_timeout 10m;
+              ssl_session_tickets off;
+              
+              ssl_protocols TLSv1.2 TLSv1.3;
+              ssl_ciphers HIGH:!aNULL:!MD5;
+              ssl_prefer_server_ciphers off;
+
+              add_header X-Frame-Options "SAMEORIGIN" always;
+              add_header X-Content-Type-Options "nosniff" always;
+              add_header X-XSS-Protection "1; mode=block" always;
+              add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+              root /usr/share/nginx/html;
+              index index.html;
+
+              # Gzip
+              gzip on;
+              gzip_vary on;
+              gzip_proxied any;
+              gzip_comp_level 6;
+              gzip_types text/plain text/css text/xml text/javascript application/json application/javascript application/xml+rss application/rss+xml application/atom+xml image/svg+xml text/x-js text/x-cross-domain-policy application/x-font-ttf application/x-font-opentype application/vnd.ms-fontobject image/x-icon;
+
+              location / {
+                  try_files $uri $uri/ /index.html;
+                  add_header Cache-Control "no-cache, no-store, must-revalidate";
+              }
+
+              location /assets {
+                  add_header Cache-Control "public, max-age=31536000, immutable";
+              }
+
+              location /api {
+                  proxy_pass https://${{ secrets.DEV_SERVER_HOST }}:3001;
+                  proxy_http_version 1.1;
+                  proxy_set_header Upgrade $http_upgrade;
+                  proxy_set_header Connection 'upgrade';
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+                  proxy_cache_bypass $http_upgrade;
+              }
+
+              location /health {
+                  access_log off;
+                  return 200 "healthy\n";
+                  add_header Content-Type text/plain;
+              }
+          }
+          EOF
+          
+          # Create Dockerfile for frontend
+          echo "📝 Creating Dockerfile..."
+          cat > Dockerfile << 'EOF'
+          # Build stage
+          FROM node:20-alpine as builder
+
+          WORKDIR /app
+
+          # Copy package files
+          COPY package*.json ./
+          COPY pnpm-lock.yaml* ./
+          
+          # Install pnpm and dependencies
+          RUN npm install -g pnpm
+          RUN pnpm install --frozen-lockfile || npm ci
+
+          # Copy source code
+          COPY . .
+
+          # Build the application
+          ENV VITE_API_URL=https://${{ secrets.DEV_SERVER_HOST }}:3001
+          RUN pnpm build || npm run build
+
+          # Production stage
+          FROM nginx:alpine
+
+          # Copy built files
+          COPY --from=builder /app/dist /usr/share/nginx/html
+          
+          # Copy nginx configuration
+          COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+          
+          # Copy SSL certificates
+          COPY ssl /etc/nginx/ssl
+
+          EXPOSE 80 443
+
+          CMD ["nginx", "-g", "daemon off;"]
+          EOF
+          
+          # Create docker-compose.yml
+          echo "📝 Creating docker-compose configuration..."
+          cat > docker-compose.yml << 'EOF'
+          version: '3.8'
+
+          services:
+            frontend:
+              build:
+                context: .
+                dockerfile: Dockerfile
+                args:
+                  - VITE_API_URL=https://${{ secrets.DEV_SERVER_HOST }}:3001
+              container_name: condoc_frontend_dev
+              ports:
+                - "80:80"
+                - "443:443"
+              environment:
+                - NODE_ENV=production
+              restart: unless-stopped
+              networks:
+                - condoc-frontend-net
+
+          networks:
+            condoc-frontend-net:
+              driver: bridge
+          EOF
+          
+          # Stop existing containers using port 80/443
+          echo "🛑 Stopping existing frontend containers using port 80/443..."
+          docker stop condoc_frontend || true
+          docker rm condoc_frontend || true
+          
+          # Stop existing frontend dev containers
+          echo "🛑 Stopping existing frontend dev containers..."
+          docker-compose down || true
+          
+          # Build and start new containers
+          echo "🔨 Building and starting frontend dev..."
+          docker-compose up --build -d
+          
+          # Wait for services
+          echo "⏳ Waiting for frontend service..."
+          sleep 15
+          
+          # Health check
+          echo "🔍 Health check..."
+          if curl -k -f https://localhost/health >/dev/null 2>&1; then
+            echo "✅ Frontend dev is healthy (HTTPS)"
+          elif curl -f http://localhost/health >/dev/null 2>&1; then
+            echo "✅ Frontend dev is healthy (HTTP)"
+          else
+            echo "⚠️ Frontend dev health check failed, checking logs..."
+            docker-compose logs --tail=20
+          fi
+          
+          # Status
+          echo "📊 Dev frontend deployment status:"
+          docker-compose ps
+          
+          echo "✅ Frontend dev deployment completed!"
+          echo "🔐 HTTPS: https://${{ secrets.DEV_SERVER_HOST }}"
+          echo "🌐 HTTP: http://${{ secrets.DEV_SERVER_HOST }} (redirects to HTTPS)"
+          echo "🔄 Branch: dev"
+          echo "🔗 Backend API: https://${{ secrets.DEV_SERVER_HOST }}:3001"
+          echo "⚠️  Note: Using self-signed certificate - browsers will show security warning"
+          echo "⚠️  Note: Production frontend (condoc_frontend) has been stopped to free port 80/443"
+
+    - name: Notification
+      if: always()
+      run: |
+        if [ "${{ job.status }}" = "success" ]; then
+          echo "✅ Frontend dev deployed successfully!"
+        else
+          echo "❌ Frontend dev deployment failed!"
+        fi

@@ -1,0 +1,53 @@
+name: Deploy Backend to DigitalOcean
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Deploy to DigitalOcean
+      uses: appleboy/ssh-action@v0.1.5
+      with:
+        host: 188.166.211.113
+        username: root
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        script: |
+          # Navigate to backend directory
+          cd /var/www/condoc-backend || mkdir -p /var/www/condoc-backend && cd /var/www/condoc-backend
+          
+          # Pull latest code
+          if [ -d ".git" ]; then
+            git pull origin main
+          else
+            git clone https://github.com/${{ github.repository }}.git .
+          fi
+          
+          # Navigate to backend directory
+          cd backend
+          
+          # Install dependencies
+          npm install
+          
+          # Build the application
+          npm run build
+          
+          # Install PM2 if not installed
+          npm list -g pm2 || npm install -g pm2
+          
+          # Restart or start the application
+          pm2 restart condoc-backend || pm2 start dist/main.js --name condoc-backend
+          
+          # Save PM2 configuration
+          pm2 save
+          pm2 startup systemd -u root --hp /root || true

@@ -16,7 +16,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '20'
 
     - name: Create deployment archive
       run: |
@@ -76,6 +76,14 @@ jobs:
           echo "📄 Extracting new frontend code..."
           tar -xzf /tmp/condoc-frontend.tar.gz
           rm /tmp/condoc-frontend.tar.gz
+          
+          # Stop dev containers first to free ports
+          echo "🛑 Stopping dev frontend containers..."
+          if [ -d "/opt/condoc-frontend-dev" ]; then
+            cd /opt/condoc-frontend-dev
+            docker-compose down || true
+            cd /opt/condoc-frontend
+          fi
           
           # Stop existing containers
           echo "🛑 Stopping existing frontend containers..."
