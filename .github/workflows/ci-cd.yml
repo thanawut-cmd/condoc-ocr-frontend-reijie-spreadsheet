@@ -2,9 +2,9 @@ name: CI/CD
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, dev ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
   docker:
     name: Build & Push Docker image
     needs: [ci]
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && always() && needs.ci.result == 'success'
+    if: github.ref == 'refs/heads/main' && always() && needs.ci.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,11 +55,7 @@ jobs:
       - name: Set lowercased image name
         run: |
           echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
-          if [[ "${{ github.ref }}" == "refs/heads/dev" ]]; then
-            echo "IMAGE_TAG=dev" >> $GITHUB_ENV
-          else
-            echo "IMAGE_TAG=latest" >> $GITHUB_ENV
-          fi
+          echo "IMAGE_TAG=latest" >> $GITHUB_ENV
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -85,24 +81,15 @@ jobs:
   deploy:
     name: Deploy to Server
     needs: [ci]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger deployment workflow
         run: |
-          if [[ "${{ github.ref }}" == "refs/heads/dev" ]]; then
-            echo "🚀 Deploying to dev environment..."
-            curl -X POST \
-              -H "Accept: application/vnd.github.v3+json" \
-              -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-              https://api.github.com/repos/${{ github.repository }}/actions/workflows/dev-deploy.yml/dispatches \
-              -d '{"ref":"dev"}'
-          elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
-            echo "🚀 Deploying to production environment..."
-            curl -X POST \
-              -H "Accept: application/vnd.github.v3+json" \
-              -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-              https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-frontend.yml/dispatches \
-              -d '{"ref":"main"}'
-          fi
-          echo "✅ Deployment workflow triggered"
+          echo "🚀 Deploying to production environment..."
+          curl -X POST \
+            -H "Accept: application/vnd.github.v3+json" \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-frontend.yml/dispatches \
+            -d '{"ref":"main"}'
+          echo "✅ Production deployment workflow triggered"
