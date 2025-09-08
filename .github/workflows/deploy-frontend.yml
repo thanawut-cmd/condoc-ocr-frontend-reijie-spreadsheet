@@ -77,6 +77,16 @@ jobs:
           tar -xzf /tmp/condoc-frontend.tar.gz
           rm /tmp/condoc-frontend.tar.gz
           
+          # Generate SSL certificates if they don't exist
+          echo "🔐 Checking SSL certificates..."
+          if [ ! -f "./ssl/frontend.crt" ] || [ ! -f "./ssl/frontend.key" ]; then
+            echo "📝 Generating SSL certificates..."
+            chmod +x generate-ssl.sh
+            ./generate-ssl.sh
+          else
+            echo "✅ SSL certificates already exist"
+          fi
+          
           # Stop dev containers first to free ports
           echo "🛑 Stopping dev frontend containers..."
           if [ -d "/opt/condoc-frontend-dev" ]; then
@@ -103,8 +113,10 @@ jobs:
           
           # Health check
           echo "🔍 Health check..."
-          if curl -f http://localhost/health >/dev/null 2>&1; then
-            echo "✅ Frontend is healthy"
+          if curl -k -f https://localhost/health >/dev/null 2>&1; then
+            echo "✅ Frontend is healthy (HTTPS)"
+          elif curl -f http://localhost/health >/dev/null 2>&1; then
+            echo "✅ Frontend is healthy (HTTP redirect)"
           else
             echo "⚠️ Frontend health check failed, checking logs..."
             docker-compose logs --tail=20
@@ -115,13 +127,14 @@ jobs:
           docker-compose ps
           
           echo "✅ Frontend deployment completed!"
-          echo "🌐 Application should be available at http://188.166.211.113"
+          echo "🔐 HTTPS: https://188.166.211.113"
+          echo "🌐 HTTP: http://188.166.211.113 (redirects to HTTPS)"
 
     - name: Notification
       if: always()
       run: |
         if [ "${{ job.status }}" = "success" ]; then
-          echo "✅ Frontend deployed successfully to http://188.166.211.113"
+          echo "✅ Frontend deployed successfully to https://188.166.211.113"
         else
           echo "❌ Frontend deployment failed!"
         fi
