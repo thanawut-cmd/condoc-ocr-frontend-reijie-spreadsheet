@@ -3,6 +3,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-https://api.condoc.ai}
+        - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
+        - VITE_MICROSOFT_CLIENT_ID=${VITE_MICROSOFT_CLIENT_ID}
+        - VITE_APP_NAME=${VITE_APP_NAME}
+        - VITE_APP_DESCRIPTION=${VITE_APP_DESCRIPTION}
     image: condoc-frontend
     container_name: condoc_frontend
     restart: unless-stopped
