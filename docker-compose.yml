@@ -7,8 +7,8 @@ services:
     container_name: condoc_frontend
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "8080:80"   # Frontend HTTP on port 8080
+      - "8443:443"  # Frontend HTTPS on port 8443
     environment:
       - NODE_ENV=production
     volumes:
