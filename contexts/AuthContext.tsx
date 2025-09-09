@@ -57,6 +57,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         console.log('Token value:', externalToken);
         
         try {
+          // Store the original external token for later use
+          localStorage.setItem('externalToken', externalToken);
+          
           // Call external token login API
           console.log('Calling loginWithExternalToken API...');
           const response = await apiService.loginWithExternalToken(externalToken);
@@ -156,6 +159,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setUser(null);
       setIsAuthenticated(false);
       setIsLoading(false);
+      
+      // Clear external token
+      localStorage.removeItem('externalToken');
       
       // Notify parent window if in iframe
       if (window.parent !== window) {
