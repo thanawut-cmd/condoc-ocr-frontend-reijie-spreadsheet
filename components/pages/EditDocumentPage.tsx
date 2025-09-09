@@ -216,9 +216,9 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
   );
 };
 
-const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void }> = ({ value, onChange }) => {
+const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string }> = ({ value, onChange, fieldId }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [currentValue, setCurrentValue] = useState(formatDisplayValue(value));
+  const [currentValue, setCurrentValue] = useState(() => formatDisplayValue(value));
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -231,8 +231,11 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void }>
   const formattedValue = formatDisplayValue(value);
 
   useEffect(() => {
-    setCurrentValue(formattedValue);
-  }, [value, formattedValue]);
+    // Only update currentValue when value changes AND user is not editing
+    if (!isEditing) {
+      setCurrentValue(formatDisplayValue(value));
+    }
+  }, [value, isEditing]);
 
   useEffect(() => {
     if (isEditing) {
@@ -353,13 +356,52 @@ const ScannedDataForm: React.FC<{
     // If there's only one item, render it as before
     if (data.length === 1) {
         const item = data[0];
+        // Include ALL fields even if they are null or undefined
         const mainFields = Object.keys(item).filter(key => 
             key !== 'id' && 
-            key !== 'lineItems' && 
-            item[key] !== null && 
-            item[key] !== undefined
+            key !== 'lineItems'
         );
         const lineItems = item.lineItems || [];
+
+        // Thai labels for better UX
+        const fieldLabels: Record<string, string> = {
+            'docID': 'รหัสเอกสาร',
+            'docName': 'ชื่อเอกสาร', 
+            'docType': 'ประเภทเอกสาร',
+            'docTypeCode': 'รหัสประเภทเอกสาร',
+            'issuedDateTime': 'วันที่ออกเอกสาร',
+            'buyerName': 'ชื่อผู้ซื้อ',
+            'buyerType': 'ประเภทผู้ซื้อ',
+            'buyerTaxID': 'เลขประจำตัวผู้เสียภาษี (ผู้ซื้อ)',
+            'buyerAddress': 'ที่อยู่ผู้ซื้อ',
+            'buyerPostcode': 'รหัสไปรษณีย์ผู้ซื้อ',
+            'buyerCountryID': 'รหัสประเทศผู้ซื้อ',
+            'sellerName': 'ชื่อผู้ขาย',
+            'sellerType': 'ประเภทผู้ขาย',
+            'sellerTaxID': 'เลขประจำตัวผู้เสียภาษี (ผู้ขาย)',
+            'sellerAddress': 'ที่อยู่ผู้ขาย',
+            'sellerPostcode': 'รหัสไปรษณีย์ผู้ขาย',
+            'sellerCountryID': 'รหัสประเทศผู้ขาย',
+            'sellerBranch': 'สาขาผู้ขาย',
+            'cityID': 'รหัสเมือง',
+            'citySubDivisionID': 'รหัสเขต/อำเภอ',
+            'countrySubDivisionID': 'รหัสจังหวัด',
+            'streetName': 'ชื่อถนน',
+            'buildName': 'ชื่ออาคาร',
+            'buildNumber': 'เลขที่',
+            'soiName': 'ซอย',
+            'lineTotalAmount': 'ยอดรวมสินค้า',
+            'grandTotalAmount': 'ยอดรวมทั้งหมด',
+            'totalBillCharge': 'ค่าบริการรวม',
+            'totalBillDiscount': 'ส่วนลดรวม',
+            'totalTaxBasisAmount': 'ฐานภาษีรวม',
+            'netTaxTotalAmount': 'ภาษีรวม',
+            'taxBasisFRE': 'ฐานภาษี (ยกเว้น)',
+            'taxBasisVAT0': 'ฐานภาษี (อัตรา 0%)',
+            'taxBasisVAT7': 'ฐานภาษี (อัตรา 7%)',
+            'taxCalculateRate7': 'ภาษี 7%',
+            'currencyCode': 'รหัสสกุลเงิน'
+        };
 
         const renderField = (header: string) => {
             // For product arrays, show count in label
@@ -369,18 +411,57 @@ const ScannedDataForm: React.FC<{
                 (fieldValue[0].hasOwnProperty('ชื่อสินค้า') || fieldValue[0].hasOwnProperty('SAMPLE') || 
                  fieldValue[0].hasOwnProperty('รายการ') || fieldValue[0].hasOwnProperty('Item'));
                  
-            const labelText = isProductArray ? `${header} (${fieldValue.length} รายการ)` : header;
+            const labelText = isProductArray ? 
+                `${fieldLabels[header] || header} (${fieldValue.length} รายการ)` : 
+                (fieldLabels[header] || header);
             
             return (
-                <div key={`${item.id}-${header}`}>
+                <div key={`field-${item.id}-${header}`}>
                     <label className="block text-sm font-medium text-gray-500 mb-1">
                         {labelText}
                     </label>
                     <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
                         <EditableField
+                            key={`editable-${item.id}-${header}`}
+                            fieldId={`${item.id}-${header}`}
                             value={item[header]}
                             onChange={(newValue) => onDataChange(item.id, header, newValue)}
                         />
+                    </div>
+                </div>
+            );
+        };
+
+        // Group fields by category for better organization
+        const documentFields = mainFields.filter(field => 
+            ['docID', 'docName', 'docType', 'docTypeCode', 'issuedDateTime'].includes(field)
+        );
+        const buyerFields = mainFields.filter(field => 
+            ['buyerName', 'buyerType', 'buyerTaxID', 'buyerAddress', 'buyerPostcode', 'buyerCountryID'].includes(field)
+        );
+        const sellerFields = mainFields.filter(field => 
+            ['sellerName', 'sellerType', 'sellerTaxID', 'sellerAddress', 'sellerPostcode', 'sellerCountryID', 'sellerBranch'].includes(field)
+        );
+        const locationFields = mainFields.filter(field => 
+            ['cityID', 'citySubDivisionID', 'countrySubDivisionID', 'streetName', 'buildName', 'buildNumber', 'soiName'].includes(field)
+        );
+        const amountFields = mainFields.filter(field => 
+            ['lineTotalAmount', 'grandTotalAmount', 'totalBillCharge', 'totalBillDiscount', 'totalTaxBasisAmount', 'netTaxTotalAmount'].includes(field)
+        );
+        const taxFields = mainFields.filter(field => 
+            ['taxBasisFRE', 'taxBasisVAT0', 'taxBasisVAT7', 'taxCalculateRate7', 'currencyCode'].includes(field)
+        );
+        const otherFields = mainFields.filter(field => 
+            ![...documentFields, ...buyerFields, ...sellerFields, ...locationFields, ...amountFields, ...taxFields].includes(field)
+        );
+
+        const renderSection = (title: string, fields: string[]) => {
+            if (fields.length === 0) return null;
+            return (
+                <div key={title} className="mb-6">
+                    <h4 className="text-lg font-semibold text-gray-800 mb-3 pb-2 border-b border-gray-200">{title}</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {fields.map(renderField)}
                     </div>
                 </div>
             );
@@ -390,7 +471,13 @@ const ScannedDataForm: React.FC<{
         
         return (
             <div className="space-y-4">
-                {mainFields.slice(0, 3).map(renderField)}
+                {renderSection('รายละเอียดใบเอกสาร', documentFields)}
+                {renderSection('ข้อมูลผู้ซื้อ', buyerFields)}
+                {renderSection('ข้อมูลผู้ขาย', sellerFields)}
+                {renderSection('ข้อมูลสถานที่', locationFields)}
+                {renderSection('ข้อมูลจำนวนเงิน', amountFields)}
+                {renderSection('ข้อมูลภาษี', taxFields)}
+                {renderSection('ข้อมูลอื่นๆ', otherFields)}
 
                 {lineItems.length > 0 && (
                     <div className="space-y-3">
@@ -412,6 +499,7 @@ const ScannedDataForm: React.FC<{
                                             {lineItemHeaders.map(header => (
                                                 <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
                                                     <EditableField
+                                                        fieldId={`${lineItem.id}-${header}`}
                                                         value={lineItem[header]}
                                                         onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
                                                     />
@@ -432,10 +520,11 @@ const ScannedDataForm: React.FC<{
 
     // Multiple items - display as a table
     // Get all unique field names from all items (excluding id and lineItems)
+    // Include ALL fields even if they are null or undefined
     const allFields = new Set<string>();
     data.forEach(item => {
         Object.keys(item).forEach(key => {
-            if (key !== 'id' && key !== 'lineItems' && item[key] !== null && item[key] !== undefined) {
+            if (key !== 'id' && key !== 'lineItems') {
                 allFields.add(key);
             }
         });
@@ -490,6 +579,7 @@ const ScannedDataForm: React.FC<{
                                 {headers.map(header => (
                                     <td key={`${item.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
                                         <EditableField
+                                            fieldId={`table-${item.id}-${header}`}
                                             value={item[header] || ''}
                                             onChange={(newValue) => onDataChange(item.id, header, newValue)}
                                         />
@@ -527,6 +617,7 @@ const ScannedDataForm: React.FC<{
                                     </label>
                                     <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
                                         <EditableField
+                                            fieldId={`mobile-${item.id}-${header}`}
                                             value={item[header] || ''}
                                             onChange={(newValue) => onDataChange(item.id, header, newValue)}
                                         />
@@ -593,6 +684,7 @@ const ScannedDataForm: React.FC<{
                                                             isPriceColumn || isTotalColumn ? 'text-right' : ''
                                                         }`}>
                                                             <EditableField
+                                                                fieldId={`desktop-line-${lineItem.id}-${header}`}
                                                                 value={lineItem[header] || ''}
                                                                 onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
                                                             />
@@ -663,6 +755,7 @@ const ScannedDataForm: React.FC<{
                                                     </label>
                                                     <div className="bg-white border border-gray-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
                                                         <EditableField
+                                                            fieldId={`mobile-line-${lineItem.id}-${header}`}
                                                             value={lineItem[header] || ''}
                                                             onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
                                                         />
@@ -696,7 +789,7 @@ const ScannedDataForm: React.FC<{
 };
 
 
-// --- Auto-save indicator component ---
+// SpinnerIcon component for save button
 const SpinnerIcon: React.FC = () => (
     <svg className="animate-spin h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -704,39 +797,23 @@ const SpinnerIcon: React.FC = () => (
     </svg>
 );
 
-const CheckCircleIcon: React.FC = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-green-500" viewBox="0 0 20 20" fill="currentColor">
-      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-    </svg>
-);
-
-const AutoSaveIndicator: React.FC<{ status: 'idle' | 'saving' | 'saved'; t: (key: string) => string; }> = ({ status, t }) => {
-    if (status === 'idle') return null;
-
-    const text = status === 'saving' ? t('saving') : t('saved');
-
-    return (
-        <div className="transition-opacity duration-300">
-             <div className="bg-white rounded-full shadow-md p-2 flex items-center gap-2">
-                {status === 'saving' && <SpinnerIcon />}
-                {status === 'saved' && <CheckCircleIcon />}
-                <span className="text-sm font-medium text-gray-600 pr-2">{text}</span>
-            </div>
-        </div>
-    );
-};
-
 
 const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
   const [docState, setDocState] = useState(document);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
   const [isLoadingOcrData, setIsLoadingOcrData] = useState(true);
   const [isEditingName, setIsEditingName] = useState(false);
   const [documentName, setDocumentName] = useState(document.name);
   const debounceTimer = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  
+  // State for external integration
+  const [docCode, setDocCode] = useState('TIV');
+  const [serverKey, setServerKey] = useState('abed3336-7546-4c3b-9ffc-16ecb9b69e36');
+  const [hasSuccessfulSend, setHasSuccessfulSend] = useState(false);
+  const isExternalUser = !!user.sellerId;
   
   useEffect(() => {
     // Load OCR results from API
@@ -745,9 +822,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       try {
         const response = await apiService.getDocumentOcrResults(document.documentId);
         console.log('OCR Results Response:', response);
+        console.log('OCR Response Type:', typeof response);
+        console.log('Is Array?', Array.isArray(response));
         
         if (response) {
           let transformedData: ScannedDataItem[] = [];
+          
+          // Check if response has success:false (error case)
+          if (response.success === false) {
+            console.log('OCR API returned error:', response.message);
+            // Don't show error message on screen, just use empty data
+            setScannedData([]);
+            return;
+          }
           
           // Check if response has success flag and data
           if (response.success && response.data) {
@@ -852,11 +939,69 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
     }
   };
 
+  const handleSendToABB = async (extractedData: any) => {
+    try {
+      console.log('File ก่อนแปลง Base64:', extractedData);
+      
+      // Convert data to base64
+      const dataString = JSON.stringify(extractedData);
+      const base64Data = btoa(unescape(encodeURIComponent(dataString)));
+      
+      // Get external token from localStorage (stored during login)
+      // const externalToken = localStorage.getItem('externalToken') || '';
+      
+      // *** ชั่วคราว: ใช้ token สำหรับทดสอบ ***
+      const externalToken = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJvcmdhbml6YXRpb25faWQiOiI4YTgyMzNhMDk0Mzk1OWQ5MDE5NDRlZmU0ZGRiMDAxNyIsImV4cCI6MTc1NzQ5MTcxMywiaWF0IjoxNzU3NDA1MzEzLCJ1c2VybmFtZSI6ImNvbkRvY0RlbW8ifQ.2UGdP9MtMkBZpKAQ8NnDAOrB8p0yb_MTan5SJvewQ2k';
+      console.log('*** ใช้ TEST TOKEN สำหรับทดสอบ ***');
+      
+      console.log('=== ส่งข้อมูลไป ABB ===');
+      console.log('External Token:', externalToken);
+      console.log('Doc Code:', docCode);
+      console.log('Server Key:', serverKey);
+      console.log('Profile Name:', 'conDocDemo');
+      console.log('Extracted Data:', extractedData);
+      console.log('Base64 Length:', base64Data.length);
+      
+      if (!externalToken) {
+        throw new Error('External token not found. Please login again.');
+      }
+      
+      const payload = {
+        documentId: document.documentId,
+        projectId: document.projectId,
+        file: base64Data,
+        docCode: docCode,
+        serverKey: serverKey,
+        profileName: 'conDocDemo',
+        action: 'RECEIVE',
+        version: 1,
+        extension: 'json-csv',
+        token: externalToken,
+        sellerId: user.sellerId || ''
+      };
+      
+      console.log('Payload ที่จะส่ง:', payload);
+      console.log('URL:', '/documents/send-external');
+      
+      // Call backend API to send data to ABB
+      const response = await apiService.post('/documents/send-external', payload);
+      console.log('Response จาก Backend:', response);
+      
+    } catch (error) {
+      console.error('Failed to send data to ABB:', error);
+      console.error('Error details:', {
+        message: error.message || 'Unknown error',
+        response: error.response?.data || 'No response data'
+      });
+      throw error;
+    }
+  };
+
   const handleDataChange = (itemId: number, field: string, newValue: any, lineItemId?: number) => {
     if (!isDirty) {
       setIsDirty(true);
     }
-    setSaveStatus('idle'); // Hide "Saved" message on new change
+    setSaveStatus('idle');
     
     // Update local state immediately for responsiveness
     setScannedData(prevData =>
@@ -879,15 +1024,23 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
-    setSaveStatus('saving');
-    debounceTimer.current = window.setTimeout(() => {
-      // Here you would typically save to a backend
-      // For this mock, we'll just indicate it's saved.
-      setSaveStatus('saved');
-    }, 1500); // 1.5 second debounce
+    // No auto-save debounce - removed to avoid confusion
+    // Manual save only when user clicks save button
   };
 
   const handleSave = async () => {
+      // Check if external user already sent successfully (just show alert, don't block)
+      if (isExternalUser && hasSuccessfulSend) {
+          alert('ข้อมูลถูกส่งไปแล้ว ไม่สามารถส่งซ้ำได้');
+          return;
+      }
+      
+      // Validation for external users
+      if (isExternalUser && (!docCode.trim() || !serverKey.trim())) {
+          alert('กรุณากรอก Doc Code และ Server Key ให้ครบถ้วน');
+          return;
+      }
+      
       setSaveStatus('saving');
       
       try {
@@ -903,7 +1056,25 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
           // Save to backend
           await apiService.updateDocumentOcrResults(document.documentId, dataToSave);
           
-          setSaveStatus('saved');
+          // For external users, send data to ABB
+          if (isExternalUser) {
+              await handleSendToABB(dataToSave);
+              
+              // Mark as successfully sent
+              setHasSuccessfulSend(true);
+              
+              // Show success message and redirect
+              alert('บันทึกและส่งข้อมูลสำเร็จ');
+              
+              // Go back to project page
+              setTimeout(() => {
+                  onBack();
+              }, 1000);
+              
+              return; // Exit early for external users
+          }
+          
+          setSaveStatus('idle');
           setIsDirty(false);
           
           // Update local document state
@@ -913,16 +1084,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
               scannedData: scannedData,
           };
           onSave(updatedDoc);
-          
-          // Hide saved message after 3 seconds
-          setTimeout(() => {
-              setSaveStatus('idle');
-          }, 3000);
       } catch (error) {
           console.error('Failed to save OCR results:', error);
           setSaveStatus('idle');
-          // You might want to show an error toast/notification here
-          alert('Failed to save changes. Please try again.');
+          
+          if (isExternalUser) {
+              // Reset hasSuccessfulSend to allow retry
+              setHasSuccessfulSend(false);
+              
+              alert('ไม่สามารถส่งข้อมูลได้ กรุณาลองใหม่อีกครั้ง');
+              // Don't redirect on failure, let user retry
+          } else {
+              alert('เกิดข้อผิดพลาดในการบันทึกข้อมูล');
+          }
       }
   };
 
@@ -986,6 +1160,36 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                 </div>
             </div>
         </div>
+        {/* External Integration Fields for sellerId users */}
+        {isExternalUser && (
+          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+            <h3 className="text-lg font-semibold mb-4">ข้อมูลเพิ่มเติม</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Doc Code</label>
+                <input
+                  type="text"
+                  value={docCode}
+                  onChange={(e) => setDocCode(e.target.value)}
+                  disabled={hasSuccessfulSend}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                  placeholder="กรอก Doc Code"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Server Key</label>
+                <input
+                  type="text"
+                  value={serverKey}
+                  onChange={(e) => setServerKey(e.target.value)}
+                  disabled={hasSuccessfulSend}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
+                  placeholder="กรอก Server Key"
+                />
+              </div>
+            </div>
+          </div>
+        )}
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
             <ScannedDataForm
                 data={scannedData}
@@ -995,13 +1199,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
             />
         </div>
       </main>
-      <footer className="relative bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
-        <div className="absolute top-1/2 left-4 -translate-y-1/2">
-          <AutoSaveIndicator status={saveStatus} t={t} />
-        </div>
+      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
         <button
           onClick={handleSave}
-          disabled={saveStatus === 'saving' || !isDirty}
+          disabled={saveStatus === 'saving' || (!isExternalUser && !isDirty)}
           className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
         >
           {saveStatus === 'saving' ? (
@@ -1009,6 +1210,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
               <SpinnerIcon />
               <span>{t('saving')}</span>
             </>
+          ) : isExternalUser ? (
+            'บันทึก และ ส่งข้อมูล ABB'
           ) : (
             t('save')
           )}
@@ -1034,7 +1237,7 @@ interface BatchEditDocumentPageProps {
 export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
   const [scannedDataMap, setScannedDataMap] = useState<Record<string, ScannedDataItem[]>>({});
   const [isDirtyMap, setIsDirtyMap] = useState<Record<string, boolean>>({});
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
   const [editingDocumentName, setEditingDocumentName] = useState<string | null>(null);
   const [documentNames, setDocumentNames] = useState<Record<string, string>>({});
   const debounceTimer = useRef<number | null>(null);
@@ -1197,13 +1400,8 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
       });
       
       onSave(updatedDocs);
-      setSaveStatus('saved'); 
+      setSaveStatus('idle'); 
       setIsDirtyMap({});
-      
-      // Hide saved message after 3 seconds
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 3000);
     } catch (error) {
       console.error('Failed to save batch OCR results:', error);
       setSaveStatus('idle');
@@ -1312,10 +1510,7 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
           ))}
         </div>
       </main>
-      <footer className="relative bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
-        <div className="absolute top-1/2 left-4 -translate-y-1/2">
-          <AutoSaveIndicator status={saveStatus} t={t} />
-        </div>
+      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
         <button
           onClick={handleSaveAll}
           disabled={documents.length === 0 || saveStatus === 'saving' || !anyDirty}

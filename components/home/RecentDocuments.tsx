@@ -175,59 +175,9 @@ const ScannedBatchCard: React.FC<{
 
 const downloadCSV = async (docName: string, documentId: string) => {
   try {
-    // Fetch OCR results from API
-    const ocrResults = await apiService.getDocumentOcrResults(documentId);
-    
-    let csvContent = "";
-    
-    // Check if we have OCR data
-    let data = null;
-    if (ocrResults && ocrResults.success && ocrResults.data) {
-      data = ocrResults.data;
-    } else if (ocrResults && ocrResults.extractedData) {
-      data = ocrResults.extractedData;
-    } else if (ocrResults && typeof ocrResults === 'object') {
-      data = ocrResults;
-    }
-    
-    if (data) {
-      // Convert JSON data to CSV format
-      if (Array.isArray(data)) {
-        // If data is an array, create CSV with headers
-        if (data.length > 0) {
-          const headers = Object.keys(data[0]);
-          csvContent = headers.join(',') + '\n';
-          
-          data.forEach(row => {
-            const values = headers.map(header => {
-              const value = row[header];
-              // Escape values that contain commas or quotes
-              if (value && (value.toString().includes(',') || value.toString().includes('"'))) {
-                return `"${value.toString().replace(/"/g, '""')}"`;
-              }
-              return value || '';
-            });
-            csvContent += values.join(',') + '\n';
-          });
-        }
-      } else if (typeof data === 'object') {
-        // If data is an object, create key-value pairs
-        csvContent = "Field,Value\n";
-        Object.entries(data).forEach(([key, value]) => {
-          const val = value || '';
-          if (val.toString().includes(',') || val.toString().includes('"')) {
-            csvContent += `"${key}","${val.toString().replace(/"/g, '""')}"\n`;
-          } else {
-            csvContent += `${key},${val}\n`;
-          }
-        });
-      }
-    }
-    
-    // If no data, create empty CSV
-    if (!csvContent) {
-      csvContent = "No OCR data available\n";
-    }
+    // Create placeholder CSV since we don't want to call API from document list
+    let csvContent = "Document Name,Status\n";
+    csvContent += `${docName},OCR data not available from document list\n`;
     
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
