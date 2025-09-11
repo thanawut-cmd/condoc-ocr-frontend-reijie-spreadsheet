@@ -188,27 +188,72 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
       return;
     }
 
-    // Set canvas dimensions to match video
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Set canvas dimensions with max size limit
+    const maxWidth = 1920;
+    const maxHeight = 1080;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    
+    // Scale down if needed
+    if (width > maxWidth || height > maxHeight) {
+      const aspectRatio = width / height;
+      if (width > maxWidth) {
+        width = maxWidth;
+        height = width / aspectRatio;
+      }
+      if (height > maxHeight) {
+        height = maxHeight;
+        width = height * aspectRatio;
+      }
+    }
+    
+    canvas.width = width;
+    canvas.height = height;
 
     console.log('Canvas dimensions set to:', canvas.width, 'x', canvas.height);
 
     // Draw the video frame to canvas
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(video, 0, 0, width, height);
 
-    // Convert canvas to blob
+    // Convert canvas to blob with lower quality for smaller file size
     canvas.toBlob((blob) => {
       if (blob) {
-        console.log('Photo captured successfully, blob size:', blob.size);
-        const file = new File([blob], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        console.log('Photo captured successfully, blob size:', blob.size, 'bytes (', (blob.size / 1024 / 1024).toFixed(2), 'MB)');
+        
+        // Create a more descriptive filename with timestamp
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `camera-photo-${timestamp}.jpg`;
+        
+        const file = new File([blob], filename, { 
+          type: 'image/jpeg',
+          lastModified: Date.now()
+        });
+        
+        console.log('Created file:', {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          lastModified: file.lastModified
+        });
+        
+        // Validate file before passing to parent
+        if (file.size === 0) {
+          console.error('Created file has zero size');
+          setError('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง');
+          return;
+        }
+        
+        if (file.size > 10 * 1024 * 1024) { // 10MB limit
+          console.warn('File size is quite large:', (file.size / 1024 / 1024).toFixed(2), 'MB');
+        }
+        
         onCapture(file);
         onClose();
       } else {
-        console.log('Failed to create blob');
+        console.error('Failed to create blob from canvas');
         setError('ไม่สามารถสร้างไฟล์รูปภาพได้');
       }
-    }, 'image/jpeg', 0.8);
+    }, 'image/jpeg', 0.7);
   };
 
   if (!isOpen) {
