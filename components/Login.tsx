@@ -83,9 +83,14 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
       <div className="w-full max-w-md">
         <div className="mb-8 flex justify-center">
           <img 
-            src="https://condoc.ai/static/img/condoc-logo-1-2.png" 
+            src="/ConDoc-Logo.png" 
             alt="ConDoc.ai Logo" 
-            className="h-16 w-auto" 
+            className="h-16 w-auto"
+            onError={(e) => {
+              // Fallback to text if image fails
+              e.currentTarget.style.display = 'none';
+              e.currentTarget.insertAdjacentHTML('afterend', '<h1 class="text-3xl font-bold text-gray-900">ConDoc.ai</h1>');
+            }}
           />
         </div>
 
