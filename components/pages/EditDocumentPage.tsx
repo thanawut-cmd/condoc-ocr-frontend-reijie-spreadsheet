@@ -56,23 +56,44 @@ const generateMockScannedData = (template: Document['template']): ScannedDataIte
 // Helper function to format values for display
 const formatDisplayValue = (value: any): string => {
   if (value === null || value === undefined) return '';
+  
+  // Handle primitive types first
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return value.toString();
+  if (typeof value === 'boolean') return value ? 'ใช่' : 'ไม่ใช่';
+  
+  // Handle objects
   if (typeof value === 'object') {
     // Handle arrays
     if (Array.isArray(value)) {
+      if (value.length === 0) return '';
+      
       // Check if it's an array of simple values
       if (value.length > 0 && typeof value[0] !== 'object') {
         return value.join(', ');
       }
+      
+      // For arrays of objects with Name field (like Items from API)
+      if (value.length > 0 && typeof value[0] === 'object') {
+        // Check if items have Name field
+        if (value[0].Name || value[0].name) {
+          const names = value.map(item => item.Name || item.name || 'ไม่มีชื่อ');
+          return names.join(', ');
+        }
+      }
+      
       // For complex arrays, just show count
       return `[${value.length} รายการ]`;
     }
+    
     // Handle objects
     try {
       // For objects, try to extract meaningful fields
       const keys = Object.keys(value);
       if (keys.length === 0) return '[ว่าง]';
       
-      // Look for common display fields
+      // Look for common display fields (including capital Name from API)
+      if (value.Name) return String(value.Name);
       if (value.name) return String(value.name);
       if (value.title) return String(value.title);
       if (value.label) return String(value.label);
@@ -82,16 +103,19 @@ const formatDisplayValue = (value: any): string => {
       
       // If no common fields, try to create meaningful summary
       const summaryParts = [];
-      const displayKeys = keys.filter(k => k !== 'id' && k !== '_id').slice(0, 2);
+      const displayKeys = keys.filter(k => k !== 'id' && k !== '_id' && k !== 'createdAt' && k !== 'updatedAt').slice(0, 2);
       
       for (const key of displayKeys) {
         if (value[key] !== null && value[key] !== undefined) {
           const val = value[key];
           if (typeof val === 'number') {
             summaryParts.push(`${key}: ${val.toLocaleString()}`);
-          } else if (typeof val !== 'object') {
-            summaryParts.push(`${key}: ${String(val).substring(0, 30)}`);
+          } else if (typeof val === 'string') {
+            summaryParts.push(`${key}: ${val.substring(0, 30)}`);
+          } else if (typeof val === 'boolean') {
+            summaryParts.push(`${key}: ${val ? 'ใช่' : 'ไม่ใช่'}`);
           }
+          // Skip nested objects/arrays in summary
         }
       }
       
@@ -99,11 +123,15 @@ const formatDisplayValue = (value: any): string => {
         return summaryParts.join(', ');
       }
       
+      // As a last resort, show field count
       return `[ข้อมูล ${keys.length} ฟิลด์]`;
-    } catch {
+    } catch (error) {
+      console.error('Error formatting display value:', error, value);
       return '[ข้อมูลซับซ้อน]';
     }
   }
+  
+  // Fallback - should never reach here
   return String(value);
 };
 
@@ -165,11 +193,12 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
     if (value.length > 0 && typeof value[0] === 'object') {
       // Extract field labels from first item
       const firstItem = value[0];
-      const hasProductInfo = firstItem.hasOwnProperty('ชื่อสินค้า') || 
+      const hasProductInfo = firstItem.hasOwnProperty('Name') || // Capital N from API
+                           firstItem.hasOwnProperty('name') ||
+                           firstItem.hasOwnProperty('ชื่อสินค้า') || 
                            firstItem.hasOwnProperty('SAMPLE') ||
                            firstItem.hasOwnProperty('รายการ') ||
                            firstItem.hasOwnProperty('item') ||
-                           firstItem.hasOwnProperty('name') ||
                            firstItem.hasOwnProperty('Item');
       
       if (hasProductInfo) {
@@ -226,8 +255,10 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
   const isComplexValue = typeof value === 'object' && value !== null;
   const isProductArray = Array.isArray(value) && value.length > 0 && 
     typeof value[0] === 'object' && 
-    (value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') || 
-     value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item'));
+    (value[0].hasOwnProperty('Name') || value[0].hasOwnProperty('name') ||
+     value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') || 
+     value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item') ||
+     value[0].hasOwnProperty('item'));
   const formattedValue = formatDisplayValue(value);
 
   useEffect(() => {
@@ -408,8 +439,10 @@ const ScannedDataForm: React.FC<{
             const fieldValue = item[header];
             const isProductArray = Array.isArray(fieldValue) && fieldValue.length > 0 && 
                 typeof fieldValue[0] === 'object' && 
-                (fieldValue[0].hasOwnProperty('ชื่อสินค้า') || fieldValue[0].hasOwnProperty('SAMPLE') || 
-                 fieldValue[0].hasOwnProperty('รายการ') || fieldValue[0].hasOwnProperty('Item'));
+                (fieldValue[0].hasOwnProperty('Name') || fieldValue[0].hasOwnProperty('name') ||
+                 fieldValue[0].hasOwnProperty('ชื่อสินค้า') || fieldValue[0].hasOwnProperty('SAMPLE') || 
+                 fieldValue[0].hasOwnProperty('รายการ') || fieldValue[0].hasOwnProperty('Item') ||
+                 fieldValue[0].hasOwnProperty('item'));
                  
             const labelText = isProductArray ? 
                 `${fieldLabels[header] || header} (${fieldValue.length} รายการ)` : 
