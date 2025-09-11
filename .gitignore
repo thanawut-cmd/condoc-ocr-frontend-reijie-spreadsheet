@@ -64,7 +64,6 @@ out
 
 # Gatsby files
 .cache/
-public
 
 # Vite build tool
 *.local
