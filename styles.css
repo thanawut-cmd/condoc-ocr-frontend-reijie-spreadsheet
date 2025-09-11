@@ -80,3 +80,18 @@ body, html {
 #root {
   touch-action: pan-y pinch-zoom;
 }
+
+/* Camera modal specific styles for mobile */
+@supports (-webkit-touch-callout: none) {
+  /* iOS Safari */
+  .camera-modal {
+    height: -webkit-fill-available;
+  }
+}
+
+/* Ensure safe area support */
+@supports (padding: max(0px)) {
+  .safe-area-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}

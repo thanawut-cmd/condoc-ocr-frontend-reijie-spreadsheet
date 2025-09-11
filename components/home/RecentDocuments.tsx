@@ -27,6 +27,7 @@ interface RecentDocumentsProps {
     sessionNewBatches: Set<string>;
     projectName: string;
     isPolling?: boolean;
+    hideHeader?: boolean;
 }
 
 // Helper to check if item is a ScannedBatch
@@ -364,7 +365,7 @@ const DocumentCard: React.FC<{
 };
 
 
-const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument, onViewBatch, onDeleteDocument, onDeleteBatch, t, sessionNewDocs, sessionNewBatches, projectName, isPolling }) => {
+const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument, onViewBatch, onDeleteDocument, onDeleteBatch, t, sessionNewDocs, sessionNewBatches, projectName, isPolling, hideHeader = false }) => {
     // Check if any documents are processing
     const hasProcessingDocs = items.some(item => {
         if (!isScannedBatch(item)) {
@@ -376,15 +377,17 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
 
     return (
         <section>
-            <div className="flex items-center justify-between mb-2 px-1 md:mb-6">
-                <h2 className="text-xl font-bold text-gray-800 md:text-3xl md:text-left">{t('homePage.aiScannedRecent')}</h2>
-                {hasProcessingDocs && isPolling && (
-                    <div className="flex items-center gap-2 text-sm text-gray-500">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
-                        <span>กำลังอัปเดตสถานะ...</span>
-                    </div>
-                )}
-            </div>
+            {!hideHeader && (
+                <div className="flex items-center justify-between mb-2 px-1 md:mb-6">
+                    <h2 className="text-xl font-bold text-gray-800 md:text-3xl md:text-left">{t('homePage.aiScannedRecent')}</h2>
+                    {hasProcessingDocs && isPolling && (
+                        <div className="flex items-center gap-2 text-sm text-gray-500">
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
+                            <span>กำลังอัปเดตสถานะ...</span>
+                        </div>
+                    )}
+                </div>
+            )}
             <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-6 relative">
                 {items.length === 0 ? (
                     <div className="w-full text-center py-10 bg-white rounded-lg shadow-sm md:col-span-full">
