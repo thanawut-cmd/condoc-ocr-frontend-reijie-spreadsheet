@@ -162,15 +162,23 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
       
       for (const file of files) {
         try {
+          console.log(`Processing file: ${file.name}`);
+          console.log(`File details:`, {
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            lastModified: file.lastModified
+          });
+          
           // 1. Upload document metadata
-          console.log(`Uploading metadata for ${file.name}...`);
+          console.log(`Step 1: Uploading document metadata for ${file.name}...`);
           const uploadResult = await apiService.uploadDocument(selectedProjectId, file);
-          console.log('Upload result:', uploadResult);
+          console.log('Step 1 completed - Upload result:', uploadResult);
           
           // 2. Create OCR job with file
-          console.log(`Creating OCR job for document ${uploadResult.id}...`);
+          console.log(`Step 2: Creating OCR job for document ${uploadResult.id}...`);
           const ocrJob = await apiService.createOcrJob(selectedProjectId, uploadResult.id, file);
-          console.log('OCR job created:', ocrJob);
+          console.log('Step 2 completed - OCR job created:', ocrJob);
           
           uploadedDocs.push({
             name: file.name,
@@ -178,15 +186,42 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
             jobId: ocrJob.jobId
           });
           
-        } catch (error) {
-          console.error('Error processing file:', file.name, error);
+          console.log(`Successfully processed file: ${file.name}`);
+          
+        } catch (error: any) {
+          console.error(`FAILED to process file: ${file.name}`);
+          console.error('Error object:', error);
+          console.error('Error message:', error.message);
+          console.error('Error name:', error.name);
+          console.error('Error code:', error.code);
+          
+          // Log detailed error information
+          if (error.response) {
+            console.error('HTTP Error Response:');
+            console.error('  Status:', error.response.status);
+            console.error('  Status Text:', error.response.statusText);
+            console.error('  Headers:', error.response.headers);
+            console.error('  Data:', error.response.data);
+          } else if (error.request) {
+            console.error('Network Error - No response received:');
+            console.error('  Request:', error.request);
+          } else {
+            console.error('Other Error:', error.message);
+          }
+          
+          // Log if it's a timeout error
+          if (error.code === 'ECONNABORTED') {
+            console.error('Request timed out');
+          }
+          
           // Continue with other files even if one fails
         }
       }
       
       if (uploadedDocs.length === 0) {
         // Show error notification if all files failed
-        alert('ไม่สามารถประมวลผลไฟล์ได้');
+        console.error('No files were successfully uploaded');
+        alert('ไม่สามารถประมวลผลไฟล์ได้ กรุณาตรวจสอบการเชื่อมต่อและลองใหม่อีกครั้ง');
       }
     } catch (error) {
       console.error('Failed to process:', error);
