@@ -99,7 +99,7 @@ const OcrModal: React.FC<OcrModalProps> = ({ isOpen, onClose, onAddDocument, set
           onClick={!file ? onBrowseClick : undefined}
           className={`relative flex flex-col items-center justify-center w-full min-h-[12rem] border-2 border-dashed rounded-xl transition-colors mt-8 ${!file ? 'cursor-pointer' : ''} ${isDragActive ? 'border-orange-400 bg-orange-50' : 'border-gray-200 bg-white'} ${!file && !isDragActive ? 'hover:bg-gray-50' : ''}`}
         >
-          <input ref={inputRef} type="file" className="hidden" onChange={handleChange} accept="image/*,application/pdf" />
+          <input ref={inputRef} type="file" className="hidden" onChange={handleChange} accept="image/*,application/pdf,.heic" />
           {isProcessing ? (
             <div className="text-center">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-500 mx-auto mb-2"></div>

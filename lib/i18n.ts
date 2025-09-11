@@ -112,7 +112,7 @@ export const translations = {
     fileUpload: {
       title: 'Upload Documents',
       dragAndDrop: 'Drop files here or',
-      supportedFormats: 'Supports: PDF, PNG, JPG',
+      supportedFormats: 'Supports: PDF, PNG, JPG, HEIC',
       scanWithAI: 'Scan with AI',
       readyToScan: 'Ready to scan ({count} files)',
       addMoreFiles: 'Add more files',
@@ -131,7 +131,7 @@ export const translations = {
     // Upload Modal
     uploadModal: {
         title: 'Upload File',
-        description: 'Supports .JPG, .JPEG, .PNG, .WEBP, .PDF, max size 10MB and up to 100 pages.',
+        description: 'Supports .JPG, .JPEG, .PNG, .WEBP, .HEIC, .PDF, max size 10MB and up to 100 pages.',
         uploadLink: 'Upload file',
         camera: 'Camera',
         selectFile: 'Select File',
@@ -377,7 +377,7 @@ export const translations = {
     fileUpload: {
       title: 'อัปโหลดเอกสาร',
       dragAndDrop: 'วางไฟล์ที่นี่ หรือ',
-      supportedFormats: 'รองรับ: PDF, PNG, JPG',
+      supportedFormats: 'รองรับ: PDF, PNG, JPG, HEIC',
       scanWithAI: 'สแกนเอกสารด้วย AI',
       readyToScan: 'พร้อมสแกน ({count} เอกสาร)',
       addMoreFiles: 'เพิ่มเอกสาร',
@@ -396,7 +396,7 @@ export const translations = {
     // Upload Modal
     uploadModal: {
         title: 'อัปโหลดเอกสาร',
-        description: 'อัปโหลดเอกสาร รองรับ .JPG, .JPEG, .PNG, .WEBP, .PDF ขนาดสูงสุดไม่เกิน 10 MB และไม่เกิน 100 หน้า',
+        description: 'อัปโหลดเอกสาร รองรับ .JPG, .JPEG, .PNG, .WEBP, .HEIC, .PDF ขนาดสูงสุดไม่เกิน 10 MB และไม่เกิน 100 หน้า',
         uploadLink: 'อัปโหลดเอกสาร',
         camera: 'กล้อง',
         selectFile: 'เลือกเอกสาร',

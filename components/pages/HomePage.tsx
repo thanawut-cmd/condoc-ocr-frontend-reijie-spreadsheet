@@ -69,6 +69,17 @@ const HomePage: React.FC<HomePageProps> = ({
   const [projectDocuments, setProjectDocuments] = useState<Document[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState<boolean>(false);
   const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
+  const [isMobile, setIsMobile] = useState<boolean>(false);
+
+  // Check if mobile
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   useEffect(() => {
     if (newlyAddedDocsInfo && newlyAddedDocsInfo.projectId === project.id) {
@@ -305,7 +316,7 @@ const HomePage: React.FC<HomePageProps> = ({
         onChange={handleFileSelect}
         className="hidden"
         multiple
-        accept="image/*,application/pdf"
+        accept="image/*,application/pdf,.heic"
       />
       {/* Fixed Header */}
       <div className="fixed top-0 left-0 right-0 z-50">
@@ -319,12 +330,12 @@ const HomePage: React.FC<HomePageProps> = ({
         />
       </div>
       
-      {/* Fixed Upload Section */}
-      <div className="fixed top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4">
-        <div className="p-4 md:max-w-[1200px] md:mx-auto md:pt-6 md:px-24">
-          <div className="md:text-center">
-            <h2 className="text-xl font-bold text-gray-800 mb-2 px-1 md:text-4xl md:mb-6">{t('homePage.addNewDocument')}</h2>
-            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 md:bg-transparent md:p-0 md:shadow-none md:border-none">
+      {/* Fixed Upload Section - Mobile only */}
+      <div className="fixed top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4 md:hidden">
+        <div className="p-4">
+          <div>
+            <h2 className="text-xl font-bold text-gray-800 mb-2 px-1">{t('homePage.addNewDocument')}</h2>
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
               <FileUpload 
                   onUploadClick={handleOpenUploadModal}
                   onFilesSelected={(files) => {
@@ -340,10 +351,10 @@ const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
         
-        {/* Recent Documents Header - Also Fixed */}
-        <div className="px-4 md:max-w-[1200px] md:mx-auto md:px-24 mt-6">
-          <div className="flex items-center justify-between mb-2 px-1 md:mb-6">
-            <h2 className="text-xl font-bold text-gray-800 md:text-3xl md:text-left">{t('homePage.aiScannedRecent')}</h2>
+        {/* Recent Documents Header - Also Fixed on Mobile */}
+        <div className="px-4 mt-6">
+          <div className="flex items-center justify-between mb-2 px-1">
+            <h2 className="text-xl font-bold text-gray-800">{t('homePage.aiScannedRecent')}</h2>
             {projectDocuments.some(doc => doc.ocrStatus === 'queued' || doc.ocrStatus === 'running') && pollingInterval && (
               <div className="flex items-center gap-2 text-sm text-gray-500">
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
@@ -354,9 +365,30 @@ const HomePage: React.FC<HomePageProps> = ({
         </div>
       </div>
       
-      {/* Main content with padding for fixed elements */}
-      <main className="pt-[340px] md:pt-[420px]">
+      {/* Main content */}
+      <main className="pt-[340px] md:pt-[60px]">
         <div className="p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
+          {/* Desktop version - Not fixed */}
+          <div className="hidden md:block mb-12">
+            <div className="text-center">
+              <h2 className="text-4xl font-bold text-gray-800 mb-6">{t('homePage.addNewDocument')}</h2>
+              <div className="bg-transparent p-0 shadow-none border-none">
+                <FileUpload 
+                    onUploadClick={handleOpenUploadModal}
+                    onFilesSelected={(files) => {
+                      setStagedFiles(files);
+                      setUploadSource('file');
+                      setIsReadyToScanModalOpen(true);
+                    }}
+                    currentProjectId={project.id}
+                    currentProjectName={project.name}
+                    t={t}
+                />
+              </div>
+            </div>
+          </div>
+          
+          {/* Recent Documents Section */}
           <RecentDocuments
               items={displayItems}
               onViewDocument={onDocumentClick}
@@ -368,7 +400,7 @@ const HomePage: React.FC<HomePageProps> = ({
               sessionNewBatches={sessionNewBatches}
               projectName={project.name}
               isPolling={!!pollingInterval}
-              hideHeader={true}
+              hideHeader={isMobile}
           />
         </div>
       </main>
