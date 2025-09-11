@@ -11,10 +11,11 @@ interface HeaderProps {
   credits?: number;
   showCredits?: boolean;
   showLogout?: boolean;
+  canGoBack?: boolean; // New prop to control back button visibility
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, t }) => {
+const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, canGoBack = true, t }) => {
   // Debug: Log user data
   console.log('Header component - user data:', user);
   console.log('Header component - sellerId:', user?.sellerId);
@@ -29,7 +30,7 @@ const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits 
     <header className="bg-white text-black px-4 py-3 flex-shrink-0 border-b border-gray-200">
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-1 min-w-0">
-          {onBack && (
+          {onBack && canGoBack && (
             <button onClick={onBack} className="text-black p-1 -ml-1 flex-shrink-0">
               <ChevronLeftIcon className="h-6 w-6" />
             </button>

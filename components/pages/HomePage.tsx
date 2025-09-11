@@ -298,7 +298,7 @@ const HomePage: React.FC<HomePageProps> = ({
   }, [projectDocuments, scannedBatches, project.id]);
   
   return (
-    <div className="flex flex-col h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F2F2F7]">
       <input
         type="file"
         ref={fileInputRef}
@@ -307,45 +307,69 @@ const HomePage: React.FC<HomePageProps> = ({
         multiple
         accept="image/*,application/pdf"
       />
-      <Header
-        title={project.name}
-        onBack={onBack}
-        user={user}
-        onLogout={onLogout}
-        credits={credits}
-        t={t}
-      />
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-4 pb-24 space-y-6 md:max-w-[1200px] md:mx-auto md:pt-24 md:px-24 md:pb-32 md:space-y-12">
-            <div className="md:text-center">
-              <h2 className="text-xl font-bold text-gray-800 mb-2 px-1 md:text-4xl md:mb-6">{t('homePage.addNewDocument')}</h2>
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 md:bg-transparent md:p-0 md:shadow-none md:border-none">
-                <FileUpload 
-                    onUploadClick={handleOpenUploadModal}
-                    onFilesSelected={(files) => {
-                      setStagedFiles(files);
-                      setUploadSource('file');
-                      setIsReadyToScanModalOpen(true);
-                    }}
-                    currentProjectId={project.id}
-                    currentProjectName={project.name}
-                    t={t}
-                />
-              </div>
+      {/* Fixed Header */}
+      <div className="fixed top-0 left-0 right-0 z-50">
+        <Header
+          title={project.name}
+          onBack={onBack}
+          user={user}
+          onLogout={onLogout}
+          credits={credits}
+          t={t}
+        />
+      </div>
+      
+      {/* Fixed Upload Section */}
+      <div className="fixed top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4">
+        <div className="p-4 md:max-w-[1200px] md:mx-auto md:pt-6 md:px-24">
+          <div className="md:text-center">
+            <h2 className="text-xl font-bold text-gray-800 mb-2 px-1 md:text-4xl md:mb-6">{t('homePage.addNewDocument')}</h2>
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 md:bg-transparent md:p-0 md:shadow-none md:border-none">
+              <FileUpload 
+                  onUploadClick={handleOpenUploadModal}
+                  onFilesSelected={(files) => {
+                    setStagedFiles(files);
+                    setUploadSource('file');
+                    setIsReadyToScanModalOpen(true);
+                  }}
+                  currentProjectId={project.id}
+                  currentProjectName={project.name}
+                  t={t}
+              />
             </div>
-            
-            <RecentDocuments
-                items={displayItems}
-                onViewDocument={onDocumentClick}
-                onViewBatch={onBatchClick}
-                onDeleteDocument={onDeleteDocument}
-                onDeleteBatch={onDeleteBatch}
-                t={t}
-                sessionNewDocs={sessionNewDocs}
-                sessionNewBatches={sessionNewBatches}
-                projectName={project.name}
-                isPolling={!!pollingInterval}
-            />
+          </div>
+        </div>
+        
+        {/* Recent Documents Header - Also Fixed */}
+        <div className="px-4 md:max-w-[1200px] md:mx-auto md:px-24 mt-6">
+          <div className="flex items-center justify-between mb-2 px-1 md:mb-6">
+            <h2 className="text-xl font-bold text-gray-800 md:text-3xl md:text-left">{t('homePage.aiScannedRecent')}</h2>
+            {projectDocuments.some(doc => doc.ocrStatus === 'queued' || doc.ocrStatus === 'running') && pollingInterval && (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
+                <span>กำลังอัปเดตสถานะ...</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      
+      {/* Main content with padding for fixed elements */}
+      <main className="pt-[340px] md:pt-[420px]">
+        <div className="p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
+          <RecentDocuments
+              items={displayItems}
+              onViewDocument={onDocumentClick}
+              onViewBatch={onBatchClick}
+              onDeleteDocument={onDeleteDocument}
+              onDeleteBatch={onDeleteBatch}
+              t={t}
+              sessionNewDocs={sessionNewDocs}
+              sessionNewBatches={sessionNewBatches}
+              projectName={project.name}
+              isPolling={!!pollingInterval}
+              hideHeader={true}
+          />
         </div>
       </main>
       

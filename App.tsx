@@ -1016,6 +1016,10 @@ const AppContent: React.FC = () => {
           />
       );
   } else {
+    // Determine if back button should be shown
+    // Hide back button when there's only one workspace and one project
+    const canGoBack = !(workspaces.length === 1 && workspaces[0].projects.length === 1);
+    
     currentPage = (
        <div className="h-screen w-full font-sans">
           <HomePage
@@ -1023,7 +1027,7 @@ const AppContent: React.FC = () => {
               project={selectedProject}
               workspaceId={selectedWorkspaceId!}
               scannedBatches={batchesForCurrentProject}
-              onBack={handleBackToProjectSelection}
+              onBack={canGoBack ? handleBackToProjectSelection : undefined}
               onFilesSelectedForProcessing={handleStartProcessingBatch}
               onDocumentClick={handleViewDocument}
               onBatchClick={handleViewBatch}

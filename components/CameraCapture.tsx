@@ -62,8 +62,9 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: 'environment', // Use back camera on mobile
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
+            width: { ideal: 1280, max: 1920 },
+            height: { ideal: 720, max: 1080 },
+            aspectRatio: { ideal: 16/9 }
           }
         });
         console.log('Environment camera access successful');
@@ -73,8 +74,9 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
         console.log('Trying default camera...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
+            width: { ideal: 1280, max: 1920 },
+            height: { ideal: 720, max: 1080 },
+            aspectRatio: { ideal: 16/9 }
           }
         });
         console.log('Default camera access successful');
@@ -216,20 +218,26 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
 
   console.log('Rendering camera component');
   return (
-    <div className="fixed inset-0 bg-black z-[200] flex flex-col">
+    <div 
+      className="fixed top-0 left-0 right-0 bottom-0 bg-black z-[200] flex flex-col"
+      style={{ 
+        height: '100vh',
+        maxHeight: '-webkit-fill-available'
+      }}
+    >
       {/* Header */}
-      <div className="bg-black bg-opacity-80 text-white p-4 flex justify-between items-center absolute top-0 left-0 right-0 z-10">
+      <div className="bg-black bg-opacity-80 text-white p-3 flex justify-between items-center shrink-0">
         <h2 className="text-lg font-semibold">ถ่ายรูป</h2>
         <button
           onClick={onClose}
           className="p-2 rounded-full bg-white bg-opacity-20 hover:bg-opacity-30 transition-all"
         >
-          <CloseIcon className="text-white w-6 h-6" />
+          <CloseIcon className="text-white w-5 h-5" />
         </button>
       </div>
 
       {/* Camera View */}
-      <div className="flex-1 relative flex items-center justify-center bg-black">
+      <div className="flex-1 min-h-0 relative flex items-center justify-center bg-black overflow-hidden">
         {isLoading && (
           <div className="text-white text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
@@ -239,10 +247,10 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
 
         {error && (
           <div className="text-white text-center p-4">
-            <p className="mb-4">{error}</p>
+            <p className="mb-4 text-sm">{error}</p>
             <button
               onClick={startCamera}
-              className="bg-white text-black px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors"
+              className="bg-white text-black px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors text-sm"
             >
               ลองใหม่
             </button>
@@ -254,8 +262,12 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
           autoPlay
           playsInline
           muted
-          className={`max-w-full max-h-full object-contain ${(!isLoading && !error) ? 'block' : 'hidden'}`}
-          style={{ backgroundColor: 'black' }}
+          className={`w-full h-full object-contain ${(!isLoading && !error) ? 'block' : 'hidden'}`}
+          style={{ 
+            backgroundColor: 'black',
+            maxHeight: '100%',
+            maxWidth: '100%'
+          }}
         />
 
         {/* Hidden canvas for capture */}
@@ -264,29 +276,35 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
 
       {/* Controls */}
       {!isLoading && !error && (
-        <div className="bg-black p-6">
-          <div className="flex justify-center items-center gap-8">
+        <div 
+          className="bg-black shrink-0 p-4 sm:p-6"
+          style={{ 
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            paddingTop: '1rem'
+          }}
+        >
+          <div className="flex justify-center items-center gap-6 sm:gap-8">
             {/* Cancel Button */}
             <button
               onClick={onClose}
-              className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center hover:bg-gray-600 transition-colors shadow-lg active:scale-95"
+              className="w-14 h-14 sm:w-16 sm:h-16 bg-gray-700 rounded-full flex items-center justify-center hover:bg-gray-600 transition-colors shadow-lg active:scale-95"
             >
-              <CloseIcon className="text-white w-8 h-8" />
+              <CloseIcon className="text-white w-6 h-6 sm:w-8 sm:h-8" />
             </button>
             
             {/* Capture Button */}
             <button
               onClick={capturePhoto}
-              className="relative w-20 h-20 bg-white rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors shadow-lg active:scale-95"
+              className="relative w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center hover:bg-gray-100 transition-colors shadow-lg active:scale-95"
             >
-              <div className="w-16 h-16 border-4 border-gray-400 rounded-full flex items-center justify-center">
-                <div className="w-12 h-12 bg-gray-400 rounded-full"></div>
+              <div className="w-12 h-12 sm:w-16 sm:h-16 border-4 border-gray-400 rounded-full flex items-center justify-center">
+                <div className="w-8 h-8 sm:w-12 sm:h-12 bg-gray-400 rounded-full"></div>
               </div>
               {/* Capture animation ring */}
               <div className="absolute inset-0 border-2 border-blue-500 rounded-full animate-pulse opacity-0 hover:opacity-100"></div>
             </button>
           </div>
-          <div className="text-white text-center mt-4">
+          <div className="text-white text-center mt-3">
             <p className="text-sm">แตะเพื่อถ่ายรูป</p>
           </div>
         </div>
