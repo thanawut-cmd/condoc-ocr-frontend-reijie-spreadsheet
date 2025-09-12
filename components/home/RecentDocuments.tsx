@@ -176,9 +176,170 @@ const ScannedBatchCard: React.FC<{
 
 const downloadCSV = async (docName: string, documentId: string) => {
   try {
-    // Create placeholder CSV since we don't want to call API from document list
-    let csvContent = "Document Name,Status\n";
-    csvContent += `${docName},OCR data not available from document list\n`;
+    console.log('Downloading CSV for document:', docName, 'ID:', documentId);
+    
+    // Try to get OCR data from API
+    const { apiService } = await import('../../lib/api');
+    let csvContent = "";
+    
+    try {
+      const ocrResults = await apiService.getDocumentOcrResults(documentId);
+      console.log('OCR Results:', ocrResults);
+      
+      if (ocrResults && ocrResults.success && ocrResults.data) {
+        // Process OCR data
+        const data = Array.isArray(ocrResults.data) ? ocrResults.data : [ocrResults.data];
+        const allData: any[] = [];
+        
+        // Helper function to flatten objects and arrays
+        const flattenValue = (value: any, prefix: string = ''): any => {
+          if (value === null || value === undefined) return '';
+          
+          if (Array.isArray(value)) {
+            if (value.length === 0) return '';
+            
+            // If it's an array of objects with Name/Item field, join the names
+            if (value[0] && typeof value[0] === 'object') {
+              if (value[0].Name || value[0].name || value[0].Item || value[0].item) {
+                return value.map(item => 
+                  item.Name || item.name || item.Item || item.item || 'ไม่มีชื่อ'
+                ).join(', ');
+              }
+              // For other object arrays, create separate fields
+              const result = {};
+              value.forEach((item, idx) => {
+                if (typeof item === 'object') {
+                  Object.keys(item).forEach(key => {
+                    if (key !== 'id') {
+                      result[`${prefix}${key}_${idx + 1}`] = item[key];
+                    }
+                  });
+                }
+              });
+              return result;
+            }
+            
+            // For simple arrays, join with comma
+            return value.join(', ');
+          }
+          
+          if (typeof value === 'object') {
+            const result = {};
+            Object.keys(value).forEach(key => {
+              if (key !== 'id') {
+                result[`${prefix}${key}`] = flattenValue(value[key], `${key}_`);
+              }
+            });
+            return result;
+          }
+          
+          return value.toString();
+        };
+
+        data.forEach((item, itemIndex) => {
+          const { id, lineItems, Items, ...mainData } = item;
+          
+          // Process main header data (non-Items fields)
+          const processedMainData = {};
+          Object.keys(mainData).forEach(key => {
+            if (key !== 'Items') {
+              const flattened = flattenValue(mainData[key], `${key}_`);
+              if (typeof flattened === 'object' && flattened !== null) {
+                Object.assign(processedMainData, flattened);
+              } else {
+                processedMainData[key] = flattened;
+              }
+            }
+          });
+          
+          // Check for Items array and create separate rows for each item
+          if (Items && Array.isArray(Items) && Items.length > 0) {
+            Items.forEach((productItem, productIndex) => {
+              const productRow = {
+                'เอกสาร': docName,
+                'รายการที่': `${itemIndex + 1}.${productIndex + 1}`,
+                'ประเภท': 'Product Item',
+                ...processedMainData,
+                // Add product specific fields
+                'Order Number': productItem['Order Number'] || '',
+                'Inventory ID': productItem['Inventory ID'] || '',
+                'In-House ID': productItem['In-House ID'] || '',
+                'Name': productItem['Name'] || productItem['Item'] || '',
+                'QTY': productItem['QTY'] || productItem['Qty'] || '',
+                'Unit': productItem['Unit'] || '',
+                'Price': productItem['Price'] || '',
+                'Total': productItem['Total'] || '',
+                ...productItem // Include any other fields from the product item
+              };
+              allData.push(productRow);
+            });
+          } else {
+            // If no Items array, add main data as single row
+            const row = {
+              'เอกสาร': docName,
+              'รายการที่': itemIndex + 1,
+              'ประเภท': 'Header Data',
+              ...processedMainData
+            };
+            allData.push(row);
+          }
+          
+          // Add line items if they exist (legacy support)
+          if (lineItems && lineItems.length > 0) {
+            lineItems.forEach((lineItem, lineIndex) => {
+              const { id: lineId, ...lineData } = lineItem;
+              
+              // Process line data
+              const processedLineData = {};
+              Object.keys(lineData).forEach(key => {
+                const flattened = flattenValue(lineData[key], `${key}_`);
+                if (typeof flattened === 'object' && flattened !== null) {
+                  Object.assign(processedLineData, flattened);
+                } else {
+                  processedLineData[key] = flattened;
+                }
+              });
+              
+              const lineRow = {
+                'เอกสาร': docName,
+                'รายการที่': `${itemIndex + 1}.L${lineIndex + 1}`,
+                'ประเภท': 'Line Item',
+                ...processedLineData
+              };
+              allData.push(lineRow);
+            });
+          }
+        });
+        
+        if (allData.length > 0) {
+          // Create CSV from OCR data
+          const headers = Object.keys(allData[0]);
+          csvContent = headers.join(',') + '\n';
+          
+          allData.forEach(row => {
+            const values = headers.map(header => {
+              const value = row[header] || '';
+              // Escape values that contain commas or quotes
+              if (value.toString().includes(',') || value.toString().includes('"')) {
+                return `"${value.toString().replace(/"/g, '""')}"`;
+              }
+              return value;
+            });
+            csvContent += values.join(',') + '\n';
+          });
+        } else {
+          csvContent = "Document Name,Status\n";
+          csvContent += `${docName},No data extracted from OCR\n`;
+        }
+      } else {
+        throw new Error('No OCR data available');
+      }
+    } catch (apiError) {
+      console.log('API error, creating basic CSV:', apiError);
+      // If API fails, create basic CSV with document info
+      csvContent = "Document Name,Document ID,Status\n";
+      csvContent += `${docName},${documentId},OCR processing not completed or failed\n`;
+    }
     
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -186,7 +347,7 @@ const downloadCSV = async (docName: string, documentId: string) => {
       const url = URL.createObjectURL(blob);
       const filename = docName.includes('.') ? docName.split('.').slice(0, -1).join('.') : docName;
       link.setAttribute('href', url);
-      link.setAttribute('download', `${filename}.csv`);
+      link.setAttribute('download', `${filename}_data.csv`);
       link.style.visibility = 'hidden';
       document.body.appendChild(link);
       link.click();

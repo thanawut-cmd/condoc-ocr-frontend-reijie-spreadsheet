@@ -120,14 +120,89 @@ const formatDate = (date: Date): string => {
     return `${day}/${month}/${year} - ${hours}:${minutes}`;
 };
 
-const downloadBlankCSV = (filename: string) => {
-  const csvContent = ""; // A blank CSV is just an empty file.
+const downloadDocumentCSV = (doc: Document) => {
+  console.log('Document for CSV export:', doc);
+  console.log('Document scannedData:', doc.scannedData);
+  console.log('All document properties:', Object.keys(doc));
+  
+  let csvContent = "";
+  const allData: any[] = [];
+  
+  // Check if document has scanned data
+  if (doc.scannedData && doc.scannedData.length > 0) {
+    doc.scannedData.forEach((item, itemIndex) => {
+      const { id, lineItems, ...mainData } = item;
+      
+      // Add main document data with all fields
+      const row = {
+        'เอกสาร': doc.name,
+        'รายการที่': itemIndex + 1,
+        ...mainData
+      };
+      allData.push(row);
+      
+      // Add line items if they exist
+      if (lineItems && lineItems.length > 0) {
+        lineItems.forEach((lineItem, lineIndex) => {
+          const { id: lineId, ...lineData } = lineItem;
+          const lineRow = {
+            'เอกสาร': doc.name,
+            'รายการที่': `${itemIndex + 1}.${lineIndex + 1}`,
+            ...lineData
+          };
+          allData.push(lineRow);
+        });
+      }
+    });
+  } else {
+    // If no OCR data available, show what data is actually available
+    const availableData = {
+      'Document Name': doc.name,
+      'Upload Date': doc.createdAt || doc.scanDate || '',
+      'Uploader': doc.uploader?.name || '',
+      'Template': doc.template || '',
+      'File Size': doc.size || '',
+      'Status': 'No OCR data processed yet'
+    };
+    
+    // Add any other document properties that might contain data
+    Object.keys(doc).forEach(key => {
+      if (key !== 'name' && key !== 'scannedData' && doc[key] && typeof doc[key] !== 'object') {
+        availableData[key] = doc[key];
+      }
+    });
+    
+    allData.push(availableData);
+  }
+  
+  if (allData.length > 0) {
+    // Create CSV headers
+    const headers = Object.keys(allData[0]);
+    csvContent = headers.join(',') + '\n';
+    
+    // Add data rows
+    allData.forEach(row => {
+      const values = headers.map(header => {
+        const value = row[header] || '';
+        // Escape values that contain commas or quotes
+        if (value.toString().includes(',') || value.toString().includes('"')) {
+          return `"${value.toString().replace(/"/g, '""')}"`;
+        }
+        return value;
+      });
+      csvContent += values.join(',') + '\n';
+    });
+  } else {
+    csvContent = "ไม่มีข้อมูลสำหรับดาวน์โหลด\n";
+  }
+  
+  // Download file
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   
-  const cleanFilename = filename.includes('.') ? filename.split('.').slice(0, -1).join('.') : filename;
-  link.download = `${cleanFilename}.csv`;
+  const cleanFilename = doc.name.includes('.') ? doc.name.split('.').slice(0, -1).join('.') : doc.name;
+  link.download = `${cleanFilename}_data.csv`;
   
   document.body.appendChild(link);
   link.click();
@@ -276,7 +351,8 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
     };
     
     const handleDownload = (doc: Document) => {
-        downloadBlankCSV(doc.name);
+        alert(`Starting download for: ${doc.name}`);
+        downloadDocumentCSV(doc);
     };
     
     const handleEditDocument = (doc: Document) => {
