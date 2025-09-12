@@ -55,26 +55,33 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
     
     const firstItem = items[0];
     return {
-      item: firstItem.hasOwnProperty('Name') ? 'Name' :  // Check capital N first (from API)
+      code: firstItem.hasOwnProperty('ItemCode') ? 'ItemCode' : // API structure first
+            firstItem.hasOwnProperty('Code') ? 'Code' :
+            firstItem.hasOwnProperty('รหัส') ? 'รหัส' : 'ItemCode',
+      item: firstItem.hasOwnProperty('ItemName') ? 'ItemName' :  // API structure first
+            firstItem.hasOwnProperty('Name') ? 'Name' :  // Check capital N (from API)
             firstItem.hasOwnProperty('name') ? 'name' :
             firstItem.hasOwnProperty('รายการ') ? 'รายการ' : 
             firstItem.hasOwnProperty('ชื่อสินค้า') ? 'ชื่อสินค้า' :
             firstItem.hasOwnProperty('SAMPLE') ? 'SAMPLE' :
             firstItem.hasOwnProperty('Item') ? 'Item' : 
-            firstItem.hasOwnProperty('item') ? 'item' : 'Name',
-      qty: firstItem.hasOwnProperty('QTY') ? 'QTY' :  // Check capital QTY first (from API)
+            firstItem.hasOwnProperty('item') ? 'item' : 'ItemName',
+      qty: firstItem.hasOwnProperty('Quantity') ? 'Quantity' :  // API structure first
+           firstItem.hasOwnProperty('QTY') ? 'QTY' :  // Check capital QTY (from API)
            firstItem.hasOwnProperty('Qty') ? 'Qty' :
            firstItem.hasOwnProperty('จำนวน') ? 'จำนวน' :
-           firstItem.hasOwnProperty('quantity') ? 'quantity' : 'QTY',
+           firstItem.hasOwnProperty('quantity') ? 'quantity' : 'Quantity',
       unit: firstItem.hasOwnProperty('Unit') ? 'Unit' :  // Check capital Unit (from API)
             firstItem.hasOwnProperty('unit') ? 'unit' :
             firstItem.hasOwnProperty('หน่วย') ? 'หน่วย' : 'Unit',
-      price: firstItem.hasOwnProperty('Price') ? 'Price' :
+      price: firstItem.hasOwnProperty('UnitPrice') ? 'UnitPrice' : // API structure first
+             firstItem.hasOwnProperty('Price') ? 'Price' :
              firstItem.hasOwnProperty('ราคา') ? 'ราคา' :
-             firstItem.hasOwnProperty('price') ? 'price' : 'Price',
-      total: firstItem.hasOwnProperty('Total') ? 'Total' :  // Check capital Total first (from API)
+             firstItem.hasOwnProperty('price') ? 'price' : 'UnitPrice',
+      total: firstItem.hasOwnProperty('Amount') ? 'Amount' : // API structure first
+             firstItem.hasOwnProperty('Total') ? 'Total' :  // Check capital Total (from API)
              firstItem.hasOwnProperty('รวม') ? 'รวม' :
-             firstItem.hasOwnProperty('total') ? 'total' : 'Total'
+             firstItem.hasOwnProperty('total') ? 'total' : 'Amount'
     };
   };
 
@@ -115,15 +122,17 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
               <th className="text-left px-3 py-2 font-medium text-gray-600 w-8">#</th>
-              <th className="text-left px-3 py-2 font-medium text-gray-600">รายการ</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600 w-32">รหัสสินค้า</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600">ชื่อสินค้า</th>
               <th className="text-center px-3 py-2 font-medium text-gray-600 w-20">จำนวน</th>
               <th className="text-center px-3 py-2 font-medium text-gray-600 w-20">หน่วย</th>
-              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">ราคา</th>
-              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">รวม</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">ราคาต่อหน่วย</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">รวมเป็นเงิน</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {items.map((item, idx) => {
+              const productCode = item[fieldNames.code] || '';
               const productName = item[fieldNames.item] || '';
               const qty = item[fieldNames.qty] || '';
               const unit = item[fieldNames.unit] || '';
@@ -133,6 +142,9 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
               return (
                 <tr key={idx} className="hover:bg-gray-50">
                   <td className="px-3 py-2 text-gray-500">{idx + 1}</td>
+                  <td className="px-3 py-2">
+                    {renderEditableCell(item, idx, fieldNames.code, productCode)}
+                  </td>
                   <td className="px-3 py-2">
                     {renderEditableCell(item, idx, fieldNames.item, productName)}
                   </td>

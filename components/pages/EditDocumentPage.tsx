@@ -73,16 +73,63 @@ const formatDisplayValue = (value: any): string => {
         return value.join(', ');
       }
       
-      // For arrays of objects with Name field (like Items from API)
+      // For arrays of objects (like Items from API)
       if (value.length > 0 && typeof value[0] === 'object') {
-        // Check if items have Name field
-        if (value[0].Name || value[0].name) {
-          const names = value.map(item => item.Name || item.name || 'ไม่มีชื่อ');
-          return names.join(', ');
+        // Debug: log the structure
+        console.log('Array of objects detected:', value);
+        console.log('First item keys:', Object.keys(value[0]));
+        
+        // Try to extract meaningful information from each object
+        const itemDescriptions = value.map((item, index) => {
+          // Check for API structure fields first (ItemCode, ItemName, Quantity, Unit, Amount)
+          const itemCode = item.ItemCode || item.itemCode;
+          const itemName = item.ItemName || item.itemName;
+          const name = itemName || itemCode || item.Name || item.name || 
+                      item.ProductName || item.productName || item.ชื่อสินค้า || 
+                      item.รายการ || item.Item || item.item || item.Description || 
+                      item.description || item.title || item.label;
+          
+          const qty = item.Quantity || item.quantity || item.จำนวน || item.Qty || item.qty;
+          const price = item.UnitPrice || item.unitPrice || item.Price || item.price || item.ราคา;
+          const amount = item.Amount || item.amount || item.Total || item.total;
+          const unit = item.Unit || item.unit || item.หน่วย;
+          
+          if (name) {
+            let desc = String(name);
+            if (qty) desc += ` (จำนวน ${qty}${unit ? ' ' + unit : ''})`;
+            if (amount) {
+              desc += ` - รวม ${typeof amount === 'number' ? amount.toLocaleString() : amount} บาท`;
+            } else if (price) {
+              desc += ` - ราคา ${typeof price === 'number' ? price.toLocaleString() : price} บาท`;
+            }
+            return desc;
+          }
+          
+          // If no recognizable fields, try to create a meaningful summary
+          const keys = Object.keys(item).filter(k => k !== 'id' && k !== '_id');
+          if (keys.length > 0) {
+            const summaryParts = [];
+            for (const key of keys.slice(0, 2)) {
+              const val = item[key];
+              if (val !== null && val !== undefined && typeof val !== 'object') {
+                summaryParts.push(`${String(val)}`);
+              }
+            }
+            return summaryParts.length > 0 ? summaryParts.join(' - ') : `รายการ ${index + 1}`;
+          }
+          
+          return `รายการ ${index + 1}`;
+        });
+        
+        // Join all item descriptions
+        if (itemDescriptions.length <= 3) {
+          return itemDescriptions.join(', ');
+        } else {
+          return `${itemDescriptions.slice(0, 2).join(', ')} และอีก ${itemDescriptions.length - 2} รายการ`;
         }
       }
       
-      // For complex arrays, just show count
+      // For complex arrays with no recognizable structure
       return `[${value.length} รายการ]`;
     }
     
@@ -195,6 +242,8 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
       const firstItem = value[0];
       const hasProductInfo = firstItem.hasOwnProperty('Name') || // Capital N from API
                            firstItem.hasOwnProperty('name') ||
+                           firstItem.hasOwnProperty('ItemName') || // API structure
+                           firstItem.hasOwnProperty('ItemCode') || // API structure
                            firstItem.hasOwnProperty('ชื่อสินค้า') || 
                            firstItem.hasOwnProperty('SAMPLE') ||
                            firstItem.hasOwnProperty('รายการ') ||
@@ -256,6 +305,7 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
   const isProductArray = Array.isArray(value) && value.length > 0 && 
     typeof value[0] === 'object' && 
     (value[0].hasOwnProperty('Name') || value[0].hasOwnProperty('name') ||
+     value[0].hasOwnProperty('ItemName') || value[0].hasOwnProperty('ItemCode') ||
      value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') || 
      value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item') ||
      value[0].hasOwnProperty('item'));
@@ -661,6 +711,213 @@ const ScannedDataForm: React.FC<{
                     </div>
                 ))}
             </div>
+
+            {/* Items table for each main item */}
+            {data.map((item, index) => {
+                const items = item.Items;
+                if (!items || !Array.isArray(items) || items.length === 0) return null;
+
+                return (
+                    <div key={`items-table-${item.id}`} className="space-y-3">
+                        <h4 className="text-lg font-semibold text-gray-700 px-1">
+                            เอกสาร {index + 1} - รายการสินค้า ({items.length} รายการ)
+                        </h4>
+                        
+                        {/* Desktop: Items table */}
+                        <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-gray-50 border-b border-gray-300">
+                                        <tr>
+                                            <th className="p-3 font-medium text-gray-700 text-left w-12">#</th>
+                                            <th className="p-3 font-medium text-gray-700 text-left w-32">รหัสสินค้า</th>
+                                            <th className="p-3 font-medium text-gray-700 text-left min-w-[300px]">ชื่อสินค้า</th>
+                                            <th className="p-3 font-medium text-gray-700 text-center w-20">จำนวน</th>
+                                            <th className="p-3 font-medium text-gray-700 text-center w-16">หน่วย</th>
+                                            <th className="p-3 font-medium text-gray-700 text-right w-32">ราคาต่อหน่วย</th>
+                                            <th className="p-3 font-medium text-gray-700 text-right w-32 font-semibold">รวมเป็นเงิน</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {items.map((itemData, itemIdx) => (
+                                            <tr key={itemIdx} className="hover:bg-gray-50 transition-colors">
+                                                <td className="p-3 text-gray-600 text-center">{itemIdx + 1}</td>
+                                                <td className="p-0">
+                                                    <EditableField
+                                                        fieldId={`items-code-${item.id}-${itemIdx}`}
+                                                        value={itemData.ItemCode || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], ItemCode: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="p-0">
+                                                    <EditableField
+                                                        fieldId={`items-name-${item.id}-${itemIdx}`}
+                                                        value={itemData.ItemName || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], ItemName: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="p-0 text-center">
+                                                    <EditableField
+                                                        fieldId={`items-qty-${item.id}-${itemIdx}`}
+                                                        value={itemData.Quantity || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], Quantity: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="p-0 text-center">
+                                                    <EditableField
+                                                        fieldId={`items-unit-${item.id}-${itemIdx}`}
+                                                        value={itemData.Unit || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], Unit: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="p-0 text-right">
+                                                    <EditableField
+                                                        fieldId={`items-price-${item.id}-${itemIdx}`}
+                                                        value={itemData.UnitPrice || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], UnitPrice: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                                <td className="p-0 text-right font-semibold">
+                                                    <EditableField
+                                                        fieldId={`items-amount-${item.id}-${itemIdx}`}
+                                                        value={itemData.Amount || ''}
+                                                        onChange={(newValue) => {
+                                                            const newItems = [...items];
+                                                            newItems[itemIdx] = { ...newItems[itemIdx], Amount: newValue };
+                                                            onDataChange(item.id, 'Items', newItems);
+                                                        }}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Mobile: Items card view */}
+                        <div className="md:hidden space-y-3">
+                            {items.map((itemData, itemIdx) => (
+                                <div key={itemIdx} className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
+                                    <div className="font-semibold text-gray-700">รายการที่ {itemIdx + 1}</div>
+                                    
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-600 mb-1">รหัสสินค้า</label>
+                                        <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                            <EditableField
+                                                fieldId={`mobile-items-code-${item.id}-${itemIdx}`}
+                                                value={itemData.ItemCode || ''}
+                                                onChange={(newValue) => {
+                                                    const newItems = [...items];
+                                                    newItems[itemIdx] = { ...newItems[itemIdx], ItemCode: newValue };
+                                                    onDataChange(item.id, 'Items', newItems);
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-600 mb-1">ชื่อสินค้า</label>
+                                        <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                            <EditableField
+                                                fieldId={`mobile-items-name-${item.id}-${itemIdx}`}
+                                                value={itemData.ItemName || ''}
+                                                onChange={(newValue) => {
+                                                    const newItems = [...items];
+                                                    newItems[itemIdx] = { ...newItems[itemIdx], ItemName: newValue };
+                                                    onDataChange(item.id, 'Items', newItems);
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-600 mb-1">จำนวน</label>
+                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                                <EditableField
+                                                    fieldId={`mobile-items-qty-${item.id}-${itemIdx}`}
+                                                    value={itemData.Quantity || ''}
+                                                    onChange={(newValue) => {
+                                                        const newItems = [...items];
+                                                        newItems[itemIdx] = { ...newItems[itemIdx], Quantity: newValue };
+                                                        onDataChange(item.id, 'Items', newItems);
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-600 mb-1">หน่วย</label>
+                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                                <EditableField
+                                                    fieldId={`mobile-items-unit-${item.id}-${itemIdx}`}
+                                                    value={itemData.Unit || ''}
+                                                    onChange={(newValue) => {
+                                                        const newItems = [...items];
+                                                        newItems[itemIdx] = { ...newItems[itemIdx], Unit: newValue };
+                                                        onDataChange(item.id, 'Items', newItems);
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-600 mb-1">ราคาต่อหน่วย</label>
+                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                                <EditableField
+                                                    fieldId={`mobile-items-price-${item.id}-${itemIdx}`}
+                                                    value={itemData.UnitPrice || ''}
+                                                    onChange={(newValue) => {
+                                                        const newItems = [...items];
+                                                        newItems[itemIdx] = { ...newItems[itemIdx], UnitPrice: newValue };
+                                                        onDataChange(item.id, 'Items', newItems);
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-600 mb-1 font-semibold">รวมเป็นเงิน</label>
+                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+                                                <EditableField
+                                                    fieldId={`mobile-items-amount-${item.id}-${itemIdx}`}
+                                                    value={itemData.Amount || ''}
+                                                    onChange={(newValue) => {
+                                                        const newItems = [...items];
+                                                        newItems[itemIdx] = { ...newItems[itemIdx], Amount: newValue };
+                                                        onDataChange(item.id, 'Items', newItems);
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            })}
 
             {/* Line items for each main item */}
             {data.map((item, index) => {
