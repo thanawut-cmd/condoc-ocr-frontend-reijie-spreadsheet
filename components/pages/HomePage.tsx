@@ -309,7 +309,7 @@ const HomePage: React.FC<HomePageProps> = ({
   }, [projectDocuments, scannedBatches, project.id]);
   
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
+    <div className="min-h-screen bg-[#F2F2F7] relative">
       <input
         type="file"
         ref={fileInputRef}
@@ -318,8 +318,8 @@ const HomePage: React.FC<HomePageProps> = ({
         multiple
         accept="image/*,application/pdf,.heic"
       />
-      {/* Fixed Header */}
-      <div className="fixed top-0 left-0 right-0 z-50">
+      {/* Fixed Header - Use sticky positioning for better iframe support */}
+      <div className="sticky top-0 left-0 right-0 z-50">
         <Header
           title={project.name}
           onBack={onBack}
@@ -331,7 +331,7 @@ const HomePage: React.FC<HomePageProps> = ({
       </div>
       
       {/* Fixed Upload Section - Mobile only */}
-      <div className="fixed top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4 md:hidden">
+      <div className="md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4">
         <div className="p-4">
           <div>
             <h2 className="text-xl font-bold text-gray-800 mb-2 px-1">{t('homePage.addNewDocument')}</h2>
@@ -365,8 +365,8 @@ const HomePage: React.FC<HomePageProps> = ({
         </div>
       </div>
       
-      {/* Main content */}
-      <main className="pt-[340px] md:pt-[60px]">
+      {/* Main content - Remove top padding since we're using sticky now */}
+      <main className="md:pt-4">
         <div className="p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
           {/* Desktop version - Not fixed */}
           <div className="hidden md:block mb-12">

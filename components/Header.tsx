@@ -27,7 +27,7 @@ const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits 
   const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
 
   return (
-    <header className="bg-white text-black px-4 py-3 flex-shrink-0 border-b border-gray-200">
+    <header className="bg-white text-black px-4 py-3 flex-shrink-0 border-b border-gray-200 relative">
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-1 min-w-0">
           {onBack && canGoBack && (
