@@ -95,3 +95,39 @@ body, html {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
 }
+
+/* Fix for sticky positioning in iframe */
+@supports (position: sticky) {
+  .sticky {
+    position: -webkit-sticky;
+    position: sticky;
+  }
+}
+
+/* Ensure proper behavior in iframe context */
+html, body {
+  position: relative !important;
+  overflow-x: hidden !important;
+}
+
+/* Iframe-specific fixes */
+@media all {
+  /* Force header to be visible in iframe */
+  header {
+    position: relative !important;
+    z-index: 9999 !important;
+  }
+  
+  /* Ensure sticky elements work in iframe on mobile */
+  @media screen and (max-width: 767px) {
+    .sticky {
+      position: relative !important;
+      top: 0 !important;
+    }
+    
+    /* Use absolute positioning as fallback for fixed elements in iframe */
+    .fixed {
+      position: absolute !important;
+    }
+  }
+}

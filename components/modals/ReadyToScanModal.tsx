@@ -132,9 +132,55 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     
     if (files.length === 0 || totalCredits === 0 || isProcessing) return;
     
+    // Validate files before processing
+    console.log('Validating files before processing...');
+    for (const file of files) {
+      console.log(`Validating file: ${file.name}`, {
+        type: file.type,
+        size: file.size,
+        lastModified: file.lastModified
+      });
+      
+      // Check file size (max 10MB)
+      if (file.size > 10 * 1024 * 1024) {
+        alert(`ไฟล์ ${file.name} มีขนาดใหญ่เกินไป (${(file.size / 1024 / 1024).toFixed(2)} MB) กรุณาใช้ไฟล์ขนาดไม่เกิน 10 MB`);
+        return;
+      }
+      
+      // Check if file is empty
+      if (file.size === 0) {
+        alert(`ไฟล์ ${file.name} ว่างเปล่า กรุณาเลือกไฟล์ใหม่`);
+        return;
+      }
+      
+      // Check supported file types
+      const supportedTypes = [
+        'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 
+        'application/pdf', 'image/heic', 'image/heif'
+      ];
+      
+      if (!supportedTypes.includes(file.type) && !file.name.toLowerCase().includes('.heic')) {
+        alert(`ไฟล์ ${file.name} ไม่รองรับ กรุณาใช้ไฟล์ประเภท PDF, PNG, JPG, HEIC เท่านั้น`);
+        return;
+      }
+    }
+    console.log('All files validated successfully');
+    
     setIsProcessing(true);
     
     try {
+      // Test API connectivity first
+      console.log('Testing API connectivity...');
+      try {
+        await apiService.getUserProfile();
+        console.log('API connectivity test passed');
+      } catch (connectivityError) {
+        console.error('API connectivity test failed:', connectivityError);
+        alert('ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+        setIsProcessing(false);
+        return;
+      }
+      
       // Deduct credits first
       console.log('Calling deductCredits API...');
       const deductResult = await apiService.deductCredits(workspaceId, totalCredits, `AI Scanner - ${files.length} files`);
@@ -160,6 +206,20 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
       // Process OCR in background
       const uploadedDocs = [];
       
+      // Helper function to retry failed requests
+      const retryRequest = async (fn: () => Promise<any>, retries = 2, delay = 1000): Promise<any> => {
+        try {
+          return await fn();
+        } catch (error) {
+          console.log(`Request failed, ${retries} retries remaining`);
+          if (retries > 0) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return retryRequest(fn, retries - 1, delay * 2);
+          }
+          throw error;
+        }
+      };
+      
       for (const file of files) {
         try {
           console.log(`Processing file: ${file.name}`);
@@ -170,14 +230,18 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
             lastModified: file.lastModified
           });
           
-          // 1. Upload document metadata
+          // 1. Upload document metadata with retry
           console.log(`Step 1: Uploading document metadata for ${file.name}...`);
-          const uploadResult = await apiService.uploadDocument(selectedProjectId, file);
+          const uploadResult = await retryRequest(
+            () => apiService.uploadDocument(selectedProjectId, file)
+          );
           console.log('Step 1 completed - Upload result:', uploadResult);
           
-          // 2. Create OCR job with file
+          // 2. Create OCR job with file with retry
           console.log(`Step 2: Creating OCR job for document ${uploadResult.id}...`);
-          const ocrJob = await apiService.createOcrJob(selectedProjectId, uploadResult.id, file);
+          const ocrJob = await retryRequest(
+            () => apiService.createOcrJob(selectedProjectId, uploadResult.id, file)
+          );
           console.log('Step 2 completed - OCR job created:', ocrJob);
           
           uploadedDocs.push({

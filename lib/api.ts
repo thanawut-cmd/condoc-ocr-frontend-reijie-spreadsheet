@@ -267,6 +267,51 @@ class ApiService {
     return response.data;
   }
 
+  async getABBToken(credentials: { username: string; password: string; sellerCode: string }): Promise<{token: string; taxId: string}> {
+    try {
+      console.log('Authenticating with ABB API...', { username: credentials.username, sellerCode: credentials.sellerCode });
+      
+      const response = await axios.post(
+        'https://demoinvoicechain.netbay.co.th/RD_SERVICE_PROVIDER_GWUSER/internal/authentication',
+        credentials,
+        { 
+          headers: { 
+            'Content-Type': 'application/json' 
+          },
+          timeout: 10000 // 10 seconds timeout for ABB API
+        }
+      );
+      
+      console.log('ABB API Response:', response.data);
+      
+      if (response.data.status !== 'success') {
+        throw new Error(`ABB Authentication failed: ${response.data.message || 'Unknown error'}`);
+      }
+      
+      if (!response.data.data || !response.data.data.token) {
+        throw new Error('ABB API response missing token data');
+      }
+      
+      return response.data.data; // { token, taxId }
+    } catch (error) {
+      console.error('ABB Authentication error:', error);
+      
+      if (error.response) {
+        console.error('ABB API Error Response:', {
+          status: error.response.status,
+          statusText: error.response.statusText,
+          data: error.response.data
+        });
+        throw new Error(`ABB API Error (${error.response.status}): ${error.response.data?.message || error.response.statusText}`);
+      } else if (error.request) {
+        console.error('Network error connecting to ABB API:', error.request);
+        throw new Error('ไม่สามารถเชื่อมต่อกับ ABB API ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+      } else {
+        throw new Error(`ABB Authentication failed: ${error.message}`);
+      }
+    }
+  }
+
   // Token management
   setTokens(tokens: AuthTokens): void {
     localStorage.setItem('accessToken', tokens.accessToken);

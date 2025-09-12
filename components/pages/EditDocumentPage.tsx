@@ -846,6 +846,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   const [docCode, setDocCode] = useState('TIV');
   const [serverKey, setServerKey] = useState('abed3336-7546-4c3b-9ffc-16ecb9b69e36');
   const [hasSuccessfulSend, setHasSuccessfulSend] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
   const isExternalUser = !!user.sellerId;
   
   useEffect(() => {
@@ -980,15 +981,23 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       const dataString = JSON.stringify(extractedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
       
-      // Get external token from localStorage (stored during login)
-      // const externalToken = localStorage.getItem('externalToken') || '';
+      // Authenticate with ABB API to get fresh token
+      console.log('=== เชื่อมต่อกับ ABB API ===');
+      setIsAuthenticating(true);
       
-      // *** ชั่วคราว: ใช้ token สำหรับทดสอบ ***
-      const externalToken = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJvcmdhbml6YXRpb25faWQiOiI4YTgyMzNhMDk0Mzk1OWQ5MDE5NDRlZmU0ZGRiMDAxNyIsImV4cCI6MTc1NzQ5MTcxMywiaWF0IjoxNzU3NDA1MzEzLCJ1c2VybmFtZSI6ImNvbkRvY0RlbW8ifQ.2UGdP9MtMkBZpKAQ8NnDAOrB8p0yb_MTan5SJvewQ2k';
-      console.log('*** ใช้ TEST TOKEN สำหรับทดสอบ ***');
+      const abbCredentials = {
+        username: 'conDocDemo',
+        password: 'ConDocDemo@123',
+        sellerCode: 'sellerSP'
+      };
+      
+      const abbAuth = await apiService.getABBToken(abbCredentials);
+      const externalToken = abbAuth.token;
+      
+      setIsAuthenticating(false);
       
       console.log('=== ส่งข้อมูลไป ABB ===');
-      console.log('External Token:', externalToken);
+      console.log('ABB Token received, taxId:', abbAuth.taxId);
       console.log('Doc Code:', docCode);
       console.log('Server Key:', serverKey);
       console.log('Profile Name:', 'conDocDemo');
@@ -996,7 +1005,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       console.log('Base64 Length:', base64Data.length);
       
       if (!externalToken) {
-        throw new Error('External token not found. Please login again.');
+        throw new Error('Failed to get ABB authentication token');
       }
       
       const payload = {
@@ -1026,6 +1035,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         message: error.message || 'Unknown error',
         response: error.response?.data || 'No response data'
       });
+      
+      // Reset authentication state on error
+      setIsAuthenticating(false);
+      
       throw error;
     }
   };
@@ -1235,13 +1248,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
         <button
           onClick={handleSave}
-          disabled={saveStatus === 'saving' || (!isExternalUser && !isDirty)}
+          disabled={saveStatus === 'saving' || isAuthenticating || (!isExternalUser && !isDirty)}
           className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
         >
           {saveStatus === 'saving' ? (
             <>
               <SpinnerIcon />
-              <span>{t('saving')}</span>
+              <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
             </>
           ) : isExternalUser ? (
             'บันทึก และ ส่งข้อมูล ABB'
