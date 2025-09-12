@@ -237,12 +237,21 @@ const downloadCSV = async (docName: string, documentId: string) => {
         };
 
         data.forEach((item, itemIndex) => {
-          const { id, lineItems, Items, ...mainData } = item;
+          const { id, lineItems, Items, sum_total, Total, ...mainData } = item;
           
           // Process main header data (non-Items fields)
           const processedMainData = {};
+          
+          // Add sum_total or Total as the grand total
+          if (sum_total !== undefined) {
+            processedMainData['Sum Total'] = sum_total;
+          } else if (Total !== undefined && Items && Items.length > 0) {
+            // If we have old format with Total and Items, use Total as Sum Total
+            processedMainData['Sum Total'] = Total;
+          }
+          
           Object.keys(mainData).forEach(key => {
-            if (key !== 'Items') {
+            if (key !== 'Items' && key !== 'Total' && key !== 'sum_total') {
               const flattened = flattenValue(mainData[key], `${key}_`);
               if (typeof flattened === 'object' && flattened !== null) {
                 Object.assign(processedMainData, flattened);
@@ -280,7 +289,11 @@ const downloadCSV = async (docName: string, documentId: string) => {
                 'Unit': Unit || '',
                 'Price': Price || '',
                 'Total': Total || '',
-                ...processedMainData,
+                'Sum Total': processedMainData['Sum Total'] || '',
+                ...Object.entries(processedMainData).reduce((acc, [key, val]) => {
+                  if (key !== 'Sum Total') acc[key] = val;
+                  return acc;
+                }, {}),
                 ...restProductItem // Include remaining fields from product item
               };
               allData.push(productRow);
