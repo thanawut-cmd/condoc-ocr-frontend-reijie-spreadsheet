@@ -255,21 +255,33 @@ const downloadCSV = async (docName: string, documentId: string) => {
           // Check for Items array and create separate rows for each item
           if (Items && Array.isArray(Items) && Items.length > 0) {
             Items.forEach((productItem, productIndex) => {
+              // Remove the fields we're explicitly defining from productItem to avoid duplication
+              const { 
+                InventoryID, 'Inventory ID': invId,
+                InHouseID, 'In-House ID': inhId,
+                OrderNumber, 'Order Number': ordNum,
+                Name, Item,
+                QTY, Qty,
+                Unit,
+                Price,
+                Total,
+                ...restProductItem 
+              } = productItem;
+              
               const productRow = {
                 'เอกสาร': docName,
                 'รายการที่': `${itemIndex + 1}.${productIndex + 1}`,
                 'ประเภท': 'Product Item',
+                'Inventory ID': InventoryID || invId || '',
+                'In-House ID': InHouseID || inhId || '',
+                'Order Number': OrderNumber || ordNum || '',
+                'Name': Name || Item || '',
+                'QTY': QTY || Qty || '',
+                'Unit': Unit || '',
+                'Price': Price || '',
+                'Total': Total || '',
                 ...processedMainData,
-                // Add product specific fields
-                'Order Number': productItem['Order Number'] || '',
-                'Inventory ID': productItem['Inventory ID'] || '',
-                'In-House ID': productItem['In-House ID'] || '',
-                'Name': productItem['Name'] || productItem['Item'] || '',
-                'QTY': productItem['QTY'] || productItem['Qty'] || '',
-                'Unit': productItem['Unit'] || '',
-                'Price': productItem['Price'] || '',
-                'Total': productItem['Total'] || '',
-                ...productItem // Include any other fields from the product item
+                ...restProductItem // Include remaining fields from product item
               };
               allData.push(productRow);
             });
