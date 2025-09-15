@@ -77,58 +77,48 @@ jobs:
           tar -xzf /tmp/condoc-frontend.tar.gz
           rm /tmp/condoc-frontend.tar.gz
           
-          # Generate SSL certificates if they don't exist
-          echo "🔐 Checking SSL certificates..."
-          if [ ! -f "./ssl/frontend.crt" ] || [ ! -f "./ssl/frontend.key" ]; then
-            echo "📝 Generating SSL certificates..."
-            chmod +x generate-ssl.sh
-            ./generate-ssl.sh
+          # Install dependencies and build
+          echo "📦 Installing dependencies..."
+          npm install -g pnpm
+          pnpm install
+          
+          # Set production environment
+          echo "🔧 Setting production environment..."
+          export NODE_ENV=production
+          export VITE_API_BASE_URL=https://api.condoc.ai
+          
+          # Build the frontend
+          echo "🔨 Building frontend..."
+          pnpm build
+          
+          # Verify build output
+          if [ -d "./dist" ]; then
+            echo "✅ Build successful - dist folder created"
+            ls -la ./dist/
           else
-            echo "✅ SSL certificates already exist"
+            echo "❌ Build failed - dist folder not found"
+            exit 1
           fi
           
-          # Stop dev containers first to free ports
-          echo "🛑 Stopping dev frontend containers..."
-          if [ -d "/opt/condoc-frontend-dev" ]; then
-            cd /opt/condoc-frontend-dev
-            docker-compose down || true
-            cd /opt/condoc-frontend
-          fi
-          
-          # Stop existing containers
-          echo "🛑 Stopping existing frontend containers..."
-          docker-compose down || true
-          
-          # Remove old images
-          echo "🗑️ Cleaning old images..."
-          docker image prune -f || true
-          
-          # Build and start new containers
-          echo "🔨 Building and starting frontend..."
-          docker-compose up --build -d
-          
-          # Wait for services
-          echo "⏳ Waiting for frontend service..."
-          sleep 15
+          # Set proper permissions
+          echo "🔐 Setting permissions..."
+          chown -R www-data:www-data ./dist/
+          chmod -R 755 ./dist/
           
           # Health check
           echo "🔍 Health check..."
-          if curl -k -f https://localhost/health >/dev/null 2>&1; then
-            echo "✅ Frontend is healthy (HTTPS)"
-          elif curl -f http://localhost/health >/dev/null 2>&1; then
-            echo "✅ Frontend is healthy (HTTP redirect)"
+          if [ -f "./dist/index.html" ]; then
+            echo "✅ Frontend build files exist"
+            echo "📊 Dist folder contents:"
+            ls -la ./dist/
           else
-            echo "⚠️ Frontend health check failed, checking logs..."
-            docker-compose logs --tail=20
+            echo "❌ Frontend build failed - index.html not found"
+            exit 1
           fi
           
-          # Status
-          echo "📊 Deployment status:"
-          docker-compose ps
-          
           echo "✅ Frontend deployment completed!"
-          echo "🔐 HTTPS: https://188.166.211.113"
-          echo "🌐 HTTP: http://188.166.211.113 (redirects to HTTPS)"
+          echo "🌐 Access via: https://condoc.ai"
+          echo "📁 Files deployed to: /opt/condoc-frontend/dist/"
 
     - name: Notification
       if: always()
