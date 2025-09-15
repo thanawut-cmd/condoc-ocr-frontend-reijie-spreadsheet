@@ -60,6 +60,28 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           // Store the original external token for later use
           localStorage.setItem('externalToken', externalToken);
           
+          // Decode JWT token to extract gwUser and gwPass
+          try {
+            console.log('Decoding JWT token to extract gwUser and gwPass...');
+            const tokenParts = externalToken.split('.');
+            if (tokenParts.length === 3) {
+              // Decode the payload (second part)
+              const payload = JSON.parse(atob(tokenParts[1]));
+              console.log('Decoded JWT payload:', payload);
+              
+              if (payload.gwUser && payload.gwPass) {
+                localStorage.setItem('gwUser', payload.gwUser);
+                localStorage.setItem('gwPass', payload.gwPass);
+                console.log('Extracted and stored gwUser:', payload.gwUser);
+                console.log('Extracted and stored gwPass:', payload.gwPass);
+              } else {
+                console.warn('gwUser or gwPass not found in JWT payload');
+              }
+            }
+          } catch (decodeError) {
+            console.error('Failed to decode JWT token:', decodeError);
+          }
+          
           // Call external token login API
           console.log('Calling loginWithExternalToken API...');
           const response = await apiService.loginWithExternalToken(externalToken);
@@ -69,6 +91,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           apiService.setTokens(response.tokens);
           setUser(response.user);
           setIsAuthenticated(true);
+          
+          // Store gwUser and gwPass if available from response (fallback)
+          if (response.user.gwUser && response.user.gwPass) {
+            localStorage.setItem('gwUser', response.user.gwUser);
+            localStorage.setItem('gwPass', response.user.gwPass);
+            console.log('Stored gwUser and gwPass from external token response');
+          }
           
           // Set flag to indicate fresh login
           sessionStorage.setItem('justLoggedIn', 'true');
@@ -160,8 +189,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setIsAuthenticated(false);
       setIsLoading(false);
       
-      // Clear external token
+      // Clear external token and ABB credentials
       localStorage.removeItem('externalToken');
+      localStorage.removeItem('gwUser');
+      localStorage.removeItem('gwPass');
       
       // Notify parent window if in iframe
       if (window.parent !== window) {

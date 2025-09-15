@@ -267,20 +267,70 @@ class ApiService {
     return response.data;
   }
 
-  async getABBToken(credentials: { username: string; password: string; sellerCode: string }): Promise<{token: string; taxId: string}> {
+  async checkABBStatus(params: {
+    token: string;
+    serverKey: string;
+    profileName: string;
+    documentNumber: string;
+    documentIssueDate: string;
+  }): Promise<any> {
     try {
-      console.log('Authenticating with ABB API...', { username: credentials.username, sellerCode: credentials.sellerCode });
+      console.log('Checking ABB document status via ConDoc backend...', params);
       
-      const response = await axios.post(
-        'https://demoinvoicechain.netbay.co.th/RD_SERVICE_PROVIDER_GWUSER/internal/authentication',
-        credentials,
-        { 
-          headers: { 
-            'Content-Type': 'application/json' 
-          },
-          timeout: 10000 // 10 seconds timeout for ABB API
-        }
-      );
+      // Call ConDoc backend instead of ABB directly to avoid CORS
+      const response = await this.client.post('/abb/check-status', {
+        token: params.token,
+        serverKey: params.serverKey,
+        profileName: params.profileName,
+        documentNumber: params.documentNumber,
+        documentIssueDate: params.documentIssueDate
+      });
+      
+      console.log('ABB Status Check Response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('ABB Status Check error:', error);
+      throw error;
+    }
+  }
+
+  async addABBTracking(params: {
+    abbTrackingId: string;
+    addNo: string;
+    invoiceType: string;
+    abbDate: string;
+  }): Promise<any> {
+    try {
+      console.log('Adding ABB tracking via ConDoc backend...', params);
+      
+      // Call ConDoc backend instead of ABB directly to avoid CORS
+      const response = await this.client.post('/abb/add-tracking', params);
+      
+      console.log('ABB Tracking Response:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('ABB Tracking error:', error);
+      throw error;
+    }
+  }
+
+  async getABBToken(): Promise<{token: string; taxId: string}> {
+    try {
+      // Get gwUser and gwPass from localStorage (stored during external token login)
+      const gwUser = localStorage.getItem('gwUser');
+      const gwPass = localStorage.getItem('gwPass');
+      
+      if (!gwUser || !gwPass) {
+        throw new Error('gwUser หรือ gwPass ไม่พบ กรุณา login ใหม่');
+      }
+      
+      console.log('Getting ABB token via ConDoc backend...', { username: gwUser });
+      
+      // Call ConDoc backend instead of ABB directly to avoid CORS
+      const response = await this.client.post('/auth/abb-token', {
+        username: gwUser,
+        password: gwPass
+      });
       
       console.log('ABB API Response:', response.data);
       

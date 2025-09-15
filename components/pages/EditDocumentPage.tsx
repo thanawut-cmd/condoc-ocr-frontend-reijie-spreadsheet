@@ -35,6 +35,130 @@ const formatDate = (date: Date): string => {
     return `${day}/${month}/${year} - ${hours}:${minutes}`;
 };
 
+// Transform real OCR data to UI format
+const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
+    console.log('🔄 Transforming OCR data to UI format:', ocrData);
+    
+    if (!ocrData) {
+        console.log('❌ No OCR data provided, using empty data');
+        return [];
+    }
+    
+    // Convert lineItems from OCR format to UI format
+    const transformLineItems = (lineItems: any[]): any[] => {
+        if (!Array.isArray(lineItems)) return [];
+        
+        return lineItems.map((item, index) => ({
+            id: index + 1,
+            itemNo: item.itemNo || (index + 1),
+            vatType: item.vatType || '-',
+            unitCode: item.unitCode || 'unit',
+            unitPrice: item.unitPrice || 0,
+            productionName: item.productionName || item.productName || '-',
+            billedQuantity: item.billedQuantity || item.quantity || 0,
+            netLineTotalAmount: item.netLineTotalAmount || item.totalAmount || 0,
+            lineTaxAmount: item.lineTaxAmount || item.taxAmount || 0,
+            netLineIncludingTax: item.netLineIncludingTax || item.totalIncludingTax || 0
+        }));
+    };
+    
+    // Transform main document data
+    const transformedData: ScannedDataItem = {
+        id: 1,
+        // Document basic info
+        docType: ocrData.docType || '',
+        docTypeCode: ocrData.docTypeCode || '',
+        docName: ocrData.docName || '',
+        docID: ocrData.docID || '',
+        token: ocrData.token || '',
+        
+        // Date and time
+        issuedDateTime: ocrData.issuedDateTime || '',
+        createDateTime: ocrData.createDateTime || '',
+        deliveryDateTime: ocrData.deliveryDateTime || '',
+        
+        // Amounts
+        lineTotalAmount: ocrData.lineTotalAmount || 0,
+        taxBasisFRE: ocrData.taxBasisFRE || 0,
+        taxBasisVAT0: ocrData.taxBasisVAT0 || 0,
+        taxBasisVAT7: ocrData.taxBasisVAT7 || 0,
+        taxCalculateRate7: ocrData.taxCalculateRate7 || 0,
+        topUpDiscount: ocrData.topUpDiscount || 0,
+        totalBillDiscount: ocrData.totalBillDiscount || 0,
+        totalBillCharge: ocrData.totalBillCharge || 0,
+        totalTaxBasisAmount: ocrData.totalTaxBasisAmount || 0,
+        netTaxTotalAmount: ocrData.netTaxTotalAmount || 0,
+        grandTotalAmount: ocrData.grandTotalAmount || 0,
+        currencyCode: ocrData.currencyCode || 'THB',
+        
+        // Buyer info
+        buyerType: ocrData.buyerType || '',
+        buyerTaxID: ocrData.buyerTaxID || '',
+        buyerCode: ocrData.buyerCode || '',
+        buyerName: ocrData.buyerName || '',
+        buyerBranch: ocrData.buyerBranch || '',
+        buyerAddress: ocrData.buyerAddress || '',
+        buyerAddress2: ocrData.buyerAddress2 || '',
+        buyerPostcode: ocrData.buyerPostcode || '',
+        buyerEmail: ocrData.buyerEmail || '',
+        buyerTelephone: ocrData.buyerTelephone || '',
+        buyerCountryID: ocrData.buyerCountryID || '',
+        
+        // Seller info
+        sellerType: ocrData.sellerType || '',
+        sellerTaxID: ocrData.sellerTaxID || '',
+        sellerName: ocrData.sellerName || '',
+        sellerBranch: ocrData.sellerBranch || '',
+        sellerAddress: ocrData.sellerAddress || '',
+        sellerAddress2: ocrData.sellerAddress2 || '',
+        sellerPostcode: ocrData.sellerPostcode || '',
+        sellerCountryID: ocrData.sellerCountryID || '',
+        sellerTelephone: ocrData.sellerTelephone || '',
+        
+        // Location details
+        buildNumber: ocrData.buildNumber || '',
+        buildName: ocrData.buildName || '',
+        soiName: ocrData.soiName || '',
+        village: ocrData.village || '',
+        mooNumber: ocrData.mooNumber || '',
+        streetName: ocrData.streetName || '',
+        citySubDivisionID: ocrData.citySubDivisionID || '',
+        cityID: ocrData.cityID || '',
+        countrySubDivisionID: ocrData.countrySubDivisionID || '',
+        
+        // Sale info
+        saleCode: ocrData.saleCode || '',
+        saleName: ocrData.saleName || '',
+        posID: ocrData.posID || '',
+        
+        // Additional info
+        purposeCode: ocrData.purposeCode || '',
+        purpose: ocrData.purpose || '',
+        refDocID: ocrData.refDocID || '',
+        refDocIssuedDate: ocrData.refDocIssuedDate || '',
+        refDocTypeCode: ocrData.refDocTypeCode || '',
+        dueDateTime: ocrData.dueDateTime || '',
+        paymentCondition: ocrData.paymentCondition || '',
+        
+        // Additional fields
+        additional1: ocrData.additional1 || '',
+        additional2: ocrData.additional2 || '',
+        additional3: ocrData.additional3 || '',
+        additional4: ocrData.additional4 || '',
+        additional5: ocrData.additional5 || '',
+        
+        // Notes
+        noteSubject: ocrData.noteSubject || '',
+        noteContent: ocrData.noteContent || '',
+        
+        // Line items
+        lineItems: transformLineItems(ocrData.lineItems || [])
+    };
+    
+    console.log('✅ Transformed data:', transformedData);
+    return [transformedData];
+};
+
 const generateMockScannedData = (template: Document['template']): ScannedDataItem[] => {
     const data: ScannedDataItem[] = [];
     data.push({
@@ -550,7 +674,21 @@ const ScannedDataForm: React.FC<{
             );
         };
 
+        // Define better Thai headers for line items
+        const lineItemFieldMapping: Record<string, string> = {
+            'itemNo': 'ลำดับ',
+            'vatType': 'VAT',
+            'unitCode': 'หน่วย',
+            'unitPrice': 'ราคา/หน่วย',
+            'productionName': 'ชื่อสินค้า',
+            'billedQuantity': 'จำนวน',
+            'netLineTotalAmount': 'รวม (ไม่รวม VAT)',
+            'lineTaxAmount': 'ภาษี',
+            'netLineIncludingTax': 'รวม (รวม VAT)'
+        };
+        
         const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
+        const displayHeaders = lineItemHeaders.map(header => lineItemFieldMapping[header] || header);
         
         return (
             <div className="space-y-4">
@@ -569,9 +707,9 @@ const ScannedDataForm: React.FC<{
                             <table className="w-full text-base">
                                 <thead className="bg-gray-50">
                                     <tr>
-                                        {lineItemHeaders.map(header => (
-                                            <th key={header} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
-                                                {header}
+                                        {displayHeaders.map((displayHeader, index) => (
+                                            <th key={lineItemHeaders[index]} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
+                                                {displayHeader}
                                             </th>
                                         ))}
                                     </tr>
@@ -924,7 +1062,21 @@ const ScannedDataForm: React.FC<{
                 const lineItems = item.lineItems || [];
                 if (lineItems.length === 0) return null;
 
+                // Define better Thai headers for line items (same as single document view)
+                const lineItemFieldMapping: Record<string, string> = {
+                    'itemNo': 'ลำดับ',
+                    'vatType': 'VAT',
+                    'unitCode': 'หน่วย',
+                    'unitPrice': 'ราคา/หน่วย',
+                    'productionName': 'ชื่อสินค้า',
+                    'billedQuantity': 'จำนวน',
+                    'netLineTotalAmount': 'รวม (ไม่รวม VAT)',
+                    'lineTaxAmount': 'ภาษี',
+                    'netLineIncludingTax': 'รวม (รวม VAT)'
+                };
+
                 const lineItemHeaders = Object.keys(lineItems[0]).filter(key => key !== 'id');
+                const displayHeaders = lineItemHeaders.map(header => lineItemFieldMapping[header] || header);
 
                 return (
                     <div key={`lineItems-${item.id}`} className="space-y-3">
@@ -937,11 +1089,12 @@ const ScannedDataForm: React.FC<{
                                 <table className="w-full text-base">
                                     <thead className="bg-gray-50 border-b border-gray-300">
                                         <tr>
-                                            {lineItemHeaders.map((header, idx) => {
-                                                const isItemColumn = header === 'Item' || header === 'รายการ' || header === 'ชื่อสินค้า';
-                                                const isQtyColumn = header === 'Qty' || header === 'จำนวน';
-                                                const isPriceColumn = header === 'Price' || header === 'ราคา';
-                                                const isTotalColumn = header === 'Total' || header === 'รวม';
+                                            {displayHeaders.map((displayHeader, idx) => {
+                                                const header = lineItemHeaders[idx];
+                                                const isItemColumn = header === 'productionName' || header === 'Item' || header === 'รายการ' || header === 'ชื่อสินค้า';
+                                                const isQtyColumn = header === 'billedQuantity' || header === 'Qty' || header === 'จำนวน';
+                                                const isPriceColumn = header === 'unitPrice' || header === 'Price' || header === 'ราคา';
+                                                const isTotalColumn = header === 'netLineIncludingTax' || header === 'Total' || header === 'รวม';
                                                 
                                                 return (
                                                     <th key={header} className={`p-3 font-medium text-gray-700 text-left whitespace-nowrap ${
@@ -952,7 +1105,7 @@ const ScannedDataForm: React.FC<{
                                                         isPriceColumn ? 'w-36 text-right' :
                                                         isTotalColumn ? 'w-36 text-right font-semibold' : 'min-w-[150px]'
                                                     }`}>
-                                                        {header}
+                                                        {displayHeader}
                                                     </th>
                                                 );
                                             })}
@@ -962,9 +1115,9 @@ const ScannedDataForm: React.FC<{
                                         {lineItems.map((lineItem, rowIdx) => (
                                             <tr key={lineItem.id} className="hover:bg-gray-50 transition-colors">
                                                 {lineItemHeaders.map((header, colIdx) => {
-                                                    const isQtyColumn = header === 'Qty' || header === 'จำนวน';
-                                                    const isPriceColumn = header === 'Price' || header === 'ราคา';
-                                                    const isTotalColumn = header === 'Total' || header === 'รวม';
+                                                    const isQtyColumn = header === 'billedQuantity' || header === 'Qty' || header === 'จำนวน';
+                                                    const isPriceColumn = header === 'unitPrice' || header === 'Price' || header === 'ราคา';
+                                                    const isTotalColumn = header === 'netLineIncludingTax' || header === 'Total' || header === 'รวม';
                                                     
                                                     return (
                                                         <td key={`${lineItem.id}-${header}`} className={`p-0 ${
@@ -1038,10 +1191,12 @@ const ScannedDataForm: React.FC<{
                                             </div>
                                         </summary>
                                         <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-4">
-                                            {lineItemHeaders.map(header => (
+                                            {displayHeaders.map((displayHeader, index) => {
+                                                const header = lineItemHeaders[index];
+                                                return (
                                                 <div key={`${lineItem.id}-${header}`} className="mb-3 last:mb-0">
                                                     <label className="block text-sm font-medium text-gray-600 mb-1">
-                                                        {header}
+                                                        {displayHeader}
                                                     </label>
                                                     <div className="bg-white border border-gray-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
                                                         <EditableField
@@ -1051,7 +1206,8 @@ const ScannedDataForm: React.FC<{
                                                         />
                                                     </div>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </details>
                                 );
@@ -1101,9 +1257,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   
   // State for external integration
   const [docCode, setDocCode] = useState('TIV');
-  const [serverKey, setServerKey] = useState('abed3336-7546-4c3b-9ffc-16ecb9b69e36');
+  const [serverKey, setServerKey] = useState('c47eb348-441f-435f-a0e0-7a2fbd1491fb');
   const [hasSuccessfulSend, setHasSuccessfulSend] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [isDocumentLocked, setIsDocumentLocked] = useState(false);
   const isExternalUser = !!user.sellerId;
   
   useEffect(() => {
@@ -1117,68 +1274,40 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         console.log('Is Array?', Array.isArray(response));
         
         if (response) {
-          let transformedData: ScannedDataItem[] = [];
+          console.log('📥 Raw OCR Response:', response);
           
           // Check if response has success:false (error case)
           if (response.success === false) {
-            console.log('OCR API returned error:', response.message);
-            // Don't show error message on screen, just use empty data
+            console.log('❌ OCR API returned error:', response.message);
             setScannedData([]);
             return;
           }
           
-          // Check if response has success flag and data
+          let rawOcrData = null;
+          
+          // Extract the actual OCR data from various response formats
           if (response.success && response.data) {
-            // Handle response with success flag
-            const ocrData = response.data;
-            
-            // Check if data is an array (multiple items) or single object
-            if (Array.isArray(ocrData)) {
-              transformedData = ocrData.map((item, index) => ({
-                id: index + 1,
-                ...item
-              }));
-            } else if (typeof ocrData === 'object') {
-              // Single object - check if it already has the correct structure
-              if ('extractedData' in ocrData) {
-                // OCR result might have extractedData field
-                transformedData = [{
-                  id: 1,
-                  ...ocrData.extractedData
-                }];
-              } else {
-                // Direct data object
-                transformedData = [{
-                  id: 1,
-                  ...ocrData
-                }];
-              }
-            }
-          } else if (Array.isArray(response)) {
-            // Response is directly an array
-            transformedData = response.map((item, index) => ({
-              id: index + 1,
-              ...item
-            }));
+            rawOcrData = response.data;
+          } else if (response.extractedData) {
+            rawOcrData = response.extractedData;
           } else if (typeof response === 'object' && !response.success) {
-            // Response is directly the data object without success wrapper
-            if ('extractedData' in response) {
-              transformedData = [{
-                id: 1,
-                ...response.extractedData
-              }];
-            } else {
-              transformedData = [{
-                id: 1,
-                ...response
-              }];
-            }
+            rawOcrData = response;
           }
           
-          console.log('Transformed OCR Data:', transformedData);
-          setScannedData(transformedData);
+          console.log('📋 Extracted raw OCR data:', rawOcrData);
+          
+          if (rawOcrData) {
+            // Use the new transformation function
+            const transformedData = transformOcrDataToUiFormat(rawOcrData);
+            console.log('🔄 Transformed data for UI:', transformedData);
+            setScannedData(transformedData);
+          } else {
+            // No OCR data available
+            console.log('No OCR data found in response');
+            setScannedData([]);
+          }
         } else {
-          // No OCR data available
+          // No response data
           console.log('No OCR data found in response');
           setScannedData([]);
         }
@@ -1230,36 +1359,93 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
     }
   };
 
+  // Helper function to convert JSON to CSV
+  const jsonToCSV = (data: any): string => {
+    // Handle different data structures
+    if (Array.isArray(data)) {
+      // If data is an array of objects
+      if (data.length === 0) return '';
+      
+      const headers = Object.keys(data[0]);
+      const csvHeaders = headers.join(',');
+      
+      const csvRows = data.map(row => {
+        return headers.map(header => {
+          const value = row[header];
+          // Escape quotes and wrap in quotes if contains comma or quotes
+          const escaped = String(value).replace(/"/g, '""');
+          return escaped.includes(',') || escaped.includes('"') ? `"${escaped}"` : escaped;
+        }).join(',');
+      });
+      
+      return [csvHeaders, ...csvRows].join('\n');
+    } else if (typeof data === 'object') {
+      // If data is a single object, convert to key-value CSV
+      const entries = Object.entries(data);
+      const csvContent = entries.map(([key, value]) => {
+        const escapedValue = String(value).replace(/"/g, '""');
+        return `"${key}","${escapedValue}"`;
+      }).join('\n');
+      return 'Field,Value\n' + csvContent;
+    }
+    
+    // If data is not an object, return as string
+    return String(data);
+  };
+
   const handleSendToABB = async (extractedData: any) => {
     try {
-      console.log('File ก่อนแปลง Base64:', extractedData);
+      console.log('=====================================');
+      console.log('🚀 START: handleSendToABB');
+      console.log('=====================================');
+      console.log('📄 Original OCR Data:', JSON.stringify(extractedData, null, 2));
       
       // Convert data to base64
       const dataString = JSON.stringify(extractedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
+      console.log('📦 Base64 Conversion:');
+      console.log('  - Original size:', dataString.length, 'characters');
+      console.log('  - Base64 size:', base64Data.length, 'characters');
+      console.log('  - Base64 preview:', base64Data.substring(0, 100) + '...');
       
       // Authenticate with ABB API to get fresh token
-      console.log('=== เชื่อมต่อกับ ABB API ===');
+      console.log('\n=====================================');
+      console.log('🔐 STEP 1: ABB Authentication');
+      console.log('=====================================');
       setIsAuthenticating(true);
       
-      const abbCredentials = {
-        username: 'conDocDemo',
-        password: 'ConDocDemo@123',
-        sellerCode: 'sellerSP'
-      };
+      const gwUser = localStorage.getItem('gwUser');
+      const gwPass = localStorage.getItem('gwPass');
+      console.log('📤 Auth Request:');
+      console.log('  - URL: /auth/abb-token (via ConDoc backend)');
+      console.log('  - gwUser (will be used as profile_name):', gwUser);
+      console.log('  - gwPass:', gwPass ? '***' + gwPass.slice(-4) : 'NOT FOUND');
       
-      const abbAuth = await apiService.getABBToken(abbCredentials);
+      // getABBToken now uses gwUser/gwPass from localStorage
+      const abbAuth = await apiService.getABBToken();
       const externalToken = abbAuth.token;
+      
+      console.log('📥 Auth Response:');
+      console.log('  - Token:', externalToken ? externalToken.substring(0, 50) + '...' : 'NO TOKEN');
+      console.log('  - Tax ID:', abbAuth.taxId);
+      console.log('  - Full Response:', abbAuth);
       
       setIsAuthenticating(false);
       
-      console.log('=== ส่งข้อมูลไป ABB ===');
-      console.log('ABB Token received, taxId:', abbAuth.taxId);
-      console.log('Doc Code:', docCode);
-      console.log('Server Key:', serverKey);
-      console.log('Profile Name:', 'conDocDemo');
-      console.log('Extracted Data:', extractedData);
-      console.log('Base64 Length:', base64Data.length);
+      console.log('\n=====================================');
+      console.log('📤 STEP 2: Send to ConDoc Backend');
+      console.log('=====================================');
+      console.log('📋 Payload Details:');
+      console.log('  - Document ID:', document.documentId);
+      console.log('  - Project ID:', document.projectId);
+      console.log('  - Doc Code:', docCode);
+      console.log('  - Server Key:', serverKey.substring(0, 20) + '...');
+      console.log('  - Profile Name:', 'vendor-pir');
+      console.log('  - Action:', 'RECEIVE');
+      console.log('  - Version:', 1);
+      console.log('  - Extension:', 'json-csv');
+      console.log('  - Seller ID:', user.sellerId || 'NONE');
+      console.log('  - Token:', externalToken ? 'YES' : 'NO');
       
       if (!externalToken) {
         throw new Error('Failed to get ABB authentication token');
@@ -1269,29 +1455,202 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         documentId: document.documentId,
         projectId: document.projectId,
         file: base64Data,
-        docCode: docCode,
+        docCode: 'TIV', // Fixed value
         serverKey: serverKey,
-        profileName: 'conDocDemo',
-        action: 'RECEIVE',
-        version: 1,
-        extension: 'json-csv',
+        profileName: gwUser || 'vendor-pir', // Use gwUser from token, fallback to vendor-pir
+        action: 'RECEIVE', // Fixed value
+        version: 7, // Fixed value as requested
+        extension: 'json-csv', // Fixed value
         token: externalToken,
         sellerId: user.sellerId || ''
       };
       
-      console.log('Payload ที่จะส่ง:', payload);
-      console.log('URL:', '/documents/send-external');
+      console.log('\n📦 Full Payload to Backend:');
+      console.log(JSON.stringify(payload, null, 2));
+      
+      // Show what backend will send to ABB
+      console.log('\n🚀 Data that Backend will send to ABB Upload Service:');
+      console.log('=====================================');
+      console.log('📍 ABB Upload URL: https://dev.netbay.co.th/rd-sp-server-upload/service/upload');
+      console.log('\n📋 ABB Upload Payload Format:');
+      console.log('{');
+      console.log('  "file": "' + base64Data.substring(0, 100) + '..." (base64 data),');
+      console.log('  "docCode": "TIV",');
+      console.log('  "serverKey": "' + serverKey + '",');
+      console.log('  "profileName": "' + (gwUser || 'vendor-pir') + '",');
+      console.log('  "action": "RECEIVE",');
+      console.log('  "version": 7,');
+      console.log('  "extension": "json-csv"');
+      console.log('}');
+      console.log('\n📎 Headers for ABB Upload:');
+      console.log('{');
+      console.log('  "Content-Type": "application/json",');
+      console.log('  "Authorization": "Bearer ' + externalToken.substring(0, 50) + '..."');
+      console.log('}');
+      console.log('=====================================\n');
       
       // Call backend API to send data to ABB
+      console.log('📡 Calling Backend API...');
+      console.log('  - URL: /documents/send-external');
       const response = await apiService.post('/documents/send-external', payload);
-      console.log('Response จาก Backend:', response);
+      console.log('📥 Backend Response:');
+      console.log('  - Status:', response.status || 'SUCCESS');
+      console.log('  - Data:', response);
+      
+      // Check if upload was successful
+      if (response && response.response && response.response.status === false) {
+        console.log('\n=====================================');
+        console.log('⚠️ ABB Upload Failed!');
+        console.log('=====================================');
+        console.log('❌ ABB API returned status: false');
+        console.log('📝 Error message:', response.response.message || 'Unknown error');
+        console.log('🛑 Stopping further API calls');
+        
+        // Show error to user
+        alert(`ไม่สามารถส่งข้อมูลไป ABB ได้\n\nสาเหตุ: ${response.response.message || 'Unknown error'}\n\nกรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง`);
+        
+        // Don't proceed with status check and tracking
+        return;
+      }
+      
+      console.log('✅ Upload successful, proceeding to status check...');
+      
+      // Extract docID from upload response
+      let uploadedDocID = '';
+      if (response && response.response && response.response.data) {
+        uploadedDocID = response.response.data.docID || response.response.data.documentID || '';
+        console.log('📋 Extracted docID from upload response:', uploadedDocID);
+      } else if (response && response.response && response.response.docID) {
+        uploadedDocID = response.response.docID;
+        console.log('📋 Extracted docID from upload response:', uploadedDocID);
+      }
+      
+      // Step 3: Check ABB Status
+      console.log('\n=====================================');
+      console.log('🔍 STEP 3: Check ABB Status');
+      console.log('=====================================');
+      
+      // Use docID from upload response, fallback to OCR data if not available
+      const documentNumber = uploadedDocID || extractedData.docID || extractedData.documentNumber || '';
+      const documentIssueDate = extractedData.issuedDateTime || extractedData.documentDate || '';
+      
+      console.log('📤 Status Check Request:');
+      console.log('  - URL: /abb/check-status (via ConDoc backend)');
+      console.log('  - Document Number:', documentNumber);
+      console.log('  - Document Issue Date:', documentIssueDate);
+      console.log('  - Server Key:', serverKey.substring(0, 20) + '...');
+      console.log('  - Profile Name (gwUser):', gwUser || 'vendor-pir');
+      console.log('  - Token:', externalToken ? 'YES' : 'NO');
+      
+      const statusPayload = {
+        token: externalToken,
+        serverKey: serverKey,
+        profileName: gwUser || 'vendor-pir', // Use gwUser from token
+        documentNumber: documentNumber,
+        documentIssueDate: documentIssueDate
+      };
+      console.log('\n📦 Status Check Payload:');
+      console.log(JSON.stringify(statusPayload, null, 2));
+      
+      let statusResponse;
+      try {
+        statusResponse = await apiService.checkABBStatus(statusPayload);
+        
+        console.log('📥 Status Check Response:');
+        console.log('  - Has Tracking ID:', statusResponse && statusResponse.trackingId ? 'YES' : 'NO');
+        console.log('  - Full Response:', statusResponse);
+      } catch (statusError: any) {
+        console.log('\n=====================================');
+        console.log('⚠️ ABB Status Check Failed!');
+        console.log('=====================================');
+        
+        if (statusError.response?.data?.code === '404') {
+          console.log('📝 Document not found in ABB system');
+          alert('ไม่พบเอกสารในระบบ ABB\n\nกรุณาตรวจสอบเลขที่เอกสารและวันที่ให้ถูกต้อง');
+        } else {
+          console.log('📝 Status check error:', statusError.response?.data?.message || statusError.message);
+          alert(`ไม่สามารถตรวจสอบสถานะเอกสารได้\n\n${statusError.response?.data?.message || statusError.message}`);
+        }
+        
+        console.log('🛑 Stopping process due to status check failure');
+        return;
+      }
+      
+      // Step 4: Add ABB Tracking
+      if (statusResponse && statusResponse.data && statusResponse.data.documents && statusResponse.data.documents.length > 0) {
+        console.log('\n=====================================');
+        console.log('📝 STEP 4: Add ABB Tracking');
+        console.log('=====================================');
+        
+        // Get the first document's trackingId
+        const firstDocument = statusResponse.data.documents[0];
+        console.log('📄 Using first document from response:');
+        console.log('  - Tracking ID:', firstDocument.trackingId);
+        console.log('  - Document Number:', firstDocument.documentNumber);
+        console.log('  - Document Type Code:', firstDocument.documentTypeCode);
+        console.log('  - Document Type Name:', firstDocument.documentTypeName);
+        console.log('  - Document Issue Date:', firstDocument.documentIssueDate);
+        
+        // Use documentIssueDate directly without any format conversion
+        const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
+        
+        const trackingPayload = {
+          abbTrackingId: firstDocument.trackingId,
+          addNo: firstDocument.documentNumber,
+          invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
+          abbDate: abbDate // Use documentIssueDate directly from status response
+        };
+        
+        console.log('📤 Tracking Request:');
+        console.log('  - URL: /abb/add-tracking (via ConDoc backend)');
+        console.log('  - ABB Tracking ID:', trackingPayload.abbTrackingId);
+        console.log('  - Add No:', trackingPayload.addNo);
+        console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
+        console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
+        console.log('\n📦 Tracking Payload:');
+        console.log(JSON.stringify(trackingPayload, null, 2));
+        
+        const trackingResponse = await apiService.addABBTracking(trackingPayload);
+        
+        console.log('📥 Tracking Response:');
+        console.log('  - Status:', trackingResponse.status || 'SUCCESS');
+        console.log('  - Full Response:', trackingResponse);
+        
+        // Lock document after successful tracking
+        console.log('🔒 Locking document after successful ABB submission');
+        setHasSuccessfulSend(true);
+        setIsDocumentLocked(true);
+        
+        // Show success message
+        alert('บันทึกและส่งข้อมูลสำเร็จ\n\nเอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว');
+      } else {
+        console.log('\n⚠️ No documents found in status response, skipping ABB Tracking step');
+      }
+      
+      console.log('\n=====================================');
+      console.log('✅ SUCCESS: All steps completed!');
+      console.log('=====================================');
       
     } catch (error) {
-      console.error('Failed to send data to ABB:', error);
-      console.error('Error details:', {
-        message: error.message || 'Unknown error',
-        response: error.response?.data || 'No response data'
-      });
+      console.log('\n=====================================');
+      console.log('❌ ERROR: Failed to send data to ABB');
+      console.log('=====================================');
+      console.error('🔴 Error Object:', error);
+      console.error('🔴 Error Message:', error.message || 'Unknown error');
+      console.error('🔴 Error Stack:', error.stack);
+      
+      if (error.response) {
+        console.error('🔴 HTTP Error Response:');
+        console.error('  - Status:', error.response.status);
+        console.error('  - Status Text:', error.response.statusText);
+        console.error('  - Headers:', error.response.headers);
+        console.error('  - Data:', error.response.data);
+      } else if (error.request) {
+        console.error('🔴 Network Error - No response received');
+        console.error('  - Request:', error.request);
+      }
+      
+      console.log('=====================================');
       
       // Reset authentication state on error
       setIsAuthenticating(false);
@@ -1301,6 +1660,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   };
 
   const handleDataChange = (itemId: number, field: string, newValue: any, lineItemId?: number) => {
+    // Block changes if document is locked
+    if (isDocumentLocked) {
+      console.log('Document is locked, changes not allowed');
+      return;
+    }
+    
     if (!isDirty) {
       setIsDirty(true);
     }
@@ -1332,18 +1697,31 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   };
 
   const handleSave = async () => {
+      console.log('\n🎯 ============ START: handleSave ============');
+      console.log('📊 Current State:');
+      console.log('  - Is External User:', isExternalUser);
+      console.log('  - Has Successful Send:', hasSuccessfulSend);
+      console.log('  - Is Document Locked:', isDocumentLocked);
+      console.log('  - Is Dirty:', isDirty);
+      console.log('  - Doc Code:', docCode);
+      console.log('  - Server Key:', serverKey ? 'SET' : 'NOT SET');
+      console.log('  - User Seller ID:', user.sellerId);
+      
       // Check if external user already sent successfully (just show alert, don't block)
       if (isExternalUser && hasSuccessfulSend) {
+          console.log('⚠️ Document already sent, blocking duplicate submission');
           alert('ข้อมูลถูกส่งไปแล้ว ไม่สามารถส่งซ้ำได้');
           return;
       }
       
       // Validation for external users
       if (isExternalUser && (!docCode.trim() || !serverKey.trim())) {
+          console.log('⚠️ Missing required fields for external user');
           alert('กรุณากรอก Doc Code และ Server Key ให้ครบถ้วน');
           return;
       }
       
+      console.log('✅ Validation passed, starting save process...');
       setSaveStatus('saving');
       
       try {
@@ -1356,20 +1734,29 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
               })()
               : scannedData.map(({ id, ...rest }) => rest);
           
+          console.log('📝 Data to save (cleaned):', JSON.stringify(dataToSave, null, 2));
+          
           // Save to backend
+          console.log('💾 Saving OCR results to backend...');
           await apiService.updateDocumentOcrResults(document.documentId, dataToSave);
+          console.log('✅ OCR results saved successfully');
           
           // For external users, send data to ABB
           if (isExternalUser) {
+              console.log('🌐 External user detected, initiating ABB submission...');
               await handleSendToABB(dataToSave);
               
-              // Mark as successfully sent
+              // Mark as successfully sent and lock document
+              console.log('🔒 Locking document after successful ABB submission');
               setHasSuccessfulSend(true);
+              setIsDocumentLocked(true);
               
               // Show success message and redirect
-              alert('บันทึกและส่งข้อมูลสำเร็จ');
+              console.log('✅ All processes completed successfully!');
+              alert('บันทึกและส่งข้อมูลสำเร็จ ระบบได้ล็อคเอกสารเรียบร้อยแล้ว');
               
               // Go back to project page
+              console.log('🔙 Redirecting to project page in 1 second...');
               setTimeout(() => {
                   onBack();
               }, 1000);
@@ -1466,7 +1853,14 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         {/* External Integration Fields for sellerId users */}
         {isExternalUser && (
           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-            <h3 className="text-lg font-semibold mb-4">ข้อมูลเพิ่มเติม</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">ข้อมูลเพิ่มเติม</h3>
+              {isDocumentLocked && (
+                <span className="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-medium">
+                  🔒 เอกสารถูกล็อค
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Doc Code</label>
@@ -1474,7 +1868,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                   type="text"
                   value={docCode}
                   onChange={(e) => setDocCode(e.target.value)}
-                  disabled={hasSuccessfulSend}
+                  disabled={hasSuccessfulSend || isDocumentLocked}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   placeholder="กรอก Doc Code"
                 />
@@ -1485,7 +1879,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                   type="text"
                   value={serverKey}
                   onChange={(e) => setServerKey(e.target.value)}
-                  disabled={hasSuccessfulSend}
+                  disabled={hasSuccessfulSend || isDocumentLocked}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
                   placeholder="กรอก Server Key"
                 />
@@ -1505,7 +1899,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
       <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
         <button
           onClick={handleSave}
-          disabled={saveStatus === 'saving' || isAuthenticating || (!isExternalUser && !isDirty)}
+          disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || (!isExternalUser && !isDirty)}
           className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
         >
           {saveStatus === 'saving' ? (
@@ -1513,6 +1907,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
               <SpinnerIcon />
               <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
             </>
+          ) : isDocumentLocked ? (
+            '🔒 เอกสารถูกล็อค'
           ) : isExternalUser ? (
             'บันทึก และ ส่งข้อมูล ABB'
           ) : (
@@ -1549,7 +1945,14 @@ export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ do
     const initialData: Record<string, ScannedDataItem[]> = {};
     const initialNames: Record<string, string> = {};
     documents.forEach(doc => {
-      initialData[doc.name] = doc.scannedData || generateMockScannedData(doc.template);
+      // Check if document has real OCR data
+      if (doc.scannedData && doc.scannedData.length > 0) {
+        // Use existing scanned data
+        initialData[doc.name] = doc.scannedData;
+      } else {
+        // Use mock data for documents without OCR results
+        initialData[doc.name] = generateMockScannedData(doc.template);
+      }
       initialNames[doc.name] = doc.name;
     });
     setScannedDataMap(initialData);
