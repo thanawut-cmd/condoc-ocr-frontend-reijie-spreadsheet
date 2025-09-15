@@ -89,10 +89,16 @@ jobs:
           npm install -g pnpm
           pnpm install
           
-          # Set production environment
+          # Copy production environment file
           echo "🔧 Setting production environment..."
+          if [ -f ".env.production" ]; then
+            cp .env.production .env
+            echo "✅ Using .env.production"
+          else
+            echo "VITE_API_BASE_URL=https://api.condoc.ai" > .env
+            echo "✅ Created .env with production API URL"
+          fi
           export NODE_ENV=production
-          export VITE_API_BASE_URL=https://api.condoc.ai
           
           # Build the frontend
           echo "🔨 Building frontend..."
