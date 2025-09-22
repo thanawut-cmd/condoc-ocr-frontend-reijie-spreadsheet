@@ -16,12 +16,20 @@ interface HeaderProps {
 }
 
 const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, canGoBack = true, t }) => {
-  // Debug: Log user data
-  console.log('Header component - user data:', user);
-  console.log('Header component - sellerId:', user?.sellerId);
+  // Check if user logged in via external token (not just sellerId existence)
+  const hasExternalToken = !!localStorage.getItem('externalToken');
   
-  // For external users (users with sellerId), hide credits but show navigation
-  const isExternalUser = !!user?.sellerId;
+  // Debug: Log user data
+  console.log('=== Header Component Debug ===');
+  console.log('User object:', user);
+  console.log('User sellerId:', user?.sellerId);
+  console.log('Type of sellerId:', typeof user?.sellerId);
+  console.log('Has external token in localStorage:', hasExternalToken);
+  console.log('Is external user?:', hasExternalToken);
+  console.log('==============================');
+  
+  // For external users (users who logged in via external token), hide credits but show navigation
+  const isExternalUser = hasExternalToken;
   
   // Determine if user profile should be shown
   const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
