@@ -1261,7 +1261,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   const [hasSuccessfulSend, setHasSuccessfulSend] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isDocumentLocked, setIsDocumentLocked] = useState(false);
-  const isExternalUser = !!user.sellerId;
+  // Debug user object
+  // Check if user logged in via external token (not just sellerId existence)
+  const hasExternalToken = !!localStorage.getItem('externalToken');
+  
+  console.log('=== EditDocumentPage Debug ===');
+  console.log('User object:', user);
+  console.log('User sellerId:', user?.sellerId);
+  console.log('Type of sellerId:', typeof user?.sellerId);
+  console.log('Has external token in localStorage:', hasExternalToken);
+  console.log('Is external user?:', hasExternalToken);
+  console.log('==============================');
+  
+  const isExternalUser = hasExternalToken;
   
   useEffect(() => {
     // Load OCR results from API

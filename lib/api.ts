@@ -26,7 +26,7 @@ class ApiService {
   constructor() {
     this.client = axios.create({
       baseURL: API_BASE_URL,
-      timeout: 10000,
+      timeout: 0, // No global timeout - let individual requests set their own timeout
       withCredentials: true,
     });
 
@@ -176,9 +176,10 @@ class ApiService {
       headers: {
         'Content-Type': 'multipart/form-data'
       },
-      // Increase timeout for OCR operations to 5 minutes (300 seconds)
+      // Increase timeout for OCR operations to 65 minutes (3900 seconds)
       // OCR processing can take time, especially for large files or multi-page PDFs
-      timeout: 300000
+      // Backend timeout is 60 minutes, so we set frontend to 65 minutes to avoid race condition
+      timeout: 3900000
     });
     return response.data;
   }
