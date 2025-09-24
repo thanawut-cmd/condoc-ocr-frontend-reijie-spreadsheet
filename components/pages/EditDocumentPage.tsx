@@ -502,7 +502,7 @@ const ScannedDataForm: React.FC<{
                 {/* Main fields */}
                 <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
                     <h3 className="text-lg font-semibold text-gray-900 mb-6">Document Information</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 gap-y-4">
                         {mainFields.map(field => renderField(field))}
                     </div>
                 </div>
@@ -553,460 +553,95 @@ const ScannedDataForm: React.FC<{
         );
     }
 
-    // Multiple items - display as a table
-    // Get all unique field names from all items (excluding id and lineItems)
-    // Include ALL fields even if they are null or undefined
-    const allFields = new Set<string>();
-    data.forEach(item => {
-        Object.keys(item).forEach(key => {
-            if (key !== 'id' && key !== 'lineItems') {
-                allFields.add(key);
-            }
-        });
-    });
-    const headers = Array.from(allFields);
-
+    // Multiple items - display each as separate card
     return (
-        <div className="space-y-4">
-            <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xl font-bold text-gray-800">{t('editDocPage.infoScannedByAI')}</h3>
-                <span className="text-sm text-gray-500">
-                    {data.length} {data.length === 1 ? 'item' : 'items'}
-                </span>
-            </div>
-            
-            {/* Desktop: Table view */}
-            <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-x-auto">
-                <table className="w-full text-base">
-                    <thead className="bg-gray-50">
-                        <tr>
-                            <th className="p-3 font-semibold text-gray-500 text-left border-b border-r border-gray-300 sticky left-0 bg-gray-50">
-                                #
-                            </th>
-                            {headers.map(header => {
-                                
-                                return (
-                                    <th key={header} className="p-3 font-semibold text-gray-600 text-left border-b border-r last:border-r-0 border-gray-300 whitespace-nowrap">
-                                        {header}
-                                    </th>
-                                );
-                            })}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {data.map((item, index) => (
-                            <tr key={item.id} className="border-t border-gray-200 hover:bg-gray-50">
-                                <td className="p-3 border-r border-gray-200 font-medium text-gray-600 sticky left-0 bg-white">
-                                    {index + 1}
-                                </td>
-                                {headers.map(header => (
-                                    <td key={`${item.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
-                                        <EditableField
-                                            fieldId={`table-${item.id}-${header}`}
-                                            value={item[header] || ''}
-                                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
-                                        />
-                                    </td>
-                                ))}
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-            
-            {/* Mobile: Card view */}
-            <div className="md:hidden space-y-4">
-                {data.map((item, index) => (
-                    <div key={item.id} className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
-                        <div className="font-semibold text-gray-700 text-lg">Item {index + 1}</div>
-                        {headers.map(header => {
-                            
-                            return (
-                                <div key={`${item.id}-${header}`}>
-                                    <label className="block text-sm font-medium text-gray-600 mb-1">
-                                        {header}
-                                    </label>
-                                    <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                        <EditableField
-                                            fieldId={`mobile-${item.id}-${header}`}
-                                            value={item[header] || ''}
-                                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
-                                        />
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                ))}
-            </div>
-
-            {/* Items table for each main item */}
+        <div className="space-y-8">
             {data.map((item, index) => {
-                const items = item.Items;
-                if (!items || !Array.isArray(items) || items.length === 0) return null;
+                const mainFields = Object.keys(item).filter(key => 
+                    key !== 'id' && 
+                    key !== 'lineItems'
+                );
+                const lineItems = item.lineItems || [];
+                const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
 
                 return (
-                    <div key={`items-table-${item.id}`} className="space-y-3">
-                        <h4 className="text-lg font-semibold text-gray-700 px-1">
-                            เอกสาร {index + 1} - รายการสินค้า ({items.length} รายการ)
-                        </h4>
+                    <div key={item.id} className="border border-gray-200 rounded-lg overflow-hidden">
+                        {/* Document Header */}
+                        <div className="bg-gray-50 px-6 py-3 border-b border-gray-200">
+                            <h4 className="text-lg font-semibold text-gray-800">Document {index + 1}</h4>
+                        </div>
                         
-                        {/* Desktop: Items table */}
-                        <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-hidden">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
-                                    <thead className="bg-gray-50 border-b border-gray-300">
-                                        <tr>
-                                            <th className="p-3 font-medium text-gray-700 text-left w-12">#</th>
-                                            <th className="p-3 font-medium text-gray-700 text-left w-32">รหัสสินค้า</th>
-                                            <th className="p-3 font-medium text-gray-700 text-left min-w-[300px]">ชื่อสินค้า</th>
-                                            <th className="p-3 font-medium text-gray-700 text-center w-20">จำนวน</th>
-                                            <th className="p-3 font-medium text-gray-700 text-center w-16">หน่วย</th>
-                                            <th className="p-3 font-medium text-gray-700 text-right w-32">ราคาต่อหน่วย</th>
-                                            <th className="p-3 font-medium text-gray-700 text-right w-32 font-semibold">รวมเป็นเงิน</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-200">
-                                        {items.map((itemData, itemIdx) => (
-                                            <tr key={itemIdx} className="hover:bg-gray-50 transition-colors">
-                                                <td className="p-3 text-gray-600 text-center">{itemIdx + 1}</td>
-                                                <td className="p-0">
-                                                    <EditableField
-                                                        fieldId={`items-code-${item.id}-${itemIdx}`}
-                                                        value={itemData.ItemCode || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], ItemCode: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className="p-0">
-                                                    <EditableField
-                                                        fieldId={`items-name-${item.id}-${itemIdx}`}
-                                                        value={itemData.ItemName || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], ItemName: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className="p-0 text-center">
-                                                    <EditableField
-                                                        fieldId={`items-qty-${item.id}-${itemIdx}`}
-                                                        value={itemData.Quantity || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], Quantity: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className="p-0 text-center">
-                                                    <EditableField
-                                                        fieldId={`items-unit-${item.id}-${itemIdx}`}
-                                                        value={itemData.Unit || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], Unit: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className="p-0 text-right">
-                                                    <EditableField
-                                                        fieldId={`items-price-${item.id}-${itemIdx}`}
-                                                        value={itemData.UnitPrice || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], UnitPrice: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                                <td className="p-0 text-right font-semibold">
-                                                    <EditableField
-                                                        fieldId={`items-amount-${item.id}-${itemIdx}`}
-                                                        value={itemData.Amount || ''}
-                                                        onChange={(newValue) => {
-                                                            const newItems = [...items];
-                                                            newItems[itemIdx] = { ...newItems[itemIdx], Amount: newValue };
-                                                            onDataChange(item.id, 'Items', newItems);
-                                                        }}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                        {/* Main Fields */}
+                        <div className="p-6 bg-white">
+                            <div className="grid grid-cols-1 gap-y-4">
+                                {mainFields.map(field => (
+                                    <div key={`field-${item.id}-${field}`}>
+                                        <label className="block text-sm font-medium text-gray-600 mb-1.5">
+                                            {field}
+                                        </label>
+                                        <div className="bg-gray-50 border border-gray-200 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
+                                            <EditableField
+                                                key={`editable-${item.id}-${field}`}
+                                                fieldId={`${item.id}-${field}`}
+                                                value={item[field]}
+                                                onChange={(newValue) => onDataChange(item.id, field, newValue)}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         </div>
 
-                        {/* Mobile: Items card view */}
-                        <div className="md:hidden space-y-3">
-                            {items.map((itemData, itemIdx) => (
-                                <div key={itemIdx} className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
-                                    <div className="font-semibold text-gray-700">รายการที่ {itemIdx + 1}</div>
-                                    
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-600 mb-1">รหัสสินค้า</label>
-                                        <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                            <EditableField
-                                                fieldId={`mobile-items-code-${item.id}-${itemIdx}`}
-                                                value={itemData.ItemCode || ''}
-                                                onChange={(newValue) => {
-                                                    const newItems = [...items];
-                                                    newItems[itemIdx] = { ...newItems[itemIdx], ItemCode: newValue };
-                                                    onDataChange(item.id, 'Items', newItems);
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-600 mb-1">ชื่อสินค้า</label>
-                                        <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                            <EditableField
-                                                fieldId={`mobile-items-name-${item.id}-${itemIdx}`}
-                                                value={itemData.ItemName || ''}
-                                                onChange={(newValue) => {
-                                                    const newItems = [...items];
-                                                    newItems[itemIdx] = { ...newItems[itemIdx], ItemName: newValue };
-                                                    onDataChange(item.id, 'Items', newItems);
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-600 mb-1">จำนวน</label>
-                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                                <EditableField
-                                                    fieldId={`mobile-items-qty-${item.id}-${itemIdx}`}
-                                                    value={itemData.Quantity || ''}
-                                                    onChange={(newValue) => {
-                                                        const newItems = [...items];
-                                                        newItems[itemIdx] = { ...newItems[itemIdx], Quantity: newValue };
-                                                        onDataChange(item.id, 'Items', newItems);
-                                                    }}
-                                                />
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-600 mb-1">หน่วย</label>
-                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                                <EditableField
-                                                    fieldId={`mobile-items-unit-${item.id}-${itemIdx}`}
-                                                    value={itemData.Unit || ''}
-                                                    onChange={(newValue) => {
-                                                        const newItems = [...items];
-                                                        newItems[itemIdx] = { ...newItems[itemIdx], Unit: newValue };
-                                                        onDataChange(item.id, 'Items', newItems);
-                                                    }}
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-600 mb-1">ราคาต่อหน่วย</label>
-                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                                <EditableField
-                                                    fieldId={`mobile-items-price-${item.id}-${itemIdx}`}
-                                                    value={itemData.UnitPrice || ''}
-                                                    onChange={(newValue) => {
-                                                        const newItems = [...items];
-                                                        newItems[itemIdx] = { ...newItems[itemIdx], UnitPrice: newValue };
-                                                        onDataChange(item.id, 'Items', newItems);
-                                                    }}
-                                                />
-                                            </div>
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-600 mb-1 font-semibold">รวมเป็นเงิน</label>
-                                            <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-                                                <EditableField
-                                                    fieldId={`mobile-items-amount-${item.id}-${itemIdx}`}
-                                                    value={itemData.Amount || ''}
-                                                    onChange={(newValue) => {
-                                                        const newItems = [...items];
-                                                        newItems[itemIdx] = { ...newItems[itemIdx], Amount: newValue };
-                                                        onDataChange(item.id, 'Items', newItems);
-                                                    }}
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
+                        {/* Line Items Table */}
+                        {lineItems.length > 0 && (
+                            <div className="border-t border-gray-200">
+                                <div className="px-6 py-4 bg-gray-50">
+                                    <h5 className="font-semibold text-gray-700">Line Items ({lineItems.length})</h5>
                                 </div>
-                            ))}
-                        </div>
-                    </div>
-                );
-            })}
-
-            {/* Line items for each main item */}
-            {data.map((item, index) => {
-                const lineItems = item.lineItems || [];
-                if (lineItems.length === 0) return null;
-
-                const lineItemHeaders = Object.keys(lineItems[0]).filter(key => key !== 'id');
-
-                return (
-                    <div key={`lineItems-${item.id}`} className="space-y-3">
-                        <h4 className="text-lg font-semibold text-gray-700 px-1">
-                            Item {index + 1} - Line Items
-                        </h4>
-                        {/* Desktop: Enhanced table view with sticky columns and better styling */}
-                        <div className="hidden md:block bg-white border border-gray-300 rounded-lg overflow-hidden">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-base">
-                                    <thead className="bg-gray-50 border-b border-gray-300">
-                                        <tr>
-                                            {lineItemHeaders.map((header, idx) => {
-                                                const isItemColumn = header === 'productionName' || header === 'Item' || header === 'รายการ' || header === 'ชื่อสินค้า';
-                                                const isQtyColumn = header === 'billedQuantity' || header === 'Qty' || header === 'จำนวน';
-                                                const isPriceColumn = header === 'unitPrice' || header === 'Price' || header === 'ราคา';
-                                                const isTotalColumn = header === 'netLineIncludingTax' || header === 'Total' || header === 'รวม';
-                                                
-                                                return (
-                                                    <th key={header} className={`p-3 font-medium text-gray-700 text-left whitespace-nowrap ${
-                                                        idx === 0 ? 'sticky left-0 bg-gray-50 z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]' : ''
-                                                    } ${
-                                                        isItemColumn ? 'min-w-[250px]' : 
-                                                        isQtyColumn ? 'w-24 text-center' :
-                                                        isPriceColumn ? 'w-36 text-right' :
-                                                        isTotalColumn ? 'w-36 text-right font-semibold' : 'min-w-[150px]'
-                                                    }`}>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead className="bg-white">
+                                            <tr>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                                    #
+                                                </th>
+                                                {lineItemHeaders.map(header => (
+                                                    <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                         {header}
                                                     </th>
-                                                );
-                                            })}
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-200">
-                                        {lineItems.map((lineItem, rowIdx) => (
-                                            <tr key={lineItem.id} className="hover:bg-gray-50 transition-colors">
-                                                {lineItemHeaders.map((header, colIdx) => {
-                                                    const isQtyColumn = header === 'billedQuantity' || header === 'Qty' || header === 'จำนวน';
-                                                    const isPriceColumn = header === 'unitPrice' || header === 'Price' || header === 'ราคา';
-                                                    const isTotalColumn = header === 'netLineIncludingTax' || header === 'Total' || header === 'รวม';
-                                                    
-                                                    return (
-                                                        <td key={`${lineItem.id}-${header}`} className={`p-0 ${
-                                                            colIdx === 0 ? 'sticky left-0 bg-white z-10 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]' : ''
-                                                        } ${
-                                                            isQtyColumn ? 'text-center' :
-                                                            isPriceColumn || isTotalColumn ? 'text-right' : ''
-                                                        }`}>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {lineItems.map((lineItem, idx) => (
+                                                <tr key={lineItem.id || idx} className="hover:bg-gray-50">
+                                                    <td className="px-4 py-3 text-gray-500 font-medium">
+                                                        {idx + 1}
+                                                    </td>
+                                                    {lineItemHeaders.map(header => (
+                                                        <td key={`${lineItem.id}-${header}`} className="px-4 py-3">
                                                             <EditableField
-                                                                fieldId={`desktop-line-${lineItem.id}-${header}`}
-                                                                value={lineItem[header] || ''}
+                                                                fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                                value={lineItem[header]}
                                                                 onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
                                                             />
                                                         </td>
-                                                    );
-                                                })}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                    {/* Add totals row if applicable */}
-                                    {lineItems.length > 0 && lineItemHeaders.some(h => h === 'Total' || h === 'รวม') && (
-                                        <tfoot className="border-t-2 border-gray-300">
-                                            <tr className="bg-gray-50">
-                                                <td colSpan={lineItemHeaders.length - 1} className="p-3 text-right font-semibold text-gray-700">
-                                                    รวมทั้งหมด:
-                                                </td>
-                                                <td className="p-3 text-right font-bold text-lg text-gray-900">
-                                                    {lineItems.reduce((sum, item) => {
-                                                        const total = parseFloat((item['Total'] || item['รวม'] || '0').toString().replace(/,/g, ''));
-                                                        return sum + (isNaN(total) ? 0 : total);
-                                                    }, 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-                                    )}
-                                </table>
-                            </div>
-                        </div>
-                        
-                        {/* Mobile: Enhanced expandable accordion view */}
-                        <div className="md:hidden space-y-2">
-                            {lineItems.map((lineItem, lineIndex) => {
-                                const itemName = lineItem['Item'] || lineItem['รายการ'] || lineItem['ชื่อสินค้า'] || `รายการที่ ${lineIndex + 1}`;
-                                const qty = lineItem['Qty'] || lineItem['จำนวน'];
-                                const price = lineItem['Price'] || lineItem['ราคา'];
-                                const total = lineItem['Total'] || lineItem['รวม'];
-                                
-                                return (
-                                    <details key={lineItem.id} className="group">
-                                        <summary className="bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors list-none">
-                                            <div className="flex items-center justify-between">
-                                                <div className="flex-1">
-                                                    <div className="font-medium text-gray-900">
-                                                        {itemName}
-                                                    </div>
-                                                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-gray-600">
-                                                        {qty && (
-                                                            <span>จำนวน: <span className="font-medium">{qty}</span></span>
-                                                        )}
-                                                        {price && (
-                                                            <span>ราคา: <span className="font-medium">{price}</span></span>
-                                                        )}
-                                                        {total && (
-                                                            <span className="font-semibold text-gray-800">รวม: {total}</span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform ml-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                                                </svg>
-                                            </div>
-                                        </summary>
-                                        <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-4">
-                                            {lineItemHeaders.map((header, index) => {
-                                                return (
-                                                <div key={`${lineItem.id}-${header}`} className="mb-3 last:mb-0">
-                                                    <label className="block text-sm font-medium text-gray-600 mb-1">
-                                                        {header}
-                                                    </label>
-                                                    <div className="bg-white border border-gray-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
-                                                        <EditableField
-                                                            fieldId={`mobile-line-${lineItem.id}-${header}`}
-                                                            value={lineItem[header] || ''}
-                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                        />
-                                                    </div>
-                                                </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </details>
-                                );
-                            })}
-                            {/* Mobile totals */}
-                            {lineItems.length > 0 && lineItemHeaders.some(h => h === 'Total' || h === 'รวม') && (
-                                <div className="bg-gray-100 border border-gray-300 rounded-lg p-4 mt-4">
-                                    <div className="flex justify-between items-center">
-                                        <span className="font-semibold text-gray-700">รวมทั้งหมด:</span>
-                                        <span className="font-bold text-lg text-gray-900">
-                                            {lineItems.reduce((sum, item) => {
-                                                const total = parseFloat((item['Total'] || item['รวม'] || '0').toString().replace(/,/g, ''));
-                                                return sum + (isNaN(total) ? 0 : total);
-                                            }, 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        </span>
-                                    </div>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
                                 </div>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
                 );
             })}
         </div>
     );
 };
+
+
 
 
 // SpinnerIcon component for save button
@@ -1650,7 +1285,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Doc Code</label>
                 <input
