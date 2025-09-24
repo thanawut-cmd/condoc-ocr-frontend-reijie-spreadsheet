@@ -35,7 +35,7 @@ const formatDate = (date: Date): string => {
     return `${day}/${month}/${year} - ${hours}:${minutes}`;
 };
 
-// Transform real OCR data to UI format
+// Transform real OCR data to UI format - Dynamic version
 const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
     console.log('🔄 Transforming OCR data to UI format:', ocrData);
     
@@ -44,115 +44,20 @@ const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
         return [];
     }
     
-    // Convert lineItems from OCR format to UI format
-    const transformLineItems = (lineItems: any[]): any[] => {
-        if (!Array.isArray(lineItems)) return [];
-        
-        return lineItems.map((item, index) => ({
+    // Handle lineItems separately if they exist
+    const lineItems = ocrData.lineItems || ocrData.LineItems || [];
+    const transformedLineItems = Array.isArray(lineItems) 
+        ? lineItems.map((item, index) => ({
             id: index + 1,
-            itemNo: item.itemNo || (index + 1),
-            vatType: item.vatType || '-',
-            unitCode: item.unitCode || 'unit',
-            unitPrice: item.unitPrice || 0,
-            productionName: item.productionName || item.productName || '-',
-            billedQuantity: item.billedQuantity || item.quantity || 0,
-            netLineTotalAmount: item.netLineTotalAmount || item.totalAmount || 0,
-            lineTaxAmount: item.lineTaxAmount || item.taxAmount || 0,
-            netLineIncludingTax: item.netLineIncludingTax || item.totalIncludingTax || 0
-        }));
-    };
+            ...item  // Keep all original fields from line item
+          }))
+        : [];
     
-    // Transform main document data
+    // Create a new object with all fields from ocrData
     const transformedData: ScannedDataItem = {
         id: 1,
-        // Document basic info
-        docType: ocrData.docType || '',
-        docTypeCode: ocrData.docTypeCode || '',
-        docName: ocrData.docName || '',
-        docID: ocrData.docID || '',
-        token: ocrData.token || '',
-        
-        // Date and time
-        issuedDateTime: ocrData.issuedDateTime || '',
-        createDateTime: ocrData.createDateTime || '',
-        deliveryDateTime: ocrData.deliveryDateTime || '',
-        
-        // Amounts
-        lineTotalAmount: ocrData.lineTotalAmount || 0,
-        taxBasisFRE: ocrData.taxBasisFRE || 0,
-        taxBasisVAT0: ocrData.taxBasisVAT0 || 0,
-        taxBasisVAT7: ocrData.taxBasisVAT7 || 0,
-        taxCalculateRate7: ocrData.taxCalculateRate7 || 0,
-        topUpDiscount: ocrData.topUpDiscount || 0,
-        totalBillDiscount: ocrData.totalBillDiscount || 0,
-        totalBillCharge: ocrData.totalBillCharge || 0,
-        totalTaxBasisAmount: ocrData.totalTaxBasisAmount || 0,
-        netTaxTotalAmount: ocrData.netTaxTotalAmount || 0,
-        grandTotalAmount: ocrData.grandTotalAmount || 0,
-        currencyCode: ocrData.currencyCode || 'THB',
-        
-        // Buyer info
-        buyerType: ocrData.buyerType || '',
-        buyerTaxID: ocrData.buyerTaxID || '',
-        buyerCode: ocrData.buyerCode || '',
-        buyerName: ocrData.buyerName || '',
-        buyerBranch: ocrData.buyerBranch || '',
-        buyerAddress: ocrData.buyerAddress || '',
-        buyerAddress2: ocrData.buyerAddress2 || '',
-        buyerPostcode: ocrData.buyerPostcode || '',
-        buyerEmail: ocrData.buyerEmail || '',
-        buyerTelephone: ocrData.buyerTelephone || '',
-        buyerCountryID: ocrData.buyerCountryID || '',
-        
-        // Seller info
-        sellerType: ocrData.sellerType || '',
-        sellerTaxID: ocrData.sellerTaxID || '',
-        sellerName: ocrData.sellerName || '',
-        sellerBranch: ocrData.sellerBranch || '',
-        sellerAddress: ocrData.sellerAddress || '',
-        sellerAddress2: ocrData.sellerAddress2 || '',
-        sellerPostcode: ocrData.sellerPostcode || '',
-        sellerCountryID: ocrData.sellerCountryID || '',
-        sellerTelephone: ocrData.sellerTelephone || '',
-        
-        // Location details
-        buildNumber: ocrData.buildNumber || '',
-        buildName: ocrData.buildName || '',
-        soiName: ocrData.soiName || '',
-        village: ocrData.village || '',
-        mooNumber: ocrData.mooNumber || '',
-        streetName: ocrData.streetName || '',
-        citySubDivisionID: ocrData.citySubDivisionID || '',
-        cityID: ocrData.cityID || '',
-        countrySubDivisionID: ocrData.countrySubDivisionID || '',
-        
-        // Sale info
-        saleCode: ocrData.saleCode || '',
-        saleName: ocrData.saleName || '',
-        posID: ocrData.posID || '',
-        
-        // Additional info
-        purposeCode: ocrData.purposeCode || '',
-        purpose: ocrData.purpose || '',
-        refDocID: ocrData.refDocID || '',
-        refDocIssuedDate: ocrData.refDocIssuedDate || '',
-        refDocTypeCode: ocrData.refDocTypeCode || '',
-        dueDateTime: ocrData.dueDateTime || '',
-        paymentCondition: ocrData.paymentCondition || '',
-        
-        // Additional fields
-        additional1: ocrData.additional1 || '',
-        additional2: ocrData.additional2 || '',
-        additional3: ocrData.additional3 || '',
-        additional4: ocrData.additional4 || '',
-        additional5: ocrData.additional5 || '',
-        
-        // Notes
-        noteSubject: ocrData.noteSubject || '',
-        noteContent: ocrData.noteContent || '',
-        
-        // Line items
-        lineItems: transformLineItems(ocrData.lineItems || [])
+        ...ocrData,  // Include ALL fields from the original data
+        lineItems: transformedLineItems  // Override lineItems with transformed version
     };
     
     console.log('✅ Transformed data:', transformedData);
@@ -558,183 +463,92 @@ const ScannedDataForm: React.FC<{
         );
     }
 
-    // If there's only one item, render it as before
+    // Simple rendering without categorization
     if (data.length === 1) {
         const item = data[0];
-        // Include ALL fields even if they are null or undefined
+        // Get all fields except id and lineItems
         const mainFields = Object.keys(item).filter(key => 
             key !== 'id' && 
             key !== 'lineItems'
         );
         const lineItems = item.lineItems || [];
 
-        // Thai labels for better UX
-        const fieldLabels: Record<string, string> = {
-            'docID': 'รหัสเอกสาร',
-            'docName': 'ชื่อเอกสาร', 
-            'docType': 'ประเภทเอกสาร',
-            'docTypeCode': 'รหัสประเภทเอกสาร',
-            'issuedDateTime': 'วันที่ออกเอกสาร',
-            'buyerName': 'ชื่อผู้ซื้อ',
-            'buyerType': 'ประเภทผู้ซื้อ',
-            'buyerTaxID': 'เลขประจำตัวผู้เสียภาษี (ผู้ซื้อ)',
-            'buyerAddress': 'ที่อยู่ผู้ซื้อ',
-            'buyerPostcode': 'รหัสไปรษณีย์ผู้ซื้อ',
-            'buyerCountryID': 'รหัสประเทศผู้ซื้อ',
-            'sellerName': 'ชื่อผู้ขาย',
-            'sellerType': 'ประเภทผู้ขาย',
-            'sellerTaxID': 'เลขประจำตัวผู้เสียภาษี (ผู้ขาย)',
-            'sellerAddress': 'ที่อยู่ผู้ขาย',
-            'sellerPostcode': 'รหัสไปรษณีย์ผู้ขาย',
-            'sellerCountryID': 'รหัสประเทศผู้ขาย',
-            'sellerBranch': 'สาขาผู้ขาย',
-            'cityID': 'รหัสเมือง',
-            'citySubDivisionID': 'รหัสเขต/อำเภอ',
-            'countrySubDivisionID': 'รหัสจังหวัด',
-            'streetName': 'ชื่อถนน',
-            'buildName': 'ชื่ออาคาร',
-            'buildNumber': 'เลขที่',
-            'soiName': 'ซอย',
-            'lineTotalAmount': 'ยอดรวมสินค้า',
-            'grandTotalAmount': 'ยอดรวมทั้งหมด',
-            'totalBillCharge': 'ค่าบริการรวม',
-            'totalBillDiscount': 'ส่วนลดรวม',
-            'totalTaxBasisAmount': 'ฐานภาษีรวม',
-            'netTaxTotalAmount': 'ภาษีรวม',
-            'taxBasisFRE': 'ฐานภาษี (ยกเว้น)',
-            'taxBasisVAT0': 'ฐานภาษี (อัตรา 0%)',
-            'taxBasisVAT7': 'ฐานภาษี (อัตรา 7%)',
-            'taxCalculateRate7': 'ภาษี 7%',
-            'currencyCode': 'รหัสสกุลเงิน'
-        };
-
-        const renderField = (header: string) => {
-            // For product arrays, show count in label
-            const fieldValue = item[header];
-            const isProductArray = Array.isArray(fieldValue) && fieldValue.length > 0 && 
-                typeof fieldValue[0] === 'object' && 
-                (fieldValue[0].hasOwnProperty('Name') || fieldValue[0].hasOwnProperty('name') ||
-                 fieldValue[0].hasOwnProperty('ชื่อสินค้า') || fieldValue[0].hasOwnProperty('SAMPLE') || 
-                 fieldValue[0].hasOwnProperty('รายการ') || fieldValue[0].hasOwnProperty('Item') ||
-                 fieldValue[0].hasOwnProperty('item'));
-                 
-            const labelText = isProductArray ? 
-                `${fieldLabels[header] || header} (${fieldValue.length} รายการ)` : 
-                (fieldLabels[header] || header);
+        const renderField = (fieldName: string) => {
+            const fieldValue = item[fieldName];
+            
+            // Don't skip any fields - show all of them
             
             return (
-                <div key={`field-${item.id}-${header}`}>
-                    <label className="block text-sm font-medium text-gray-500 mb-1">
-                        {labelText}
+                <div key={`field-${item.id}-${fieldName}`}>
+                    <label className="block text-sm font-medium text-gray-600 mb-1.5">
+                        {fieldName}
                     </label>
-                    <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
+                    <div className="bg-gray-50 border border-gray-200 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
                         <EditableField
-                            key={`editable-${item.id}-${header}`}
-                            fieldId={`${item.id}-${header}`}
-                            value={item[header]}
-                            onChange={(newValue) => onDataChange(item.id, header, newValue)}
+                            key={`editable-${item.id}-${fieldName}`}
+                            fieldId={`${item.id}-${fieldName}`}
+                            value={fieldValue}
+                            onChange={(newValue) => onDataChange(item.id, fieldName, newValue)}
                         />
                     </div>
                 </div>
             );
         };
 
-        // Group fields by category for better organization
-        const documentFields = mainFields.filter(field => 
-            ['docID', 'docName', 'docType', 'docTypeCode', 'issuedDateTime'].includes(field)
-        );
-        const buyerFields = mainFields.filter(field => 
-            ['buyerName', 'buyerType', 'buyerTaxID', 'buyerAddress', 'buyerPostcode', 'buyerCountryID'].includes(field)
-        );
-        const sellerFields = mainFields.filter(field => 
-            ['sellerName', 'sellerType', 'sellerTaxID', 'sellerAddress', 'sellerPostcode', 'sellerCountryID', 'sellerBranch'].includes(field)
-        );
-        const locationFields = mainFields.filter(field => 
-            ['cityID', 'citySubDivisionID', 'countrySubDivisionID', 'streetName', 'buildName', 'buildNumber', 'soiName'].includes(field)
-        );
-        const amountFields = mainFields.filter(field => 
-            ['lineTotalAmount', 'grandTotalAmount', 'totalBillCharge', 'totalBillDiscount', 'totalTaxBasisAmount', 'netTaxTotalAmount'].includes(field)
-        );
-        const taxFields = mainFields.filter(field => 
-            ['taxBasisFRE', 'taxBasisVAT0', 'taxBasisVAT7', 'taxCalculateRate7', 'currencyCode'].includes(field)
-        );
-        const otherFields = mainFields.filter(field => 
-            ![...documentFields, ...buyerFields, ...sellerFields, ...locationFields, ...amountFields, ...taxFields].includes(field)
-        );
-
-        const renderSection = (title: string, fields: string[]) => {
-            if (fields.length === 0) return null;
-            return (
-                <div key={title} className="mb-6">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-3 pb-2 border-b border-gray-200">{title}</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {fields.map(renderField)}
-                    </div>
-                </div>
-            );
-        };
-
-        // Define better Thai headers for line items
-        const lineItemFieldMapping: Record<string, string> = {
-            'itemNo': 'ลำดับ',
-            'vatType': 'VAT',
-            'unitCode': 'หน่วย',
-            'unitPrice': 'ราคา/หน่วย',
-            'productionName': 'ชื่อสินค้า',
-            'billedQuantity': 'จำนวน',
-            'netLineTotalAmount': 'รวม (ไม่รวม VAT)',
-            'lineTaxAmount': 'ภาษี',
-            'netLineIncludingTax': 'รวม (รวม VAT)'
-        };
-        
         const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
-        const displayHeaders = lineItemHeaders.map(header => lineItemFieldMapping[header] || header);
         
         return (
-            <div className="space-y-4">
-                {renderSection('รายละเอียดใบเอกสาร', documentFields)}
-                {renderSection('ข้อมูลผู้ซื้อ', buyerFields)}
-                {renderSection('ข้อมูลผู้ขาย', sellerFields)}
-                {renderSection('ข้อมูลสถานที่', locationFields)}
-                {renderSection('ข้อมูลจำนวนเงิน', amountFields)}
-                {renderSection('ข้อมูลภาษี', taxFields)}
-                {renderSection('ข้อมูลอื่นๆ', otherFields)}
+            <div className="space-y-8">
+                {/* Main fields */}
+                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h3 className="text-lg font-semibold text-gray-900 mb-6">Document Information</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {mainFields.map(field => renderField(field))}
+                    </div>
+                </div>
 
+                {/* Line Items Table - Full width on new section */}
                 {lineItems.length > 0 && (
-                    <div className="space-y-3">
-                        <h3 className="text-xl font-bold text-gray-800 px-1">{t('editDocPage.infoScannedByAI')} (Line Items)</h3>
-                        <div className="bg-white border border-gray-300 rounded-lg overflow-hidden">
-                            <table className="w-full text-base">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        {displayHeaders.map((displayHeader, index) => (
-                                            <th key={lineItemHeaders[index]} className="p-3 font-semibold text-gray-500 text-left border-b border-r last:border-r-0 border-gray-300">
-                                                {displayHeader}
+                    <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <h3 className="text-lg font-semibold text-gray-900 mb-6">Line Items ({lineItems.length} items)</h3>
+                        <div className="overflow-hidden rounded-lg border border-gray-200">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                                #
                                             </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {lineItems.map(lineItem => (
-                                        <tr key={lineItem.id} className="border-t border-gray-200">
                                             {lineItemHeaders.map(header => (
-                                                <td key={`${lineItem.id}-${header}`} className="p-0 border-r last:border-r-0 border-gray-200">
-                                                    <EditableField
-                                                        fieldId={`${lineItem.id}-${header}`}
-                                                        value={lineItem[header]}
-                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                    />
-                                                </td>
+                                                <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                    {header}
+                                                </th>
                                             ))}
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="bg-white divide-y divide-gray-200">
+                                        {lineItems.map((lineItem, idx) => (
+                                            <tr key={lineItem.id || idx} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 text-gray-500 font-medium">
+                                                    {idx + 1}
+                                                </td>
+                                                {lineItemHeaders.map(header => (
+                                                    <td key={`${lineItem.id}-${header}`} className="px-4 py-3">
+                                                        <EditableField
+                                                            fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                            value={lineItem[header]}
+                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                        />
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 )}
-
-                {mainFields.slice(3).map(renderField)}
             </div>
         );
     }
@@ -770,22 +584,10 @@ const ScannedDataForm: React.FC<{
                                 #
                             </th>
                             {headers.map(header => {
-                                // Convert field names to Thai labels
-                                const labelMap: Record<string, string> = {
-                                    'VAT(%)': 'ภาษีมูลค่าเพิ่ม (%)',
-                                    'VAT': 'VAT (%)',
-                                    'เงินทอน': 'เงินทอน',
-                                    'ชำระแล้ว': 'ยอดชำระ',
-                                    'รายการสินค้า': 'รายการสินค้า',
-                                    'จำนวนเงินรวม': 'ยอดรวมสุทธิ',
-                                    'จำนวนเงินรวม (รวม VAT)': 'ยอดรวม (รวม VAT)',
-                                    'จำนวนเงินรวม (ก่อน VAT)': 'ยอดรวม (ก่อน VAT)',
-                                };
-                                const displayLabel = labelMap[header] || header;
                                 
                                 return (
                                     <th key={header} className="p-3 font-semibold text-gray-600 text-left border-b border-r last:border-r-0 border-gray-300 whitespace-nowrap">
-                                        {displayLabel}
+                                        {header}
                                     </th>
                                 );
                             })}
@@ -818,23 +620,11 @@ const ScannedDataForm: React.FC<{
                     <div key={item.id} className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
                         <div className="font-semibold text-gray-700 text-lg">Item {index + 1}</div>
                         {headers.map(header => {
-                            // Convert field names to Thai labels
-                            const labelMap: Record<string, string> = {
-                                'VAT(%)': 'ภาษีมูลค่าเพิ่ม (%)',
-                                'VAT': 'VAT (%)',
-                                'เงินทอน': 'เงินทอน',
-                                'ชำระแล้ว': 'ยอดชำระ',
-                                'รายการสินค้า': 'รายการสินค้า',
-                                'จำนวนเงินรวม': 'ยอดรวมสุทธิ',
-                                'จำนวนเงินรวม (รวม VAT)': 'ยอดรวม (รวม VAT)',
-                                'จำนวนเงินรวม (ก่อน VAT)': 'ยอดรวม (ก่อน VAT)',
-                            };
-                            const displayLabel = labelMap[header] || header;
                             
                             return (
                                 <div key={`${item.id}-${header}`}>
                                     <label className="block text-sm font-medium text-gray-600 mb-1">
-                                        {displayLabel}
+                                        {header}
                                     </label>
                                     <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
                                         <EditableField
@@ -1062,21 +852,7 @@ const ScannedDataForm: React.FC<{
                 const lineItems = item.lineItems || [];
                 if (lineItems.length === 0) return null;
 
-                // Define better Thai headers for line items (same as single document view)
-                const lineItemFieldMapping: Record<string, string> = {
-                    'itemNo': 'ลำดับ',
-                    'vatType': 'VAT',
-                    'unitCode': 'หน่วย',
-                    'unitPrice': 'ราคา/หน่วย',
-                    'productionName': 'ชื่อสินค้า',
-                    'billedQuantity': 'จำนวน',
-                    'netLineTotalAmount': 'รวม (ไม่รวม VAT)',
-                    'lineTaxAmount': 'ภาษี',
-                    'netLineIncludingTax': 'รวม (รวม VAT)'
-                };
-
                 const lineItemHeaders = Object.keys(lineItems[0]).filter(key => key !== 'id');
-                const displayHeaders = lineItemHeaders.map(header => lineItemFieldMapping[header] || header);
 
                 return (
                     <div key={`lineItems-${item.id}`} className="space-y-3">
@@ -1089,8 +865,7 @@ const ScannedDataForm: React.FC<{
                                 <table className="w-full text-base">
                                     <thead className="bg-gray-50 border-b border-gray-300">
                                         <tr>
-                                            {displayHeaders.map((displayHeader, idx) => {
-                                                const header = lineItemHeaders[idx];
+                                            {lineItemHeaders.map((header, idx) => {
                                                 const isItemColumn = header === 'productionName' || header === 'Item' || header === 'รายการ' || header === 'ชื่อสินค้า';
                                                 const isQtyColumn = header === 'billedQuantity' || header === 'Qty' || header === 'จำนวน';
                                                 const isPriceColumn = header === 'unitPrice' || header === 'Price' || header === 'ราคา';
@@ -1105,7 +880,7 @@ const ScannedDataForm: React.FC<{
                                                         isPriceColumn ? 'w-36 text-right' :
                                                         isTotalColumn ? 'w-36 text-right font-semibold' : 'min-w-[150px]'
                                                     }`}>
-                                                        {displayHeader}
+                                                        {header}
                                                     </th>
                                                 );
                                             })}
@@ -1191,12 +966,11 @@ const ScannedDataForm: React.FC<{
                                             </div>
                                         </summary>
                                         <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-4">
-                                            {displayHeaders.map((displayHeader, index) => {
-                                                const header = lineItemHeaders[index];
+                                            {lineItemHeaders.map((header, index) => {
                                                 return (
                                                 <div key={`${lineItem.id}-${header}`} className="mb-3 last:mb-0">
                                                     <label className="block text-sm font-medium text-gray-600 mb-1">
-                                                        {displayHeader}
+                                                        {header}
                                                     </label>
                                                     <div className="bg-white border border-gray-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black">
                                                         <EditableField
@@ -1298,7 +1072,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
           let rawOcrData = null;
           
           // Extract the actual OCR data from various response formats
-          if (response.success && response.data) {
+          if (response.data && response.data.data) {
+            // Handle nested data.data structure
+            rawOcrData = response.data.data;
+          } else if (response.data) {
             rawOcrData = response.data;
           } else if (response.extractedData) {
             rawOcrData = response.extractedData;
@@ -1812,9 +1589,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         credits={credits}
         t={t}
       />
-      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-6 space-y-4" style={{ minHeight: 0 }}>
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-            <h2 className="text-xl font-bold text-gray-800 mb-3">{t('editDocPage.documentInfo')}</h2>
+      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-8 space-y-6" style={{ minHeight: 0 }}>
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('editDocPage.documentInfo')}</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-base">
                 <div>
                     <p className="text-sm font-medium text-gray-500">{t('fileName')}</p>
@@ -1864,7 +1641,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         </div>
         {/* External Integration Fields for sellerId users */}
         {isExternalUser && (
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">ข้อมูลเพิ่มเติม</h3>
               {isDocumentLocked && (
@@ -1899,7 +1676,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
             </div>
           </div>
         )}
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+        {/* OCR Results Section */}
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <h3 className="text-xl font-bold text-gray-800 mb-6">OCR Results</h3>
             <ScannedDataForm
                 data={scannedData}
                 onDataChange={handleDataChange}
