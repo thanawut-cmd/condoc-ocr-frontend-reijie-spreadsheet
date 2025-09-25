@@ -157,9 +157,9 @@ class ApiService {
       headers: {
         'Content-Type': 'multipart/form-data; charset=utf-8'
       },
-      // Increase timeout for file uploads to 2 minutes
+      // Increase timeout for file uploads to 60 minutes
       // Large files may take time to upload
-      timeout: 120000
+      timeout: 3600000
     });
     return response.data;
   }
