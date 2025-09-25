@@ -443,7 +443,7 @@ const DocumentCard: React.FC<{
                 return {
                     text: t('status.queued') || 'รอประมวลผล',
                     bgColor: 'bg-gray-100 text-gray-800',
-                    icon: null
+                    icon: <div className="animate-pulse rounded-full h-3 w-3 bg-gray-400" />
                 };
             case 'running':
                 return {

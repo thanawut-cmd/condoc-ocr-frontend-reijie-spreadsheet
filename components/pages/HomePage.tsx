@@ -68,7 +68,9 @@ const HomePage: React.FC<HomePageProps> = ({
   const [sessionNewBatches, setSessionNewBatches] = useState<Set<string>>(new Set());
   const [projectDocuments, setProjectDocuments] = useState<Document[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState<boolean>(false);
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
+  const [pollingTimeoutId, setPollingTimeoutId] = useState<NodeJS.Timeout | null>(null);
+  const [pollingAttempts, setPollingAttempts] = useState<number>(0);
+  const [lastPollTime, setLastPollTime] = useState<number>(0);
   const [isMobile, setIsMobile] = useState<boolean>(false);
 
   // Check if mobile
@@ -175,43 +177,79 @@ const HomePage: React.FC<HomePageProps> = ({
     }
   }, [documentsRefreshTrigger]);
 
-  // Setup polling for OCR status updates
+  // Smart polling with exponential backoff and debouncing
   useEffect(() => {
+    // Clear any existing timeout
+    if (pollingTimeoutId) {
+      clearTimeout(pollingTimeoutId);
+      setPollingTimeoutId(null);
+    }
+
     // Check if any documents are processing
-    const hasProcessingDocs = projectDocuments.some(doc => 
+    const hasProcessingDocs = projectDocuments.some(doc =>
       doc.ocrStatus === 'queued' || doc.ocrStatus === 'running'
     );
 
     if (hasProcessingDocs) {
-      // Start polling every 5 seconds
-      const interval = setInterval(() => {
-        loadProjectDocuments();
-      }, 5000);
-      
-      setPollingInterval(interval);
-      
-      return () => {
-        if (interval) {
-          clearInterval(interval);
-        }
-      };
-    } else {
-      // Stop polling if no documents are processing
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
-        setPollingInterval(null);
-      }
-    }
-  }, [projectDocuments]);
+      // Calculate polling interval with exponential backoff
+      // Start at 3s, then 6s, 12s, 24s, max 30s
+      const baseInterval = 3000;
+      const maxInterval = 30000;
+      const interval = Math.min(baseInterval * Math.pow(2, pollingAttempts), maxInterval);
 
-  // Cleanup polling on unmount
-  useEffect(() => {
+      // Debounce: ensure at least interval time has passed since last poll
+      const timeSinceLastPoll = Date.now() - lastPollTime;
+      const delay = Math.max(interval - timeSinceLastPoll, 0);
+
+      // Schedule next poll
+      const timeoutId = setTimeout(() => {
+        // Check if tab is active before polling
+        if (!document.hidden) {
+          loadProjectDocuments();
+          setLastPollTime(Date.now());
+          setPollingAttempts(prev => prev + 1);
+        } else {
+          // If tab is hidden, reset attempts for when it becomes active
+          setPollingAttempts(0);
+        }
+      }, delay);
+
+      setPollingTimeoutId(timeoutId);
+    } else {
+      // Reset attempts when no documents are processing
+      setPollingAttempts(0);
+    }
+
+    // Cleanup on unmount or when dependencies change
     return () => {
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
+      if (pollingTimeoutId) {
+        clearTimeout(pollingTimeoutId);
       }
     };
-  }, [pollingInterval]);
+  }, [projectDocuments, pollingAttempts, lastPollTime]);
+
+  // Handle visibility change to pause/resume polling
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // Tab became active, reset polling attempts for fresh start
+        setPollingAttempts(0);
+        // Check for updates immediately
+        const hasProcessingDocs = projectDocuments.some(doc =>
+          doc.ocrStatus === 'queued' || doc.ocrStatus === 'running'
+        );
+        if (hasProcessingDocs) {
+          loadProjectDocuments();
+          setLastPollTime(Date.now());
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [projectDocuments]);
 
   const handleOpenUploadModal = () => setIsUploadModalOpen(true);
   
@@ -260,25 +298,22 @@ const HomePage: React.FC<HomePageProps> = ({
   const handleConfirmScan = async (filesToScan: File[]) => {
     // Modal already closed by ReadyToScanModal itself
     setStagedFiles([]);
-    
+
     // Show success notification
     // Process files (this was moved to ReadyToScanModal)
-    
+
+    // Reset polling attempts for immediate fresh polling
+    setPollingAttempts(0);
+    setLastPollTime(0);
+
     // Start polling for document updates
     loadProjectDocuments();
     if (onRefreshCredits) {
       onRefreshCredits();
     }
-    
-    // Poll for status updates
-    const pollInterval = setInterval(() => {
-      loadProjectDocuments();
-    }, 3000); // Check every 3 seconds
-    
-    // Stop polling after 30 seconds
-    setTimeout(() => {
-      clearInterval(pollInterval);
-    }, 30000);
+
+    // The smart polling system will automatically handle status updates
+    // No need for duplicate polling here
   };
 
   const displayItems = useMemo(() => {
@@ -355,7 +390,7 @@ const HomePage: React.FC<HomePageProps> = ({
         <div className="px-4 mt-6">
           <div className="flex items-center justify-between mb-2 px-1">
             <h2 className="text-xl font-bold text-gray-800">{t('homePage.aiScannedRecent')}</h2>
-            {projectDocuments.some(doc => doc.ocrStatus === 'queued' || doc.ocrStatus === 'running') && pollingInterval && (
+            {projectDocuments.some(doc => doc.ocrStatus === 'queued' || doc.ocrStatus === 'running') && pollingTimeoutId && (
               <div className="flex items-center gap-2 text-sm text-gray-500">
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
                 <span>กำลังอัปเดตสถานะ...</span>
@@ -399,7 +434,7 @@ const HomePage: React.FC<HomePageProps> = ({
               sessionNewDocs={sessionNewDocs}
               sessionNewBatches={sessionNewBatches}
               projectName={project.name}
-              isPolling={!!pollingInterval}
+              isPolling={!!pollingTimeoutId}
               hideHeader={isMobile}
           />
         </div>
