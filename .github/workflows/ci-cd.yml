@@ -2,9 +2,9 @@ name: CI/CD
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev ]
   workflow_dispatch:
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
   docker:
     name: Build & Push Docker image
     needs: [ci]
-    if: github.ref == 'refs/heads/main' && always() && needs.ci.result == 'success'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && always() && needs.ci.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,7 +55,11 @@ jobs:
       - name: Set lowercased image name
         run: |
           echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
-          echo "IMAGE_TAG=latest" >> $GITHUB_ENV
+          if [ "${{ github.ref }}" == "refs/heads/dev" ]; then
+            echo "IMAGE_TAG=dev" >> $GITHUB_ENV
+          else
+            echo "IMAGE_TAG=latest" >> $GITHUB_ENV
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -78,9 +82,9 @@ jobs:
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=max
 
-  deploy:
-    name: Deploy to Server
-    needs: [ci]
+  deploy-prod:
+    name: Deploy to Production
+    needs: [ci, docker]  # Wait for both CI and Docker to complete
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -93,3 +97,127 @@ jobs:
             https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy-frontend.yml/dispatches \
             -d '{"ref":"main"}'
           echo "✅ Production deployment workflow triggered"
+
+  deploy-dev:
+    name: Deploy to Development
+    needs: [ci]  # Only wait for CI to complete
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Create deployment archive
+      run: |
+        echo "📦 Creating frontend deployment archive for DEV..."
+        tar -czf /tmp/condoc-frontend.tar.gz \
+          --exclude='node_modules' \
+          --exclude='.git' \
+          --exclude='.github' \
+          --exclude='dist' \
+          --exclude='.env.local' \
+          --exclude='.DS_Store' \
+          --exclude='*.tar.gz' \
+          --exclude='*.log' \
+          --exclude='coverage' \
+          .
+        mv /tmp/condoc-frontend.tar.gz ./condoc-frontend.tar.gz
+
+    - name: Copy files to dev server
+      uses: appleboy/scp-action@v0.1.7
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        source: "condoc-frontend.tar.gz"
+        target: "/tmp/"
+
+    - name: Deploy frontend to dev server
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.DEV_SERVER_HOST }}
+        username: ${{ secrets.DEV_SERVER_USER }}
+        key: ${{ secrets.DEV_SERVER_SSH_KEY }}
+        script: |
+          set -e
+          echo "🚀 Starting frontend DEV deployment..."
+          echo "📅 Time: $(date)"
+
+          cd /opt
+
+          if [ -d "condoc-frontend-dev" ]; then
+            echo "📦 Backing up current DEV deployment..."
+            rm -rf condoc-frontend-dev.backup
+            cp -r condoc-frontend-dev condoc-frontend-dev.backup
+          fi
+
+          mkdir -p condoc-frontend-dev
+          cd condoc-frontend-dev
+
+          echo "📄 Extracting new frontend code..."
+          tar -xzf /tmp/condoc-frontend.tar.gz
+          rm /tmp/condoc-frontend.tar.gz
+
+          if ! command -v node &> /dev/null; then
+            echo "📦 Installing Node.js..."
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y nodejs
+          fi
+
+          echo "📦 Installing dependencies..."
+          npm install -g pnpm
+          pnpm install
+
+          echo "🔧 Setting development environment..."
+          if [ -f ".env.dev" ]; then
+            cp .env.dev .env
+            echo "✅ Using .env.dev"
+          else
+            echo "VITE_API_BASE_URL=${{ secrets.DEV_API_URL || 'https://dev-api.condoc.ai' }}" > .env
+            echo "✅ Created .env with dev API URL"
+          fi
+          export NODE_ENV=development
+
+          echo "🔨 Building frontend for DEV..."
+          pnpm build
+
+          if [ -d "./dist" ]; then
+            echo "✅ Build successful - dist folder created"
+            ls -la ./dist/
+          else
+            echo "❌ Build failed - dist folder not found"
+            exit 1
+          fi
+
+          echo "🔐 Setting permissions..."
+          chown -R www-data:www-data ./dist/
+          chmod -R 755 ./dist/
+
+          echo "🔍 Health check..."
+          if [ -f "./dist/index.html" ]; then
+            echo "✅ Frontend build files exist"
+            echo "📊 Dist folder contents:"
+            ls -la ./dist/
+          else
+            echo "❌ Frontend build failed - index.html not found"
+            exit 1
+          fi
+
+          echo "✅ Frontend DEV deployment completed!"
+          echo "🌐 Access via: https://dev.condoc.ai"
+          echo "📁 Files deployed to: /opt/condoc-frontend-dev/dist/"
+
+    - name: Notification
+      if: always()
+      run: |
+        if [ "${{ job.status }}" = "success" ]; then
+          echo "✅ Frontend deployed successfully to DEV server: ${{ secrets.DEV_SERVER_HOST }}"
+        else
+          echo "❌ Frontend DEV deployment failed!"
+        fi
