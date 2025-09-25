@@ -100,7 +100,7 @@ jobs:
 
   deploy-dev:
     name: Deploy to Development
-    needs: [ci]  # Only wait for CI to complete
+    needs: [ci, docker]  # Wait for both CI and Docker to complete
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
 
