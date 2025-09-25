@@ -195,15 +195,9 @@ class ApiService {
   }
 
   async getProjectDocuments(projectId: string): Promise<any[]> {
-    const response = await this.client.get(`/projects/${projectId}/documents`, {
-      headers: {
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache'
-      },
-      params: {
-        _t: Date.now() // Cache buster to prevent Cloudflare caching
-      }
-    });
+    // Add timestamp as query parameter to prevent caching
+    const timestamp = Date.now();
+    const response = await this.client.get(`/projects/${projectId}/documents?_t=${timestamp}`);
     return response.data;
   }
 
