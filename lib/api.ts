@@ -26,7 +26,7 @@ class ApiService {
   constructor() {
     this.client = axios.create({
       baseURL: API_BASE_URL,
-      timeout: 0, // No global timeout - let individual requests set their own timeout
+      timeout: 30000, // Set reasonable default timeout for async responses
       withCredentials: true,
     });
 
@@ -139,47 +139,141 @@ class ApiService {
     return response.data;
   }
 
-  async uploadDocument(projectId: string, file: File, meta?: any): Promise<any> {
+  async uploadDocument(projectId: string, file: File, meta?: any, onProgress?: (progress: number) => void): Promise<any> {
+    // For large files (>50MB), use chunked upload to avoid Cloudflare timeouts
+    const CHUNK_SIZE = 50 * 1024 * 1024; // 50MB chunks
+    const MAX_RETRIES = 3;
+
+    if (file.size > CHUNK_SIZE) {
+      return this.uploadDocumentChunked(projectId, file, meta, onProgress);
+    }
+
     const formData = new FormData();
-    
+
     // Create a new File object with properly encoded name to handle Thai characters
     const encodedFile = new File([file], encodeURIComponent(file.name), {
       type: file.type,
       lastModified: file.lastModified
     });
-    
+
     formData.append('file', encodedFile);
     if (meta) {
       formData.append('meta', JSON.stringify(meta));
     }
 
-    const response = await this.client.post(`/projects/${projectId}/documents/upload`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data; charset=utf-8'
-      },
-      // Increase timeout for file uploads to 60 minutes
-      // Large files may take time to upload
-      timeout: 3600000
-    });
-    return response.data;
+    // Retry mechanism for failed uploads
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const response = await this.client.post(`/projects/${projectId}/documents/upload`, formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data; charset=utf-8'
+          },
+          // For immediate async response, use shorter timeout
+          timeout: 60000, // 1 minute should be enough for upload + immediate response
+          onUploadProgress: onProgress ? (progressEvent) => {
+            const progress = Math.round((progressEvent.loaded * 100) / (progressEvent.total || file.size));
+            onProgress(progress);
+          } : undefined
+        });
+        return response.data;
+      } catch (error: any) {
+        console.error(`Upload attempt ${attempt} failed:`, error);
+
+        if (attempt === MAX_RETRIES) {
+          throw error;
+        }
+
+        // Wait before retry (exponential backoff)
+        await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempt) * 1000));
+      }
+    }
+  }
+
+  private async uploadDocumentChunked(projectId: string, file: File, meta?: any, onProgress?: (progress: number) => void): Promise<any> {
+    const CHUNK_SIZE = 50 * 1024 * 1024; // 50MB chunks
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    const uploadId = `upload_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    console.log(`Starting chunked upload: ${totalChunks} chunks for file ${file.name}`);
+
+    // Create a new File object with properly encoded name
+    const encodedFileName = encodeURIComponent(file.name);
+    let uploadedBytes = 0;
+
+    try {
+      // Upload chunks sequentially to avoid overwhelming the server
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+        const start = chunkIndex * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, file.size);
+        const chunk = file.slice(start, end);
+
+        const chunkFormData = new FormData();
+        chunkFormData.append('chunk', chunk);
+        chunkFormData.append('chunkIndex', chunkIndex.toString());
+        chunkFormData.append('totalChunks', totalChunks.toString());
+        chunkFormData.append('uploadId', uploadId);
+        chunkFormData.append('originalName', encodedFileName);
+        chunkFormData.append('fileSize', file.size.toString());
+        chunkFormData.append('fileType', file.type);
+
+        if (chunkIndex === 0 && meta) {
+          chunkFormData.append('meta', JSON.stringify(meta));
+        }
+
+        await this.client.post(`/projects/${projectId}/documents/upload-chunk`, chunkFormData, {
+          headers: {
+            'Content-Type': 'multipart/form-data'
+          },
+          timeout: 120000 // 2 minutes per chunk
+        });
+
+        uploadedBytes += chunk.size;
+        if (onProgress) {
+          onProgress(Math.round((uploadedBytes * 100) / file.size));
+        }
+
+        console.log(`Uploaded chunk ${chunkIndex + 1}/${totalChunks}`);
+      }
+
+      // Finalize the chunked upload
+      const response = await this.client.post(`/projects/${projectId}/documents/finalize-upload`, {
+        uploadId,
+        originalName: encodedFileName,
+        fileSize: file.size,
+        fileType: file.type,
+        totalChunks,
+        meta
+      }, {
+        timeout: 60000 // 1 minute for finalization
+      });
+
+      return response.data;
+    } catch (error) {
+      // Clean up failed upload
+      try {
+        await this.client.delete(`/projects/${projectId}/documents/cleanup-upload/${uploadId}`);
+      } catch (cleanupError) {
+        console.error('Failed to cleanup upload:', cleanupError);
+      }
+      throw error;
+    }
   }
 
   async createOcrJob(projectId: string, documentId: string, file: File, mode: 'per_document' | 'per_page' = 'per_document'): Promise<any> {
     const formData = new FormData();
-    
+
     // Add file to form data
     formData.append('file', file);
     formData.append('documentId', documentId);
     formData.append('mode', mode);
-    
+
     const response = await this.client.post(`/projects/${projectId}/ocr-jobs`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
       },
-      // Increase timeout for OCR operations to 65 minutes (3900 seconds)
-      // OCR processing can take time, especially for large files or multi-page PDFs
-      // Backend timeout is 60 minutes, so we set frontend to 65 minutes to avoid race condition
-      timeout: 3900000
+      // For immediate async response - OCR job creation should return quickly
+      // The actual OCR processing will happen asynchronously via n8n
+      timeout: 60000 // 1 minute for job creation
     });
     return response.data;
   }
@@ -187,6 +281,53 @@ class ApiService {
   async getOcrJobStatus(jobId: string): Promise<any> {
     const response = await this.client.get(`/ocr-jobs/${jobId}`);
     return response.data;
+  }
+
+  // Polling mechanism for long-running OCR jobs
+  async pollOcrJobStatus(jobId: string, onProgress?: (status: string, data?: any) => void, maxWaitTime: number = 3600000): Promise<any> {
+    const POLL_INTERVAL = 3000; // Poll every 3 seconds
+    const startTime = Date.now();
+
+    return new Promise(async (resolve, reject) => {
+      const poll = async () => {
+        try {
+          if (Date.now() - startTime > maxWaitTime) {
+            reject(new Error('OCR job polling timeout exceeded'));
+            return;
+          }
+
+          const jobStatus = await this.getOcrJobStatus(jobId);
+
+          if (onProgress) {
+            onProgress(jobStatus.status, jobStatus);
+          }
+
+          if (jobStatus.status === 'completed') {
+            resolve(jobStatus);
+          } else if (jobStatus.status === 'failed' || jobStatus.status === 'error') {
+            reject(new Error(jobStatus.error || jobStatus.message || 'OCR job failed'));
+          } else if (jobStatus.status === 'processing' || jobStatus.status === 'pending') {
+            // Still processing, continue polling
+            setTimeout(poll, POLL_INTERVAL);
+          } else {
+            // Unknown status, log and continue polling for now
+            console.warn('Unknown OCR job status:', jobStatus.status);
+            setTimeout(poll, POLL_INTERVAL);
+          }
+        } catch (error: any) {
+          // If it's a 404 or job not found, might still be initializing
+          if (error.response?.status === 404) {
+            console.log('OCR job not found yet, retrying...');
+            setTimeout(poll, POLL_INTERVAL);
+          } else {
+            reject(error);
+          }
+        }
+      };
+
+      // Start polling immediately
+      poll();
+    });
   }
 
   async getProjectDetails(projectId: string): Promise<any> {
@@ -236,21 +377,20 @@ class ApiService {
 
   async analyzeFile(projectId: string, file: File): Promise<any> {
     const formData = new FormData();
-    
+
     // Create a new File object with properly encoded name to handle Thai characters
     const encodedFile = new File([file], encodeURIComponent(file.name), {
       type: file.type,
       lastModified: file.lastModified
     });
-    
+
     formData.append('file', encodedFile);
 
     const response = await this.client.post(`/projects/${projectId}/documents/analyze`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data; charset=utf-8'
       },
-      // Increase timeout for file analysis to 1 minute
-      // PDF analysis may take time for large files
+      // Keep analyze timeout at 1 minute - reasonable for file analysis
       timeout: 60000
     });
     return response.data;
@@ -386,6 +526,51 @@ class ApiService {
 
   isAuthenticated(): boolean {
     return !!this.getAccessToken();
+  }
+
+  // High-level async OCR workflow
+  async processDocumentAsync(
+    projectId: string,
+    file: File,
+    meta?: any,
+    onUploadProgress?: (progress: number) => void,
+    onOcrProgress?: (status: string, data?: any) => void
+  ): Promise<any> {
+    try {
+      // Step 1: Upload document and get immediate response with job info
+      const uploadResult = await this.uploadDocument(projectId, file, meta, onUploadProgress);
+
+      // If backend returns jobId directly, use it for polling
+      if (uploadResult.jobId) {
+        return this.pollOcrJobStatus(uploadResult.jobId, onOcrProgress);
+      }
+
+      // If backend returns documentId, create OCR job and poll
+      if (uploadResult.documentId) {
+        const ocrJob = await this.createOcrJob(projectId, uploadResult.documentId, file);
+        return this.pollOcrJobStatus(ocrJob.jobId, onOcrProgress);
+      }
+
+      throw new Error('Invalid upload response - no jobId or documentId returned');
+    } catch (error: any) {
+      console.error('Document processing failed:', error);
+      throw error;
+    }
+  }
+
+  // Simplified method for components that just want the final result
+  async uploadAndProcessDocument(
+    projectId: string,
+    file: File,
+    onProgress?: (phase: 'upload' | 'ocr', progress: number | string, data?: any) => void
+  ): Promise<any> {
+    return this.processDocumentAsync(
+      projectId,
+      file,
+      undefined, // no meta
+      onProgress ? (progress) => onProgress('upload', progress) : undefined,
+      onProgress ? (status, data) => onProgress('ocr', status, data) : undefined
+    );
   }
 
   // Generic API methods
