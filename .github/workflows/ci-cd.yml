@@ -151,10 +151,10 @@ jobs:
 
           cd /opt
 
+          # No backup - just clean and recreate
           if [ -d "condoc-frontend-dev" ]; then
-            echo "📦 Backing up current DEV deployment..."
-            rm -rf condoc-frontend-dev.backup
-            cp -r condoc-frontend-dev condoc-frontend-dev.backup
+            echo "🧹 Cleaning previous DEV deployment..."
+            rm -rf condoc-frontend-dev
           fi
 
           mkdir -p condoc-frontend-dev
