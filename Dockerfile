@@ -39,11 +39,11 @@ FROM nginx:alpine
 # Copy built files to nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Copy nginx configuration (hybrid - works with or without SSL)
-COPY nginx.hybrid.conf /etc/nginx/conf.d/default.conf
+# Copy nginx configuration (HTTP only for development)
+COPY nginx.dev.conf /etc/nginx/conf.d/default.conf
 
-# Expose ports for HTTP and HTTPS
-EXPOSE 80 443
+# Expose port 80 for HTTP
+EXPOSE 80
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
