@@ -10,9 +10,10 @@ interface ProjectSelectionPageProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
   credits?: number;
+  onLogoClick?: () => void;
 }
 
-const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, credits }) => {
+const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, credits, onLogoClick }) => {
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
       <Header
@@ -21,6 +22,7 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
         onLogout={onLogout}
         credits={credits}
         t={t}
+        onLogoClick={onLogoClick}
       />
 
       {/* Main Content */}

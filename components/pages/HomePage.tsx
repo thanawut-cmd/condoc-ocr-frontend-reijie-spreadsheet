@@ -14,7 +14,7 @@ interface HomePageProps {
   project: Project;
   workspaceId: string;
   scannedBatches: ScannedBatch[];
-  onBack: () => void;
+  onBack?: () => void;
   onFilesSelectedForProcessing: (files: File[], projectId: string) => void;
   onDocumentClick: (doc: EnrichedDocument) => void;
   onBatchClick: (batch: ScannedBatch) => void;
@@ -27,6 +27,7 @@ interface HomePageProps {
   credits?: number;
   onRefreshCredits?: () => void;
   documentsRefreshTrigger?: number;
+  onLogoClick?: () => void;
 }
 
 // Helper to parse "DD/MM/YYYY - HH:mm" strings back into Date objects for sorting
@@ -57,6 +58,7 @@ const HomePage: React.FC<HomePageProps> = ({
   credits,
   onRefreshCredits,
   documentsRefreshTrigger,
+  onLogoClick,
 }) => {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isReadyToScanModalOpen, setIsReadyToScanModalOpen] = useState(false);
@@ -373,6 +375,7 @@ const HomePage: React.FC<HomePageProps> = ({
           onLogout={onLogout}
           credits={credits}
           t={t}
+          onLogoClick={onLogoClick}
         />
       </div>
       

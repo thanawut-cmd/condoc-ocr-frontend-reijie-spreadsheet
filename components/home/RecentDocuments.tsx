@@ -179,7 +179,6 @@ const downloadCSV = async (docName: string, documentId: string) => {
     console.log('Downloading CSV for document:', docName, 'ID:', documentId);
     
     // Try to get OCR data from API
-    const { apiService } = await import('../../lib/api');
     let csvContent = "";
     
     try {
