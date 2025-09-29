@@ -97,6 +97,7 @@ const formatDisplayValue = (value: any): string => {
     if (Array.isArray(value)) {
       if (value.length === 0) return '';
       
+      // Special handling for complex data structures
       // Check if it's an array of simple values
       if (value.length > 0 && typeof value[0] !== 'object') {
         return value.join(', ');
@@ -466,17 +467,22 @@ const ScannedDataForm: React.FC<{
     // Simple rendering without categorization
     if (data.length === 1) {
         const item = data[0];
-        // Get all fields except id and lineItems
+        // Get all fields except id, lineItems, and numeric keys (like "0")
         const mainFields = Object.keys(item).filter(key => 
             key !== 'id' && 
-            key !== 'lineItems'
+            key !== 'lineItems' &&
+            !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
         );
         const lineItems = item.lineItems || [];
 
         const renderField = (fieldName: string) => {
             const fieldValue = item[fieldName];
             
-            // Don't skip any fields - show all of them
+            // Check if this field is an array of objects (like product items)
+            if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
+                // This is an array field - render it as a table in its own section
+                return null; // Skip it here, will render separately
+            }
             
             return (
                 <div key={`field-${item.id}-${fieldName}`}>
@@ -506,6 +512,61 @@ const ScannedDataForm: React.FC<{
                         {mainFields.map(field => renderField(field))}
                     </div>
                 </div>
+
+                {/* Array fields as tables */}
+                {mainFields.map(fieldName => {
+                    const fieldValue = item[fieldName];
+                    if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
+                        const headers = Object.keys(fieldValue[0]).filter(key => key !== 'id');
+                        
+                        return (
+                            <div key={`array-field-${fieldName}`} className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-6">{fieldName} ({fieldValue.length} items)</h3>
+                                <div className="overflow-hidden rounded-lg border border-gray-200">
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm">
+                                            <thead className="bg-gray-50">
+                                                <tr>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                                        #
+                                                    </th>
+                                                    {headers.map(header => (
+                                                        <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                            {header}
+                                                        </th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="bg-white divide-y divide-gray-200">
+                                                {fieldValue.map((rowItem, idx) => (
+                                                    <tr key={idx} className="hover:bg-gray-50">
+                                                        <td className="px-4 py-3 text-gray-500 font-medium">
+                                                            {idx + 1}
+                                                        </td>
+                                                        {headers.map(header => (
+                                                            <td key={`${idx}-${header}`} className="px-4 py-3">
+                                                                <EditableField
+                                                                    fieldId={`array-${fieldName}-${idx}-${header}`}
+                                                                    value={rowItem[header]}
+                                                                    onChange={(newValue) => {
+                                                                        const updatedArray = [...fieldValue];
+                                                                        updatedArray[idx] = { ...updatedArray[idx], [header]: newValue };
+                                                                        onDataChange(item.id, fieldName, updatedArray);
+                                                                    }}
+                                                                />
+                                                            </td>
+                                                        ))}
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    }
+                    return null;
+                })}
 
                 {/* Line Items Table - Full width on new section */}
                 {lineItems.length > 0 && (
@@ -559,7 +620,8 @@ const ScannedDataForm: React.FC<{
             {data.map((item, index) => {
                 const mainFields = Object.keys(item).filter(key => 
                     key !== 'id' && 
-                    key !== 'lineItems'
+                    key !== 'lineItems' &&
+                    !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
                 );
                 const lineItems = item.lineItems || [];
                 const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
