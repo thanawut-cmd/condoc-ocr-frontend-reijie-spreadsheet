@@ -306,8 +306,19 @@ const HomePage: React.FC<HomePageProps> = ({
     setPollingAttempts(0);
     setLastPollTime(0);
 
-    // Start polling for document updates
-    loadProjectDocuments();
+    // Immediate refresh to show new documents with "processing" status
+    await loadProjectDocuments();
+    
+    // Additional refresh after a short delay to catch quick processes
+    setTimeout(async () => {
+      await loadProjectDocuments();
+    }, 2000);
+    
+    // Another refresh after longer delay for slower processes
+    setTimeout(async () => {
+      await loadProjectDocuments();
+    }, 5000);
+    
     if (onRefreshCredits) {
       onRefreshCredits();
     }
