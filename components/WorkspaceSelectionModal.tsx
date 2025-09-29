@@ -34,8 +34,8 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="p-4 md:py-8">
-          <h1 className="text-2xl md:text-3xl font-bold text-black mb-4 md:mb-6 text-center">{t('workspaceSelection.title')}</h1>
+        <div className="p-3 md:py-8">
+          <h1 className="text-xl md:text-3xl font-bold text-black mb-3 md:mb-6 text-center">{t('workspaceSelection.title')}</h1>
           
           <div className="max-w-6xl mx-auto">
             {isLoading && (
@@ -52,7 +52,7 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
             )}
             
             {!isLoading && !error && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
               {workspaces.map(workspace => {
               const totalProjects = workspace.projects.length;
               const totalDocuments = workspace.projects.reduce((sum, project) => sum + project.items.length, 0);
@@ -61,21 +61,20 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
                 <div 
                   key={workspace.id} 
                   onClick={() => onConfirmWorkspace(workspace.id)} 
-                  className="bg-white rounded-xl p-4 shadow-sm cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-l-[6px] border-blue-400"
+                  className="bg-white rounded-lg p-5 md:rounded-xl md:p-4 shadow-sm cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-l-[6px] md:border-l-[6px] border-blue-400"
                 >
-                  <div className="flex items-center mb-2">
+                  <div className="flex items-center">
                     <div 
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold mr-3 flex-shrink-0"
+                      className="w-12 h-12 md:w-10 md:h-10 rounded-full flex items-center justify-center text-white font-semibold mr-3.5 md:mr-3 flex-shrink-0 text-lg md:text-base"
                       style={{ backgroundColor: '#007AFF' }}
                     >
                       {workspace.name.charAt(0)}
                     </div>
-                    <h2 className="text-lg font-semibold text-black truncate">{workspace.name}</h2>
-                  </div>
-                  
-                  <div className="flex items-center text-gray-500 mt-3 pt-3 border-t border-gray-100 text-sm">
-                    <div className="flex items-center">
-                      <span>{totalProjects} โปรเจค</span>
+                    <div className="flex-1 min-w-0">
+                      <h2 className="text-lg md:text-lg font-semibold text-black truncate">{workspace.name}</h2>
+                      <div className="text-gray-500 text-base md:text-sm">
+                        {totalProjects} โปรเจค
+                      </div>
                     </div>
                   </div>
                 </div>

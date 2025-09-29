@@ -1,6 +1,7 @@
 
 
 import React from 'react';
+import ReactDOM from 'react-dom';
 import { User } from '../../App';
 import { LogoutIcon } from '../icons/LogoutIcon';
 
@@ -20,15 +21,15 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-[100] transition-opacity duration-300 ease-in-out bg-black bg-opacity-60"
+      className="fixed inset-0 z-[9999] transition-opacity duration-300 ease-in-out bg-black bg-opacity-60"
       onClick={onClose}
       aria-modal="true"
       role="dialog"
     >
       <div
-        className="absolute top-0 right-0 h-full bg-white w-[300px] flex flex-col p-4 gap-4 transform transition-transform duration-300 ease-in-out translate-x-0"
+        className="fixed top-0 right-0 h-full bg-white w-full sm:w-[300px] flex flex-col p-4 gap-3.5 transform transition-transform duration-300 ease-in-out translate-x-0 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 p-2 border-b border-gray-200 pb-4">
@@ -57,6 +58,11 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
       </div>
     </div>
   );
+
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return modalContent;
+
+  return ReactDOM.createPortal(modalContent, modalRoot);
 };
 
 export default LogoutModal;
