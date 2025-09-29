@@ -15,7 +15,7 @@ interface ProjectSelectionPageProps {
 
 const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits }) => {
   return (
-    <div className="relative w-full h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
+    <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
       <Header
         title=""
         user={user}
@@ -27,23 +27,24 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
       />
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-6">
-        <div className="w-full max-w-5xl mx-auto min-h-full flex flex-col justify-center">
-            <h1 className="text-4xl font-bold text-gray-800 mb-8 text-center">{t('projectSelection.title')}</h1>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <main className="flex-1 overflow-y-auto no-scrollbar">
+        <div className="p-4 md:py-8">
+            <h1 className="text-2xl md:text-3xl font-bold text-black mb-4 md:mb-6 text-center">{t('projectSelection.title')}</h1>
+            <div className="max-w-6xl mx-auto">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
               {projects.map(project => (
                 <div 
                   key={project.id} 
                   onClick={() => onConfirmProject(project.id, false)} 
-                  className="bg-white rounded-2xl p-6 shadow-sm cursor-pointer hover:shadow-xl hover:-translate-y-1 transition-all duration-200 border border-gray-200 flex flex-col"
+                  className="bg-white rounded-xl p-4 shadow-sm cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-l-[6px] border-blue-400"
                 >
                   <div className="flex-grow">
-                    <h2 className="text-xl font-bold text-gray-900">{project.name}</h2>
+                    <h2 className="text-lg font-semibold text-black truncate">{project.name}</h2>
                     {project.description && (
-                      <p className="text-base text-gray-600 mt-2 min-h-[4rem]">{project.description}</p>
+                      <p className="text-sm text-gray-600 mt-1 line-clamp-2">{project.description}</p>
                     )}
                   </div>
-                  <div className="flex items-center justify-between text-gray-500 mt-4 pt-4 border-t border-gray-100 text-sm">
+                  <div className="flex items-center justify-between text-gray-500 mt-3 pt-3 border-t border-gray-100 text-sm">
                     <div className="flex items-center">
                         <span className="truncate">{project.lastUsed}</span>
                     </div>
@@ -54,6 +55,7 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
                   </div>
                 </div>
               ))}
+              </div>
             </div>
         </div>
       </main>
