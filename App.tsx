@@ -1012,8 +1012,8 @@ const AppContent: React.FC = () => {
 
   let currentPage: React.ReactNode;
 
-  // Show loading if workspaces are still loading or auto-selection is happening
-  if (workspacesLoading || (!isWorkspaceConfirmed && workspaces.length === 0)) {
+  // Show loading only when workspaces are being fetched
+  if (workspacesLoading) {
     currentPage = (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
