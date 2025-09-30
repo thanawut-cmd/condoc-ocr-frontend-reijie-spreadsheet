@@ -42,20 +42,18 @@ RUN apk add --no-cache curl
 # Copy built files to nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Copy both nginx configurations
-COPY nginx.conf /etc/nginx/conf.d/nginx.conf
-COPY nginx.dev.conf /etc/nginx/conf.d/nginx.dev.conf
+# Copy nginx configuration (HTTP only - SSL handled by reverse proxy)
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-# Copy entrypoint script
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+# Remove default nginx config
+RUN rm -f /etc/nginx/conf.d/default.conf.default
 
-# Expose ports for both HTTP and HTTPS
-EXPOSE 80 443
+# Expose HTTP port only
+EXPOSE 80
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD curl -f http://localhost/health || exit 1
 
-# Use custom entrypoint
-ENTRYPOINT ["/docker-entrypoint.sh"]
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"]
