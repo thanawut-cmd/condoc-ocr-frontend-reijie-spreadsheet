@@ -14,7 +14,7 @@ interface HomePageProps {
   project: Project;
   workspaceId: string;
   scannedBatches: ScannedBatch[];
-  onBack: () => void;
+  onBack?: () => void;
   onFilesSelectedForProcessing: (files: File[], projectId: string) => void;
   onDocumentClick: (doc: EnrichedDocument) => void;
   onBatchClick: (batch: ScannedBatch) => void;
@@ -27,6 +27,7 @@ interface HomePageProps {
   credits?: number;
   onRefreshCredits?: () => void;
   documentsRefreshTrigger?: number;
+  onLogoClick?: () => void;
 }
 
 // Helper to parse "DD/MM/YYYY - HH:mm" strings back into Date objects for sorting
@@ -57,6 +58,7 @@ const HomePage: React.FC<HomePageProps> = ({
   credits,
   onRefreshCredits,
   documentsRefreshTrigger,
+  onLogoClick,
 }) => {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isReadyToScanModalOpen, setIsReadyToScanModalOpen] = useState(false);
@@ -306,8 +308,19 @@ const HomePage: React.FC<HomePageProps> = ({
     setPollingAttempts(0);
     setLastPollTime(0);
 
-    // Start polling for document updates
-    loadProjectDocuments();
+    // Immediate refresh to show new documents with "processing" status
+    await loadProjectDocuments();
+    
+    // Additional refresh after a short delay to catch quick processes
+    setTimeout(async () => {
+      await loadProjectDocuments();
+    }, 2000);
+    
+    // Another refresh after longer delay for slower processes
+    setTimeout(async () => {
+      await loadProjectDocuments();
+    }, 5000);
+    
     if (onRefreshCredits) {
       onRefreshCredits();
     }
@@ -362,6 +375,7 @@ const HomePage: React.FC<HomePageProps> = ({
           onLogout={onLogout}
           credits={credits}
           t={t}
+          onLogoClick={onLogoClick}
         />
       </div>
       
