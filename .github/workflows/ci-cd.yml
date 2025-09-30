@@ -149,69 +149,40 @@ jobs:
           echo "🚀 Starting frontend DEV deployment..."
           echo "📅 Time: $(date)"
 
-          cd /opt
+          mkdir -p /opt/condoc-frontend
+          cd /opt/condoc-frontend
 
-          # No backup - just clean and recreate
-          if [ -d "condoc-frontend" ]; then
-            echo "🧹 Cleaning previous DEV deployment..."
-            rm -rf condoc-frontend
-          fi
-
-          mkdir -p condoc-frontend
-          cd condoc-frontend
-
-          echo "📄 Extracting new frontend code..."
+          echo "📄 Extracting new code..."
           tar -xzf /tmp/condoc-frontend.tar.gz
           rm /tmp/condoc-frontend.tar.gz
 
-          if ! command -v node &> /dev/null; then
-            echo "📦 Installing Node.js..."
-            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-            apt-get install -y nodejs
-          fi
-
-          echo "📦 Installing dependencies..."
-          npm install -g pnpm
-          pnpm install
-
-          echo "🔧 Setting development environment..."
+          echo "🔧 Setting up .env file..."
           if [ -f ".env.dev" ]; then
             cp .env.dev .env
-            echo "✅ Using .env.dev"
           else
-            echo "VITE_API_BASE_URL=${{ secrets.DEV_API_URL || 'https://dev-api.condoc.ai' }}" > .env
-            echo "✅ Created .env with dev API URL"
-          fi
-          export NODE_ENV=development
-
-          echo "🔨 Building frontend for DEV..."
-          pnpm build
-
-          if [ -d "./dist" ]; then
-            echo "✅ Build successful - dist folder created"
-            ls -la ./dist/
-          else
-            echo "❌ Build failed - dist folder not found"
-            exit 1
+            cat > .env << 'EOF'
+          VITE_API_BASE_URL=${{ secrets.DEV_API_URL || 'https://dev-api.condoc.ai' }}
+          VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_MICROSOFT_CLIENT_ID=${{ secrets.VITE_MICROSOFT_CLIENT_ID }}
+          VITE_APP_NAME=ConDoc OCR
+          VITE_APP_DESCRIPTION=AI-powered document scanning
+          NODE_ENV=production
+          EOF
           fi
 
-          echo "🔐 Setting permissions..."
-          chown -R www-data:www-data ./dist/
-          chmod -R 755 ./dist/
+          echo "🐳 Restarting Docker container..."
+          docker-compose down
+          docker-compose up -d --build
 
-          echo "🔍 Health check..."
-          if [ -f "./dist/index.html" ]; then
-            echo "✅ Frontend build files exist"
-            echo "📊 Dist folder contents:"
-            ls -la ./dist/
-          else
-            echo "❌ Frontend build failed - index.html not found"
-            exit 1
-          fi
+          echo "⏳ Waiting for container to be healthy..."
+          sleep 10
+
+          echo "🔍 Checking container status..."
+          docker-compose ps
+          docker-compose logs --tail=20
 
           echo "✅ Frontend DEV deployment completed!"
           echo "🌐 Access via: https://dev.condoc.ai"
-          echo "📁 Files deployed to: /opt/condoc-frontend/dist/"
 
     - name: Notification
       if: always()
