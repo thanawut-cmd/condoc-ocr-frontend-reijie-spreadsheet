@@ -1,0 +1,32 @@
+services:
+  frontend-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-https://dev-api.condoc.ai}
+        - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
+        - VITE_MICROSOFT_CLIENT_ID=${VITE_MICROSOFT_CLIENT_ID}
+        - VITE_APP_NAME=${VITE_APP_NAME:-ConDoc OCR Dev}
+        - VITE_APP_DESCRIPTION=${VITE_APP_DESCRIPTION}
+    image: condoc-frontend-dev
+    container_name: condoc_frontend_dev
+    restart: unless-stopped
+    ports:
+      - "80:80"     # HTTP on standard port 80
+      - "443:443"   # HTTPS on standard port 443
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - nginx_logs:/var/log/nginx
+      - ./ssl:/etc/nginx/ssl:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  nginx_logs:
+    driver: local

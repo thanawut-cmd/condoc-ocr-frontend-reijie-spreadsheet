@@ -39,10 +39,10 @@ FROM nginx:alpine
 # Copy built files to nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Copy nginx configuration
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Copy nginx configuration (HTTP only for development)
+COPY nginx.dev.conf /etc/nginx/conf.d/default.conf
 
-# Expose port 80
+# Expose port 80 for HTTP
 EXPOSE 80
 
 # Health check
