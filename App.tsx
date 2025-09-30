@@ -454,13 +454,15 @@ const AppContent: React.FC = () => {
   // Load workspaces from API
   const loadWorkspaces = async () => {
     if (!isAuthenticated) return;
-    
+
+    console.log('🔄 Loading workspaces...');
     setWorkspacesLoading(true);
     setWorkspacesError(null);
-    
+
     try {
       // Call real API to get user's workspaces
       const workspacesFromApi = await apiService.getUserWorkspaces();
+      console.log('✅ Workspaces loaded from API:', workspacesFromApi);
       
       // Transform API data to match frontend structure
       const transformedWorkspaces: Workspace[] = workspacesFromApi.map((ws: any) => ({
@@ -488,8 +490,9 @@ const AppContent: React.FC = () => {
       localStorage.setItem(WORKSPACES_KEY, JSON.stringify(transformedWorkspaces));
       
     } catch (error) {
-      console.error('Failed to load workspaces from API:', error);
+      console.error('❌ Failed to load workspaces from API:', error);
       setWorkspacesError('Failed to load workspaces');
+      console.log('📦 Falling back to localStorage...');
       
       // Try to load from localStorage as fallback
       try {
