@@ -36,20 +36,26 @@ RUN pnpm build
 # Production stage with Nginx
 FROM nginx:alpine
 
-# Copy built files to nginx
-COPY --from=build /app/dist /usr/share/nginx/html
-
-# Copy nginx configuration (HTTP only for development)
-COPY nginx.dev.conf /etc/nginx/conf.d/default.conf
-
-# Expose port 80 for HTTP
-EXPOSE 80
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost || exit 1
-
 # Install curl for healthcheck
 RUN apk add --no-cache curl
 
-CMD ["nginx", "-g", "daemon off;"]
+# Copy built files to nginx
+COPY --from=build /app/dist /usr/share/nginx/html
+
+# Copy both nginx configurations
+COPY nginx.conf /etc/nginx/conf.d/nginx.conf
+COPY nginx.dev.conf /etc/nginx/conf.d/nginx.dev.conf
+
+# Copy entrypoint script
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+# Expose ports for both HTTP and HTTPS
+EXPOSE 80 443
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost/health || exit 1
+
+# Use custom entrypoint
+ENTRYPOINT ["/docker-entrypoint.sh"]
