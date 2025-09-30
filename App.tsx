@@ -279,6 +279,7 @@ const mockWorkspaces: Workspace[] = [
 const IS_LOGGED_IN_KEY = 'isUserLoggedIn';
 const WORKSPACES_KEY = 'condocWorkspacesState';
 const DEFAULT_PROJECT_KEY = 'condocDefaultProjectId';
+const DEFAULT_WORKSPACE_KEY = 'condocDefaultWorkspaceId';
 const LANGUAGE_KEY = 'condocLanguage';
 
 const NoProjectSelected: React.FC<{ t: (key: string) => string }> = ({ t }) => (
@@ -374,14 +375,27 @@ const AppContent: React.FC = () => {
     };
   }, []);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
-  const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
-  const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(false);
+  // Initialize from localStorage to persist across refreshes
+  const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(() => {
+    const hasProject = !!localStorage.getItem(DEFAULT_PROJECT_KEY);
+    console.log('Initializing isProjectConfirmed:', hasProject, 'Project ID:', localStorage.getItem(DEFAULT_PROJECT_KEY));
+    return hasProject;
+  });
+  const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(() => {
+    const hasWorkspace = !!localStorage.getItem(DEFAULT_WORKSPACE_KEY);
+    console.log('Initializing isWorkspaceConfirmed:', hasWorkspace, 'Workspace ID:', localStorage.getItem(DEFAULT_WORKSPACE_KEY));
+    return hasWorkspace;
+  });
   
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspacesLoading, setWorkspacesLoading] = useState<boolean>(false);
   const [workspacesError, setWorkspacesError] = useState<string | null>(null);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(() => {
+    return localStorage.getItem(DEFAULT_WORKSPACE_KEY);
+  });
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() => {
+    return localStorage.getItem(DEFAULT_PROJECT_KEY);
+  });
   const [workspaceCredits, setWorkspaceCredits] = useState<number>(0);
   const [creditsLoading, setCreditsLoading] = useState<boolean>(false);
   
@@ -536,28 +550,28 @@ const AppContent: React.FC = () => {
     const isFromOAuthCallback = window.location.search === '' && 
                                sessionStorage.getItem('justLoggedIn') === 'true';
     
-    // First try to restore default project (for existing users)
+    // First try to restore default workspace and project (for existing users)
     if (!isFromOAuthCallback) {
+        const defaultWorkspaceId = localStorage.getItem(DEFAULT_WORKSPACE_KEY);
         const defaultProjectId = localStorage.getItem(DEFAULT_PROJECT_KEY);
-        if (defaultProjectId) {
-            let found = false;
-            for (const ws of workspaces) {
-                const proj = ws.projects.find(p => p.id === defaultProjectId);
-                if (proj) {
-                    setSelectedWorkspaceId(ws.id);
-                    setSelectedProjectId(proj.id);
+        
+        if (defaultWorkspaceId && defaultProjectId) {
+            const workspace = workspaces.find(ws => ws.id === defaultWorkspaceId);
+            if (workspace) {
+                const project = workspace.projects.find(p => p.id === defaultProjectId);
+                if (project) {
+                    setSelectedWorkspaceId(workspace.id);
+                    setSelectedProjectId(project.id);
                     setIsWorkspaceConfirmed(true);
                     setIsProjectConfirmed(true);
-                    found = true;
-                    break;
+                    return; // Successfully restored workspace and project, exit early
                 }
             }
-            if (!found) { // Default project might have been deleted
-                localStorage.removeItem(DEFAULT_PROJECT_KEY);
-            } else {
-                return; // Successfully restored default project, exit early
-            }
         }
+        
+        // If saved workspace/project not found, don't clean up immediately
+        // as the workspaces might still be loading
+        console.log('Could not restore saved workspace/project, but keeping in localStorage');
     }
 
     // Auto-selection logic for new/fresh login users
@@ -574,6 +588,7 @@ const AppContent: React.FC = () => {
             
             // Set as default for future sessions
             localStorage.setItem(DEFAULT_PROJECT_KEY, singleProject.id);
+            localStorage.setItem(DEFAULT_WORKSPACE_KEY, singleWorkspace.id);
         }
     }
     
@@ -625,6 +640,7 @@ const AppContent: React.FC = () => {
   const performLogout = async () => {
     await logout();
     localStorage.removeItem(DEFAULT_PROJECT_KEY);
+    localStorage.removeItem(DEFAULT_WORKSPACE_KEY);
     setSelectedWorkspaceId(null);
     setSelectedProjectId(null);
     setIsWorkspaceConfirmed(false);
@@ -665,6 +681,8 @@ const AppContent: React.FC = () => {
         setNavigationTarget({ type: 'back_to_project_selection' });
     } else {
         setIsProjectConfirmed(false);
+        // Clear project from localStorage when going back
+        localStorage.removeItem(DEFAULT_PROJECT_KEY);
     }
   };
 
@@ -673,6 +691,22 @@ const AppContent: React.FC = () => {
     setIsWorkspaceConfirmed(false);
     setSelectedWorkspaceId(null);
     setSelectedProjectId(null);
+    // Clear both from localStorage when going back to workspace selection
+    localStorage.removeItem(DEFAULT_PROJECT_KEY);
+    localStorage.removeItem(DEFAULT_WORKSPACE_KEY);
+  };
+
+  const handleLogoClick = () => {
+    // Navigate to workspace selection (home page)
+    setIsProjectConfirmed(false);
+    setIsWorkspaceConfirmed(false);
+    setSelectedWorkspaceId(null);
+    setSelectedProjectId(null);
+    setEditingDocumentInfo(null);
+    setBatchEditingInfo(null);
+    // Clear both from localStorage
+    localStorage.removeItem(DEFAULT_PROJECT_KEY);
+    localStorage.removeItem(DEFAULT_WORKSPACE_KEY);
   };
 
   // Load workspace credits
@@ -713,8 +747,7 @@ const AppContent: React.FC = () => {
         if (hasMockData) {
           console.warn('Clearing mock data from localStorage');
           localStorage.removeItem('workspaces');
-          localStorage.removeItem('selectedWorkspaceId');
-          localStorage.removeItem('selectedProjectId');
+          // Don't remove selected workspace/project IDs here
         }
       } catch (e) {
         console.error('Error parsing saved workspaces:', e);
@@ -733,6 +766,9 @@ const AppContent: React.FC = () => {
     setIsWorkspaceConfirmed(true);
     setIsProjectConfirmed(false); // Reset project confirmation
     setSelectedProjectId(null);
+    
+    // Save selected workspace
+    localStorage.setItem(DEFAULT_WORKSPACE_KEY, workspaceId);
   };
   
   const confirmNavigation = () => {
@@ -748,6 +784,8 @@ const AppContent: React.FC = () => {
             break;
         case 'back_to_project_selection':
             setIsProjectConfirmed(false);
+            // Clear project from localStorage when navigating back
+            localStorage.removeItem(DEFAULT_PROJECT_KEY);
             break;
         case 'page': // falls through
         case 'back_to_home':
@@ -770,9 +808,10 @@ const AppContent: React.FC = () => {
         setSelectedWorkspaceId(ws.id);
         setSelectedProjectId(projectId);
         setIsProjectConfirmed(true);
-        if (setAsDefault) {
-            localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
-        }
+        
+        // Always save both workspace and project when selecting a project
+        localStorage.setItem(DEFAULT_WORKSPACE_KEY, ws.id);
+        localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
     }
   };
 
@@ -952,6 +991,18 @@ const AppContent: React.FC = () => {
     );
   }
 
+  // Show loading spinner while checking authentication
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
+          <p className="text-gray-600 text-lg">{t('loading') || 'กำลังโหลด...'}</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return <Login onLogin={handleLogin} t={t} />;
   }
@@ -993,6 +1044,7 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
         onBack={showBackButton ? handleBackToWorkspaceSelection : undefined}
         credits={workspaceCredits}
+        onLogoClick={handleLogoClick}
       />
     );
   } else if (batchEditingInfo) {
@@ -1050,6 +1102,7 @@ const AppContent: React.FC = () => {
                 }
               }}
               documentsRefreshTrigger={documentsRefreshTrigger}
+              onLogoClick={handleLogoClick}
           />
       </div>
     );

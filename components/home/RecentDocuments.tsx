@@ -100,23 +100,23 @@ const ScannedBatchCard: React.FC<{
     return (
         <div 
             onClick={handleClick}
-            className={`bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex items-center justify-between transition-colors ${cursorClass} ${disabledClass} ${highlightClass}`}
+            className={`bg-white rounded-xl p-4 md:p-5 shadow-sm border border-gray-100 flex items-center justify-between transition-colors ${cursorClass} ${disabledClass} ${highlightClass}`}
         >
-            <div className="flex items-center gap-4 overflow-hidden">
+            <div className="flex items-center gap-3 overflow-hidden flex-1">
                 <FileIcon className="h-6 w-6 text-gray-400 flex-shrink-0" />
-                <div className="overflow-hidden">
+                <div className="overflow-hidden flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                        <h3 className="font-semibold text-base text-gray-900 truncate">{t('homePage.scannedDocuments')}</h3>
+                        <h3 className="font-semibold text-sm md:text-base text-gray-900 truncate max-w-[150px] md:max-w-[200px]">{t('homePage.scannedDocuments')}</h3>
                         {isNew && (
                             <span className="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0">{t('new')}</span>
                         )}
                     </div>
-                    <p className="text-sm text-gray-500 truncate">
+                    <p className="text-xs md:text-sm text-gray-500 truncate">
                         <span>{projectName}</span>
                         <span className="mx-1.5">·</span>
                         <span>{t('homePage.fileCount', { count: batch.documents.length })}</span>
                     </p>
-                    <p className="text-sm text-gray-500 truncate">{t('scanDate')}: {batch.createdAt}</p>
+                    <p className="text-xs md:text-sm text-gray-500 truncate">{t('scanDate')}: {batch.createdAt}</p>
                 </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -179,7 +179,6 @@ const downloadCSV = async (docName: string, documentId: string) => {
     console.log('Downloading CSV for document:', docName, 'ID:', documentId);
     
     // Try to get OCR data from API
-    const { apiService } = await import('../../lib/api');
     let csvContent = "";
     
     try {
@@ -474,23 +473,23 @@ const DocumentCard: React.FC<{
     return (
     <div 
         onClick={handleClick}
-        className={`bg-white rounded-xl p-3 shadow-sm border border-gray-100 flex items-center justify-between transition-colors ${cursorClass} ${opacityClass}`}
+        className={`bg-white rounded-xl p-4 md:p-5 shadow-sm border border-gray-100 flex items-center justify-between transition-colors ${cursorClass} ${opacityClass}`}
     >
-        <div className="flex items-center gap-4 overflow-hidden">
+        <div className="flex items-center gap-3 overflow-hidden flex-1">
             <FileIcon className="h-6 w-6 text-gray-400 flex-shrink-0" />
-            <div className="overflow-hidden">
+            <div className="overflow-hidden flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-base text-gray-900 truncate" title={doc.name}>{doc.name}</h3>
+                    <h3 className="font-semibold text-sm md:text-base text-gray-900 truncate max-w-[120px] sm:max-w-[150px] md:max-w-[300px] lg:max-w-[400px]" title={doc.name}>{doc.name}</h3>
                     {isNew && (
                         <span className="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0">{t('new')}</span>
                     )}
                 </div>
-                <p className="text-sm text-gray-500 truncate">
+                <p className="text-xs md:text-sm text-gray-500 truncate">
                     <span>{doc.projectName}</span>
                     <span className="mx-1.5">·</span>
                     <span>{t('homePage.fileCount', { count: 1 })}</span>
                 </p>
-                <p className="text-sm text-gray-500 truncate">{t('scanDate')}: {doc.scanDate}</p>
+                <p className="text-xs md:text-sm text-gray-500 truncate">{t('scanDate')}: {doc.scanDate}</p>
             </div>
         </div>
         <div className="relative flex items-center gap-2 flex-shrink-0">
@@ -574,7 +573,7 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                     )}
                 </div>
             )}
-            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:gap-6 relative">
+            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 md:gap-6 relative">
                 {items.length === 0 ? (
                     <div className="w-full text-center py-10 bg-white rounded-lg shadow-sm md:col-span-full">
                         <p className="text-base text-gray-500">{t('homePage.noRecentDocs')}</p>
