@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Project, User, Document, Template, EnrichedDocument, ScannedBatch } from '../../App';
-import Header from '../Header';
+import MainHeader from '../Header';
 import FileUpload from '../home/FileUpload';
 import UploadModal from '../modals/UploadModal';
 import ReadyToScanModal from '../modals/ReadyToScanModal';
@@ -12,6 +12,7 @@ import { apiService } from '../../lib/api';
 interface HomePageProps {
   user: User;
   project: Project;
+  workspace?: { id: string; name: string };
   workspaceId: string;
   scannedBatches: ScannedBatch[];
   onBack?: () => void;
@@ -20,6 +21,8 @@ interface HomePageProps {
   onBatchClick: (batch: ScannedBatch) => void;
   onDeleteDocument: (doc: EnrichedDocument) => void;
   onDeleteBatch: (batch: ScannedBatch) => void;
+  onDeleteDocumentDirect?: (doc: EnrichedDocument) => Promise<void>; // Direct delete for bulk ops
+  onDeleteBatchDirect?: (batch: ScannedBatch) => Promise<void>; // Direct delete for bulk ops
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
   newlyAddedDocsInfo: { docNames: string[], projectId: string } | null;
@@ -28,6 +31,9 @@ interface HomePageProps {
   onRefreshCredits?: () => void;
   documentsRefreshTrigger?: number;
   onLogoClick?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'processing') => void;
+  onLoadDocuments: (projectId: string, userName: string, projectName: string) => Promise<Document[]>;
+  cachedDocuments?: Document[];
 }
 
 // Helper to parse "DD/MM/YYYY - HH:mm" strings back into Date objects for sorting
@@ -43,6 +49,7 @@ const parseDateString = (dateStr: string): Date => {
 const HomePage: React.FC<HomePageProps> = ({
   user,
   project,
+  workspace,
   workspaceId,
   scannedBatches,
   onBack,
@@ -51,6 +58,8 @@ const HomePage: React.FC<HomePageProps> = ({
   onBatchClick,
   onDeleteDocument,
   onDeleteBatch,
+  onDeleteDocumentDirect,
+  onDeleteBatchDirect,
   t,
   onLogout,
   newlyAddedDocsInfo,
@@ -59,7 +68,11 @@ const HomePage: React.FC<HomePageProps> = ({
   onRefreshCredits,
   documentsRefreshTrigger,
   onLogoClick,
+  onShowToast,
+  onLoadDocuments,
+  cachedDocuments,
 }) => {
+  console.log('[HomePage] Render - cachedDocuments:', cachedDocuments?.length, 'items');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isReadyToScanModalOpen, setIsReadyToScanModalOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -68,8 +81,8 @@ const HomePage: React.FC<HomePageProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [sessionNewDocs, setSessionNewDocs] = useState<Set<string>>(new Set());
   const [sessionNewBatches, setSessionNewBatches] = useState<Set<string>>(new Set());
-  const [projectDocuments, setProjectDocuments] = useState<Document[]>([]);
-  const [documentsLoading, setDocumentsLoading] = useState<boolean>(false);
+  const [projectDocuments, setProjectDocuments] = useState<Document[]>(cachedDocuments || []);
+  const [documentsLoading, setDocumentsLoading] = useState<boolean>(!cachedDocuments || cachedDocuments.length === 0);
   const [pollingTimeoutId, setPollingTimeoutId] = useState<NodeJS.Timeout | null>(null);
   const [pollingAttempts, setPollingAttempts] = useState<number>(0);
   const [lastPollTime, setLastPollTime] = useState<number>(0);
@@ -105,88 +118,71 @@ const HomePage: React.FC<HomePageProps> = ({
     }
   }, [newlyAddedBatchInfo, project.id]);
 
-  // Load project documents from API
-  const loadProjectDocuments = async () => {
+  // Load project documents with cache support
+  const loadProjectDocuments = async (isInitialLoad: boolean = false, forceRefresh: boolean = false) => {
     if (!project.id) return;
-    
-    setDocumentsLoading(true);
+
+    // If we have cache and not forcing refresh, use it immediately
+    if (cachedDocuments && cachedDocuments.length > 0 && !forceRefresh) {
+      // Already initialized from cache, just do background refresh
+      const freshDocs = await onLoadDocuments(project.id, user.name, project.name);
+
+      // Only update if data actually changed
+      const hasChanges = cachedDocuments.length !== freshDocs.length ||
+        freshDocs.some((newDoc, index) => {
+          const oldDoc = cachedDocuments[index];
+          return !oldDoc ||
+                 oldDoc.documentId !== newDoc.documentId ||
+                 oldDoc.ocrStatus !== newDoc.ocrStatus ||
+                 oldDoc.name !== newDoc.name;
+        });
+
+      if (hasChanges) {
+        setProjectDocuments(freshDocs);
+      }
+      return;
+    }
+
+    // No cache or force refresh - show loading and fetch
+    if (isInitialLoad || forceRefresh) {
+      setDocumentsLoading(true);
+    }
+
     try {
-      const documents = await apiService.getProjectDocuments(project.id);
-      console.log('Loaded project documents:', documents);
-      
-      // Sort documents by createdAt descending (newest first)
-      documents.sort((a: any, b: any) => {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      });
-      
-      // Helper to format date as DD/MM/YYYY - HH:mm
-      const formatDate = (date: Date): string => {
-        const day = String(date.getDate()).padStart(2, '0');
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const year = date.getFullYear();
-        const hours = String(date.getHours()).padStart(2, '0');
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        return `${day}/${month}/${year} - ${hours}:${minutes}`;
-      };
-      
-      // Transform API documents to match frontend format
-      const transformedDocs: Document[] = documents.map((doc: any) => {
-        const createdDate = new Date(doc.createdAt);
-        const formattedDate = formatDate(createdDate);
-        
-        // Get OCR status from latest job
-        let ocrStatus: 'queued' | 'running' | 'succeeded' | 'failed' | undefined;
-        if (doc.latestOcrJob) {
-          ocrStatus = doc.latestOcrJob.status;
-        }
-        
-        return {
-          name: doc.filename || doc.name,
-          scanDate: formattedDate,
-          createdAt: formattedDate,
-          template: project.name,
-          type: 'document' as const,
-          uploader: { 
-            name: user.name, 
-            initials: user.name.split(' ').map(n => n[0]).join('').toUpperCase() 
-          },
-          status: 'saved' as const,
-          pageCount: doc.pageCount || 1,
-          documentId: doc.id,
-          scannedData: doc.ocrResults || [],
-          ocrStatus
-        };
-      });
-      
+      const transformedDocs = await onLoadDocuments(project.id, user.name, project.name);
       setProjectDocuments(transformedDocs);
     } catch (error) {
       console.error('Failed to load project documents:', error);
       setProjectDocuments([]);
     } finally {
-      setDocumentsLoading(false);
+      if (isInitialLoad || forceRefresh) {
+        setDocumentsLoading(false);
+      }
     }
   };
 
   // Load documents when component mounts or project changes
   useEffect(() => {
-    loadProjectDocuments();
+    // Check if we have cache - if yes, don't fetch immediately
+    const hasCache = cachedDocuments && cachedDocuments.length > 0;
+
+    // Only fetch if no cache exists
+    if (!hasCache) {
+      loadProjectDocuments(true); // Show loading since no cache
+    }
+    // If cache exists, we already have the data - no need to fetch immediately
+    // Polling will handle updates if there are processing documents
   }, [project.id]);
 
   // Watch for documents refresh trigger changes
   useEffect(() => {
     if (documentsRefreshTrigger && documentsRefreshTrigger > 0) {
-      loadProjectDocuments();
+      loadProjectDocuments(false, true); // Refresh with loading (force refresh)
     }
   }, [documentsRefreshTrigger]);
 
   // Smart polling with exponential backoff and debouncing
   useEffect(() => {
-    // Clear any existing timeout
-    if (pollingTimeoutId) {
-      clearTimeout(pollingTimeoutId);
-      setPollingTimeoutId(null);
-    }
-
     // Check if any documents are processing
     const hasProcessingDocs = projectDocuments.some(doc =>
       doc.ocrStatus === 'queued' || doc.ocrStatus === 'running'
@@ -207,7 +203,7 @@ const HomePage: React.FC<HomePageProps> = ({
       const timeoutId = setTimeout(() => {
         // Check if tab is active before polling
         if (!document.hidden) {
-          loadProjectDocuments();
+          loadProjectDocuments(false); // Polling - no loading spinner
           setLastPollTime(Date.now());
           setPollingAttempts(prev => prev + 1);
         } else {
@@ -217,17 +213,19 @@ const HomePage: React.FC<HomePageProps> = ({
       }, delay);
 
       setPollingTimeoutId(timeoutId);
-    } else {
-      // Reset attempts when no documents are processing
-      setPollingAttempts(0);
-    }
 
-    // Cleanup on unmount or when dependencies change
-    return () => {
+      // Cleanup on unmount or when dependencies change
+      return () => {
+        clearTimeout(timeoutId);
+      };
+    } else {
+      // No documents processing, clear timeout and reset
       if (pollingTimeoutId) {
         clearTimeout(pollingTimeoutId);
+        setPollingTimeoutId(null);
       }
-    };
+      setPollingAttempts(0);
+    }
   }, [projectDocuments, pollingAttempts, lastPollTime]);
 
   // Handle visibility change to pause/resume polling
@@ -241,7 +239,7 @@ const HomePage: React.FC<HomePageProps> = ({
           doc.ocrStatus === 'queued' || doc.ocrStatus === 'running'
         );
         if (hasProcessingDocs) {
-          loadProjectDocuments();
+          loadProjectDocuments(false); // Visibility change - no loading spinner
           setLastPollTime(Date.now());
         }
       }
@@ -355,21 +353,23 @@ const HomePage: React.FC<HomePageProps> = ({
     
     return combined;
   }, [projectDocuments, scannedBatches, project.id]);
-  
+
   return (
-    <div className="min-h-screen bg-[#F2F2F7] relative">
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileSelect}
-        className="hidden"
-        multiple
-        accept="image/*,application/pdf,.heic"
-      />
-      {/* Fixed Header - Use sticky positioning for better iframe support */}
-      <div className="sticky top-0 left-0 right-0 z-50">
-        <Header
+    <>
+      <div className="min-h-screen bg-[#F2F2F7] relative">
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileSelect}
+          className="hidden"
+          multiple
+          accept="image/*,application/pdf,.heic"
+        />
+        {/* Fixed Header - Use sticky positioning for better iframe support */}
+        <div className="sticky top-0 left-0 right-0 z-50">
+        <MainHeader
           title={project.name}
+          subtitle={workspace?.name || project.name}
           onBack={onBack}
           user={user}
           onLogout={onLogout}
@@ -380,88 +380,73 @@ const HomePage: React.FC<HomePageProps> = ({
       </div>
       
       {/* Fixed Upload Section - Mobile only */}
-      <div className="md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7] border-b border-gray-200 pb-4">
-        <div className="p-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-800 mb-2 px-1">{t('homePage.addNewDocument')}</h2>
-            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-              <FileUpload 
-                  onUploadClick={handleOpenUploadModal}
-                  onFilesSelected={(files) => {
-                    setStagedFiles(files);
-                    setUploadSource('file');
-                    setIsReadyToScanModalOpen(true);
-                  }}
-                  currentProjectId={project.id}
-                  currentProjectName={project.name}
-                  t={t}
-              />
-            </div>
-          </div>
+      <div className="md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7]">
+        <div className="p-4 pb-0">
+          <FileUpload
+              onUploadClick={handleOpenUploadModal}
+              onFilesSelected={(files) => {
+                setStagedFiles(files);
+                setUploadSource('file');
+                setIsReadyToScanModalOpen(true);
+              }}
+              currentProjectId={project.id}
+              currentProjectName={project.name}
+              t={t}
+          />
         </div>
         
-        {/* Recent Documents Header - Also Fixed on Mobile */}
-        <div className="px-4 mt-6">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <h2 className="text-xl font-bold text-gray-800">{t('homePage.aiScannedRecent')}</h2>
-            {projectDocuments.some(doc => doc.ocrStatus === 'queued' || doc.ocrStatus === 'running') && pollingTimeoutId && (
-              <div className="flex items-center gap-2 text-sm text-gray-500">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500"></div>
-                <span>กำลังอัปเดตสถานะ...</span>
-              </div>
-            )}
-          </div>
-        </div>
       </div>
-      
+
       {/* Main content - Remove top padding since we're using sticky now */}
       <main className="md:pt-4">
         <div className="p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
           {/* Desktop version - Not fixed */}
           <div className="hidden md:block mb-12">
-            <div className="text-center">
-              <h2 className="text-4xl font-bold text-gray-800 mb-6">{t('homePage.addNewDocument')}</h2>
-              <div className="bg-transparent p-0 shadow-none border-none">
-                <FileUpload 
-                    onUploadClick={handleOpenUploadModal}
-                    onFilesSelected={(files) => {
-                      setStagedFiles(files);
-                      setUploadSource('file');
-                      setIsReadyToScanModalOpen(true);
-                    }}
-                    currentProjectId={project.id}
-                    currentProjectName={project.name}
-                    t={t}
-                />
-              </div>
-            </div>
+            <FileUpload
+                onUploadClick={handleOpenUploadModal}
+                onFilesSelected={(files) => {
+                  setStagedFiles(files);
+                  setUploadSource('file');
+                  setIsReadyToScanModalOpen(true);
+                }}
+                currentProjectId={project.id}
+                currentProjectName={project.name}
+                t={t}
+            />
           </div>
           
           {/* Recent Documents Section */}
           <RecentDocuments
+              key={project.id}
               items={displayItems}
               onViewDocument={onDocumentClick}
               onViewBatch={onBatchClick}
               onDeleteDocument={onDeleteDocument}
               onDeleteBatch={onDeleteBatch}
+              onDeleteDocumentDirect={onDeleteDocumentDirect}
+              onDeleteBatchDirect={onDeleteBatchDirect}
               t={t}
               sessionNewDocs={sessionNewDocs}
               sessionNewBatches={sessionNewBatches}
               projectName={project.name}
               isPolling={!!pollingTimeoutId}
-              hideHeader={isMobile}
+              isLoading={documentsLoading}
+              hideHeader={false}
+              isFromCache={!!(cachedDocuments && cachedDocuments.length > 0)}
           />
         </div>
       </main>
-      
-      <UploadModal 
+      </div>
+
+      {/* Modals rendered outside relative container */}
+      <UploadModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onSelectFilesClick={handleSelectFilesClick}
         onCameraClick={handleCameraClick}
         t={t}
       />
-      
+
       <ReadyToScanModal
         isOpen={isReadyToScanModalOpen}
         onClose={() => setIsReadyToScanModalOpen(false)}
@@ -481,6 +466,7 @@ const HomePage: React.FC<HomePageProps> = ({
         workspaceId={workspaceId}
         t={t}
         onRefreshCredits={onRefreshCredits}
+        onShowToast={onShowToast}
       />
 
       <CameraCapture
@@ -489,7 +475,7 @@ const HomePage: React.FC<HomePageProps> = ({
         onCapture={handleCameraCapture}
         t={t}
       />
-    </div>
+    </>
   );
 };
 

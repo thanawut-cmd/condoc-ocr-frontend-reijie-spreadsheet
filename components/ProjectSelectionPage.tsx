@@ -1,7 +1,7 @@
 import React from 'react';
 import { Project, User } from '../App';
 import { SimpleFileIcon } from './icons/SimpleFileIcon';
-import Header from './Header';
+import MainHeader from './Header';
 
 interface ProjectSelectionPageProps {
   projects: Project[];
@@ -11,19 +11,22 @@ interface ProjectSelectionPageProps {
   onLogout: () => void;
   credits?: number;
   onLogoClick?: () => void;
+  onBack?: () => void;
 }
 
-const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, credits, onLogoClick }) => {
+const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, credits, onLogoClick, onBack }) => {
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
-      <Header
+      <MainHeader
         title=""
         user={user}
         onLogout={onLogout}
         credits={credits}
         t={t}
         onLogoClick={onLogoClick}
+        onBack={onBack}
       />
+
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">

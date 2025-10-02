@@ -9,12 +9,12 @@ interface FileUploadProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-const UploadAreaIcon: React.FC = () => (
-    <div className="relative w-12 h-12 md:w-16 md:h-16 flex items-center justify-center flex-shrink-0">
+const UploadIcon: React.FC = () => (
+    <div className="relative w-12 h-12 md:w-16 md:h-16 flex items-center justify-center flex-shrink-0 mx-auto">
         <svg width="40" height="48" viewBox="0 0 40 48" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
-            <path d="M26 0H8C3.58172 0 0 3.58172 0 8V40C0 44.4183 3.58172 48 8 48H32C36.4183 48 40 44.4183 40 40V14L26 0Z" fill="#F1F5F9"/>
+            <path d="M26 0H8C3.58172 0 0 3.58172 0 8V40C0 44.4183 3.58172 48 8 48H32C36.4183 48 40 44.4183 40 40V14L26 0Z" fill="#CBD5E1"/>
         </svg>
-        <div 
+        <div
             className="absolute w-8 h-8 md:w-10 md:h-10 bg-blue-600 rounded-full flex items-center justify-center text-white shadow-md border-2 border-white"
             style={{ transform: 'translate(8px, 8px)' }}
         >
@@ -49,17 +49,24 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFilesSelected, onUploadClick,
   };
   
   return (
-      <div 
-        onClick={onUploadClick}
-        onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
-        className={`relative flex w-full p-4 md:p-12 border-2 border-dashed rounded-xl transition-colors cursor-pointer ${isDragActive ? 'border-blue-400 bg-blue-50' : 'border-gray-300 bg-transparent hover:bg-gray-50 md:bg-white md:shadow-lg md:border-gray-200'}`}
-      >
-        <div className="flex flex-row items-center gap-4 md:flex-col md:w-full md:justify-center md:gap-6">
-            <UploadAreaIcon />
-            <div className="text-left pointer-events-none md:text-center">
-              <p className="text-lg font-semibold text-gray-800 md:text-2xl">{t('fileUpload.title')}</p>
-              <p className="text-sm text-gray-500 md:text-base">{t('fileUpload.supportedFormats')}</p>
+      <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+        <div className="flex flex-col items-center">
+          {/* Upload Area */}
+          <div
+            onClick={onUploadClick}
+            onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
+            className={`relative flex flex-col items-center justify-center w-full min-h-[12rem] border-2 border-dashed rounded-xl transition-colors cursor-pointer ${isDragActive ? 'border-blue-400 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}
+          >
+            <div className="text-center text-gray-500">
+              <UploadIcon />
+              <h2 className="mt-2 text-2xl font-bold text-gray-900">เพิ่มเอกสาร</h2>
+              <p className="mt-1 text-base text-gray-600 font-normal" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+                ลากไฟล์เพื่ออัปโหลด หรือ{' '}
+                <span className="font-semibold text-orange-500">Browse เอกสาร</span>
+              </p>
+              <p className="mt-1 text-sm text-gray-400" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>Supports: PDF, PNG, JPG</p>
             </div>
+          </div>
         </div>
       </div>
   );

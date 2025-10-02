@@ -22,14 +22,56 @@ interface UploadModalProps {
 }
 
 const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFilesClick, onCameraClick, t }) => {
-  if (!isOpen) return null;
+  const [isAnimating, setIsAnimating] = React.useState(false);
+  const [shouldRender, setShouldRender] = React.useState(false);
+
+  // Handle animation on mount/unmount
+  React.useEffect(() => {
+    let openTimeout: NodeJS.Timeout;
+    let closeTimeout: NodeJS.Timeout;
+
+    if (isOpen) {
+      // Force reset animation state first
+      setIsAnimating(false);
+      setShouldRender(false);
+
+      // Use requestAnimationFrame to ensure DOM update before animation
+      requestAnimationFrame(() => {
+        setShouldRender(true);
+        // Small delay to trigger animation
+        openTimeout = setTimeout(() => setIsAnimating(true), 50);
+      });
+    } else {
+      setIsAnimating(false);
+      // Wait for animation to finish before unmounting
+      closeTimeout = setTimeout(() => setShouldRender(false), 300);
+    }
+
+    // Cleanup timeouts
+    return () => {
+      clearTimeout(openTimeout);
+      clearTimeout(closeTimeout);
+    };
+  }, [isOpen]);
+
+  if (!shouldRender) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[100]" onClick={onClose}>
-      <div 
-        className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm flex flex-col gap-4 animate-slide-in-up"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      {/* Grey Overlay with fade animation */}
+      <div
+        className={`fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4 transition-opacity duration-300 ease-out ${
+          isAnimating ? 'opacity-100' : 'opacity-0'
+        }`}
+        onClick={onClose}
       >
+        {/* Modal Panel with scale animation */}
+        <div
+          className={`bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm md:max-w-md flex flex-col gap-4 relative z-[101] transition-all duration-300 ease-out ${
+            isAnimating ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+          }`}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="flex justify-between items-center">
           <h2 className="text-2xl font-bold text-gray-900">{t('uploadModal.title')}</h2>
           <button onClick={onClose} className="p-1 rounded-full text-gray-400 hover:bg-gray-100">
@@ -40,9 +82,6 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
         <div>
             <p className="text-sm text-gray-600">
               {t('uploadModal.description')}
-            </p>
-            <p className="text-sm font-semibold text-gray-800 underline mt-1">
-              {t('uploadModal.uploadLink')}
             </p>
         </div>
 
@@ -69,8 +108,9 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
                 </button>
             </div>
         </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 
