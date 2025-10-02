@@ -1,7 +1,7 @@
 import React from 'react';
 import { Project, User } from '../App';
 import { SimpleFileIcon } from './icons/SimpleFileIcon';
-import Header from './Header';
+import MainHeader from './Header';
 
 interface ProjectSelectionPageProps {
   projects: Project[];
@@ -16,7 +16,7 @@ interface ProjectSelectionPageProps {
 const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits }) => {
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
-      <Header
+      <MainHeader
         title=""
         user={user}
         onLogout={onLogout}
@@ -33,10 +33,10 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
             <div className="max-w-6xl mx-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
               {projects.map(project => (
-                <div 
-                  key={project.id} 
-                  onClick={() => onConfirmProject(project.id, false)} 
-                  className="bg-white rounded-xl p-4 shadow-sm cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-l-[6px] border-blue-400"
+                <div
+                  key={project.id}
+                  onClick={() => onConfirmProject(project.id, false)}
+                  className="bg-white rounded-xl py-3 pr-3 pl-2 shadow-sm cursor-pointer hover:shadow-md transition-shadow duration-200 border-l-[6px] border-blue-400"
                 >
                   <div className="flex-grow">
                     <h2 className="text-lg font-semibold text-black truncate">{project.name}</h2>
@@ -46,9 +46,10 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
                   </div>
                   <div className="flex items-center justify-between text-gray-500 mt-3 pt-3 border-t border-gray-100 text-sm">
                     <div className="flex items-center">
-                        <span className="truncate">{project.lastUsed}</span>
+                        <span className="text-sm text-gray-400">สร้าง: </span>
+                        <span className="ml-1 truncate">{project.lastUsed}</span>
                     </div>
-                    <div className="flex items-center flex-shrink-0">
+                    <div className="flex items-center flex-shrink-0 border border-gray-200 rounded-md px-2 py-1">
                         <SimpleFileIcon />
                         <span className="ml-1.5">{t('homePage.docCount', { count: project.documentCount || 0 })}</span>
                     </div>

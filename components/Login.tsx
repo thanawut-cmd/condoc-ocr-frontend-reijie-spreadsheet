@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { GoogleIcon } from './icons/GoogleIcon';
-import { EyeSlashIcon } from './icons/EyeSlashIcon';
 import { EyeIcon } from './icons/EyeIcon';
 import { MicrosoftIcon } from './icons/MicrosoftIcon';
 import { useAuth } from '../contexts/AuthContext';
@@ -61,11 +60,15 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
       // Authentication state is handled by AuthContext, no need to call onLogin
     } catch (error: any) {
       console.error('Login error:', error);
-      setErrorMessage(
-        error.response?.data?.message || 
-        error.message || 
-        'Invalid email or password. Please try again.'
-      );
+      console.error('Error response:', error.response);
+      console.error('Error message:', error.message);
+
+      // Use translated error message
+      const errorMsg = error.response?.data?.message || error.message;
+      const finalMessage = errorMsg || t('login.invalidCredentials');
+
+      console.log('Setting error message:', finalMessage);
+      setErrorMessage(finalMessage);
     } finally {
       setIsLoading(false);
     }
@@ -155,7 +158,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
                             className="w-full px-4 py-3 border border-gray-300 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-black pr-10"
                         />
                         <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-800">
-                            {showPassword ? <EyeIcon /> : <EyeSlashIcon />}
+                            <EyeIcon />
                         </button>
                     </div>
                 </div>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Workspace, User } from '../App';
 import { SimpleFileIcon } from './icons/SimpleFileIcon';
-import Header from './Header';
+import MainHeader from './Header';
 
 interface WorkspaceSelectionPageProps {
   workspaces: Workspace[];
@@ -9,33 +9,37 @@ interface WorkspaceSelectionPageProps {
   user: User;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
+  credits?: number;
   isLoading?: boolean;
   error?: string | null;
 }
 
-const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({ 
-  workspaces, 
-  onConfirmWorkspace, 
-  user, 
-  t, 
+const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
+  workspaces,
+  onConfirmWorkspace,
+  user,
+  t,
   onLogout,
+  credits,
   isLoading = false,
   error = null
 }) => {
   return (
     <div className="relative w-full h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
-      <Header
+      <MainHeader
         title=""
         user={user}
         onLogout={onLogout}
-        showCredits={false}
+        showCredits={true}
+        credits={credits}
         t={t}
+        useFullLogo={false}
       />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="p-3 md:py-8">
-          <h1 className="text-xl md:text-3xl font-bold text-black mb-3 md:mb-6 text-center">{t('workspaceSelection.title')}</h1>
+        <div className="p-4 md:py-8">
+          <h1 className="text-2xl md:text-3xl font-bold text-black mb-4 md:mb-6 text-center">{t('workspaceSelection.title')}</h1>
           
           <div className="max-w-6xl mx-auto">
             {isLoading && (
@@ -58,10 +62,10 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
               const totalDocuments = workspace.projects.reduce((sum, project) => sum + project.items.length, 0);
               
               return (
-                <div 
-                  key={workspace.id} 
-                  onClick={() => onConfirmWorkspace(workspace.id)} 
-                  className="bg-white rounded-lg p-5 md:rounded-xl md:p-4 shadow-sm cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-l-[6px] md:border-l-[6px] border-blue-400"
+                <div
+                  key={workspace.id}
+                  onClick={() => onConfirmWorkspace(workspace.id)}
+                  className="bg-white rounded-lg p-5 md:rounded-xl md:p-4 shadow-sm cursor-pointer hover:shadow-md transition-shadow duration-200 border-l-[6px] md:border-l-[6px] border-blue-400"
                 >
                   <div className="flex items-center">
                     <div 

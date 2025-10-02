@@ -19,6 +19,7 @@ interface ReadyToScanModalProps {
   workspaceId: string;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onRefreshCredits?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'processing') => void;
 }
 
 const formatBytes = (bytes: number, decimals = 2) => {
@@ -57,10 +58,13 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
   workspaceId,
   t,
   onRefreshCredits,
+  onShowToast,
 }) => {
   const [totalCredits, setTotalCredits] = useState<number>(files.length || 0);
   const [isCalculatingCredits, setIsCalculatingCredits] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [isAnimating, setIsAnimating] = React.useState(false);
+  const [shouldRender, setShouldRender] = React.useState(false);
   
   // Calculate total credits needed based on file types
   const calculateCredits = async (filesToCheck: File[]) => {
@@ -100,6 +104,35 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     setTotalCredits(totalCreditsNeeded);
     setIsCalculatingCredits(false);
   };
+
+  // Handle animation on mount/unmount
+  React.useEffect(() => {
+    let openTimeout: NodeJS.Timeout;
+    let closeTimeout: NodeJS.Timeout;
+
+    if (isOpen) {
+      // Force reset animation state first
+      setIsAnimating(false);
+      setShouldRender(false);
+
+      // Use requestAnimationFrame to ensure DOM update before animation
+      requestAnimationFrame(() => {
+        setShouldRender(true);
+        // Small delay to trigger animation
+        openTimeout = setTimeout(() => setIsAnimating(true), 50);
+      });
+    } else {
+      setIsAnimating(false);
+      // Wait for animation to finish before unmounting
+      closeTimeout = setTimeout(() => setShouldRender(false), 300);
+    }
+
+    // Cleanup timeouts
+    return () => {
+      clearTimeout(openTimeout);
+      clearTimeout(closeTimeout);
+    };
+  }, [isOpen]);
 
   // Calculate credits when files change
   React.useEffect(() => {
@@ -196,10 +229,15 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
       if (onRefreshCredits) {
         onRefreshCredits();
       }
-      
+
+      // Show toast notification with processing type
+      if (onShowToast) {
+        onShowToast(t('processingDocuments', { count: files.length }), 'processing');
+      }
+
       // Close modal immediately after starting processing
       onClose();
-      
+
       // Notify parent that processing has started
       onConfirmScan(files);
       
@@ -300,14 +338,24 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
     ? t('uploadModal.camera')
     : t('uploadModal.selectFile');
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[100]" onClick={onClose}>
-      <div 
-        className="bg-white rounded-2xl shadow-2xl p-6 w-[350px] flex flex-col gap-4 animate-slide-in-up"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      {/* Grey Overlay with fade animation */}
+      <div
+        className={`fixed inset-0 bg-black/60 flex items-center justify-center z-[100] transition-opacity duration-300 ease-out ${
+          isAnimating ? 'opacity-100' : 'opacity-0'
+        }`}
+        onClick={onClose}
       >
+        {/* Modal Panel with scale animation */}
+        <div
+          className={`bg-white rounded-2xl shadow-2xl p-6 w-[350px] flex flex-col gap-4 transition-all duration-300 ease-out ${
+            isAnimating ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+          }`}
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="flex justify-between items-center">
           <h2 className="text-2xl font-bold text-gray-900">{t('fileUpload.readyToScanTitle')}</h2>
           <button onClick={onClose} className="p-1 rounded-full text-gray-400 hover:bg-gray-100">
@@ -342,8 +390,9 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
                 }
             </button>
         </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

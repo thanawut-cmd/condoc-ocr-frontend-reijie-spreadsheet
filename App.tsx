@@ -12,38 +12,7 @@ import { translations } from './lib/i18n';
 import { CloseIcon } from './components/icons/CloseIcon';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { apiService } from './lib/api';
-
-
-// --- Toast Notification Component ---
-const CheckCircleIcon: React.FC = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-green-500 flex-shrink-0" fill="none" viewBox="0 0 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-);
-
-interface ToastProps {
-  message: string;
-  onClose: () => void;
-}
-
-const Toast: React.FC<ToastProps> = ({ message, onClose }) => {
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      onClose();
-    }, 3000); // Auto-close after 3 seconds
-
-    return () => clearTimeout(timer);
-  }, [onClose]);
-
-  return (
-    <div className="fixed top-5 right-5 z-[101] animate-slide-in-right">
-      <div className="bg-white rounded-xl shadow-2xl border border-gray-200 p-4 flex items-center gap-3">
-        <CheckCircleIcon />
-        <p className="text-base font-semibold text-gray-800">{message}</p>
-      </div>
-    </div>
-  );
-};
+import Toast, { ToastType } from './components/Toast';
 
 interface NavigationConfirmationModalProps {
     isOpen: boolean;
@@ -399,7 +368,7 @@ const AppContent: React.FC = () => {
   const [workspaceCredits, setWorkspaceCredits] = useState<number>(0);
   const [creditsLoading, setCreditsLoading] = useState<boolean>(false);
   
-  const [toast, setToast] = useState<{ message: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type?: ToastType } | null>(null);
   const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docNames: string[], projectId: string } | null>(null);
   const [newlyAddedBatchInfo, setNewlyAddedBatchInfo] = useState<{ batchId: string, projectId: string } | null>(null);
   
@@ -416,6 +385,9 @@ const AppContent: React.FC = () => {
   
   // Trigger for refreshing documents
   const [documentsRefreshTrigger, setDocumentsRefreshTrigger] = useState<number>(0);
+
+  // Cache for documents (memory-based, cleared on refresh)
+  const [cachedDocuments, setCachedDocuments] = useState<Map<string, Document[]>>(new Map());
 
   // State for delete confirmation
   const [documentToDelete, setDocumentToDelete] = useState<EnrichedDocument | null>(null);
@@ -447,8 +419,8 @@ const AppContent: React.FC = () => {
   }, [language]);
 
 
-  const showToast = (message: string) => {
-    setToast({ message });
+  const showToast = (message: string, type: ToastType = 'success') => {
+    setToast({ message, type });
   };
 
   // Load workspaces from API
@@ -679,6 +651,69 @@ const AppContent: React.FC = () => {
     }
   };
 
+  // Load and cache project documents
+  const loadProjectDocuments = useCallback(async (projectId: string, userName: string, projectName: string): Promise<Document[]> => {
+    try {
+      const documents = await apiService.getProjectDocuments(projectId);
+
+      // Sort documents by createdAt descending (newest first)
+      documents.sort((a: any, b: any) => {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      // Helper to format date as DD/MM/YYYY - HH:mm
+      const formatDate = (date: Date): string => {
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        return `${day}/${month}/${year} - ${hours}:${minutes}`;
+      };
+
+      // Transform API documents to match frontend format
+      const transformedDocs: Document[] = documents.map((doc: any) => {
+        const createdDate = new Date(doc.createdAt);
+        const formattedDate = formatDate(createdDate);
+
+        // Get OCR status from latest job
+        let ocrStatus: 'queued' | 'running' | 'succeeded' | 'failed' | undefined;
+        if (doc.latestOcrJob) {
+          ocrStatus = doc.latestOcrJob.status;
+        }
+
+        return {
+          name: doc.filename || doc.name,
+          scanDate: formattedDate,
+          createdAt: formattedDate,
+          template: projectName,
+          type: 'document' as const,
+          uploader: {
+            name: userName,
+            initials: userName.split(' ').map(n => n[0]).join('').toUpperCase()
+          },
+          status: 'saved' as const,
+          pageCount: doc.pageCount || 1,
+          documentId: doc.id,
+          scannedData: doc.ocrResults || [],
+          ocrStatus
+        };
+      });
+
+      // Update cache
+      setCachedDocuments(prev => {
+        const newCache = new Map(prev);
+        newCache.set(projectId, transformedDocs);
+        return newCache;
+      });
+
+      return transformedDocs;
+    } catch (error) {
+      console.error('Failed to load project documents:', error);
+      return [];
+    }
+  }, []);
+
   const handleBackToProjectSelection = () => {
     if (isPageDirty) {
         setNavigationTarget({ type: 'back_to_project_selection' });
@@ -819,13 +854,11 @@ const AppContent: React.FC = () => {
   };
 
   const handleStartProcessingBatch = async (files: File[], projectId: string) => {
-    // Modal now handles the API calls directly
-    // This function just shows success message and triggers refresh
-    
+    // Modal now handles the API calls directly and shows toast
+    // This function just triggers refresh
+
     if (files.length === 0) return;
-    
-    showToast(t('toasts.uploadSuccess', { count: files.length }));
-    
+
     // Trigger document refresh after a short delay
     setTimeout(() => {
       setDocumentsRefreshTrigger(prev => prev + 1);
@@ -909,23 +942,18 @@ const AppContent: React.FC = () => {
       showToast(t('toasts.docSaved'));
   };
 
-  const handleRequestDeleteDocument = (doc: EnrichedDocument) => {
-    setDocumentToDelete(doc);
-  };
-
-  const confirmDeleteDocument = async () => {
-    if (!documentToDelete) return;
-
+  // Direct delete function for bulk operations (no modal)
+  const deleteDocumentDirectly = async (doc: EnrichedDocument) => {
     try {
       // Call API to soft delete the document
       console.log('Deleting document:', {
-        projectId: documentToDelete.projectId,
-        documentId: documentToDelete.documentId,
-        documentName: documentToDelete.name
+        projectId: doc.projectId,
+        documentId: doc.documentId,
+        documentName: doc.name
       });
-      
-      if (documentToDelete.documentId) {
-        await apiService.softDeleteDocument(documentToDelete.projectId, documentToDelete.documentId);
+
+      if (doc.documentId) {
+        await apiService.softDeleteDocument(doc.projectId, doc.documentId);
         console.log('Soft delete API call successful');
       } else {
         console.warn('No documentId found, skipping API call');
@@ -937,9 +965,9 @@ const AppContent: React.FC = () => {
               return {
                   ...ws,
                   projects: ws.projects.map(p => {
-                      if (p.id === documentToDelete.projectId) {
+                      if (p.id === doc.projectId) {
                           const newItems = p.items.map(item => {
-                              if (item.type === 'document' && item.name === documentToDelete.name) {
+                              if (item.type === 'document' && item.name === doc.name) {
                                   const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
                                   return trashedDoc;
                               }
@@ -953,15 +981,73 @@ const AppContent: React.FC = () => {
           });
       });
 
-      showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
-      setDocumentToDelete(null);
-      
       // Trigger document refresh in HomePage
       setDocumentsRefreshTrigger(prev => prev + 1);
 
     } catch (error) {
       console.error('Failed to delete document:', error);
+      throw error; // Re-throw to let caller handle
+    }
+  };
+
+  const handleRequestDeleteDocument = (doc: EnrichedDocument) => {
+    setDocumentToDelete(doc);
+  };
+
+  const confirmDeleteDocument = async () => {
+    if (!documentToDelete) return;
+
+    try {
+      await deleteDocumentDirectly(documentToDelete);
+      showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
+      setDocumentToDelete(null);
+    } catch (error) {
+      console.error('Failed to delete document:', error);
       showToast('เกิดข้อผิดพลาดในการลบเอกสาร');
+    }
+  };
+
+  // Direct delete function for batch operations (no modal)
+  const deleteBatchDirectly = async (batch: ScannedBatch) => {
+    try {
+      // Delete all documents in the batch
+      for (const doc of batch.documents) {
+        if (doc.documentId) {
+          await apiService.softDeleteDocument(batch.projectId, doc.documentId);
+          console.log('Deleted document from batch:', doc.name);
+        }
+      }
+
+      // Remove from local state
+      setWorkspacesState(prev => {
+          return prev.map(ws => {
+              return {
+                  ...ws,
+                  projects: ws.projects.map(p => {
+                      if (p.id === batch.projectId) {
+                          // Mark all documents in batch as trashed
+                          const docNamesToDelete = new Set(batch.documents.map(d => d.name));
+                          const newItems = p.items.map(item => {
+                              if (item.type === 'document' && docNamesToDelete.has(item.name)) {
+                                  const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
+                                  return trashedDoc;
+                              }
+                              return item;
+                          });
+                          return { ...p, items: newItems };
+                      }
+                      return p;
+                  })
+              };
+          });
+      });
+
+      // Trigger document refresh in HomePage
+      setDocumentsRefreshTrigger(prev => prev + 1);
+
+    } catch (error) {
+      console.error('Failed to delete batch:', error);
+      throw error; // Re-throw to let caller handle
     }
   };
 
@@ -969,9 +1055,17 @@ const AppContent: React.FC = () => {
       setBatchToDelete(batch);
   };
 
-  const confirmDeleteBatch = () => {
-      // Batch deletion is no longer used
-      setBatchToDelete(null);
+  const confirmDeleteBatch = async () => {
+      if (!batchToDelete) return;
+
+      try {
+        await deleteBatchDirectly(batchToDelete);
+        showToast(t('toasts.batchDeleted', { count: batchToDelete.documents.length }));
+        setBatchToDelete(null);
+      } catch (error) {
+        console.error('Failed to delete batch:', error);
+        showToast('เกิดข้อผิดพลาดในการลบชุดเอกสาร');
+      }
   };
 
   const selectedWorkspace = useMemo(() => workspaces.find(ws => ws.id === selectedWorkspaceId), [workspaces, selectedWorkspaceId]);
@@ -1030,6 +1124,7 @@ const AppContent: React.FC = () => {
         user={user}
         t={t}
         onLogout={handleLogout}
+        credits={workspaceCredits}
         isLoading={workspacesLoading}
         error={workspacesError}
       />
@@ -1037,7 +1132,6 @@ const AppContent: React.FC = () => {
   } else if (!isProjectConfirmed || !selectedProject) {
     const selectedWorkspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
     const workspaceProjects = selectedWorkspace ? selectedWorkspace.projects : [];
-    const showBackButton = workspaces.length > 1;
     currentPage = (
       <ProjectSelectionPage
         projects={workspaceProjects}
@@ -1045,7 +1139,7 @@ const AppContent: React.FC = () => {
         user={user}
         t={t}
         onLogout={handleLogout}
-        onBack={showBackButton ? handleBackToWorkspaceSelection : undefined}
+        onBack={handleBackToWorkspaceSelection}
         credits={workspaceCredits}
         onLogoClick={handleLogoClick}
       />
@@ -1077,18 +1171,16 @@ const AppContent: React.FC = () => {
           />
       );
   } else {
-    // Determine if back button should be shown
-    // Hide back button when there's only one workspace and one project
-    const canGoBack = !(workspaces.length === 1 && workspaces[0].projects.length === 1);
-    
+    // Show back button to allow navigation back to project/workspace selection
     currentPage = (
        <div className="h-screen w-full font-sans">
           <HomePage
               user={user}
               project={selectedProject}
+              workspace={selectedWorkspace}
               workspaceId={selectedWorkspaceId!}
               scannedBatches={batchesForCurrentProject}
-              onBack={canGoBack ? handleBackToProjectSelection : undefined}
+              onBack={handleBackToProjectSelection}
               onFilesSelectedForProcessing={handleStartProcessingBatch}
               onDocumentClick={handleViewDocument}
               onBatchClick={handleViewBatch}
@@ -1099,6 +1191,8 @@ const AppContent: React.FC = () => {
               newlyAddedBatchInfo={newlyAddedBatchInfo}
               onDeleteDocument={handleRequestDeleteDocument}
               onDeleteBatch={handleRequestDeleteBatch}
+              onDeleteDocumentDirect={deleteDocumentDirectly}
+              onDeleteBatchDirect={deleteBatchDirectly}
               onRefreshCredits={() => {
                 if (selectedWorkspaceId) {
                   loadWorkspaceCredits(selectedWorkspaceId);
@@ -1106,6 +1200,9 @@ const AppContent: React.FC = () => {
               }}
               documentsRefreshTrigger={documentsRefreshTrigger}
               onLogoClick={handleLogoClick}
+              onShowToast={showToast}
+              onLoadDocuments={loadProjectDocuments}
+              cachedDocuments={cachedDocuments.get(selectedProject.id)}
           />
       </div>
     );
@@ -1113,7 +1210,7 @@ const AppContent: React.FC = () => {
 
   return (
     <>
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} />}
+      {toast && <Toast message={toast.message} type={toast.type} isVisible={true} onClose={() => setToast(null)} />}
       <NavigationConfirmationModal isOpen={!!navigationTarget} onConfirm={confirmNavigation} onCancel={cancelNavigation} t={t} />
       <ConfirmationModal
         isOpen={!!documentToDelete}

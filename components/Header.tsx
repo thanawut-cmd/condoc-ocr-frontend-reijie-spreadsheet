@@ -5,6 +5,7 @@ import { User } from '../App';
 
 interface HeaderProps {
   title: string;
+  subtitle?: string; // Project name as subtitle
   onBack?: () => void;
   user?: User & { sellerId?: string };
   onLogout?: () => void;
@@ -14,9 +15,11 @@ interface HeaderProps {
   canGoBack?: boolean; // New prop to control back button visibility
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogoClick?: () => void; // New prop for logo click
+  useOldLogo?: boolean; // Use old ConDoc-Logo-New.png for old pages
+  useFullLogo?: boolean; // Use ConDoc-LogoFull.png for project selection
 }
 
-const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, canGoBack = true, t, onLogoClick }) => {
+const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, canGoBack = true, t, onLogoClick, useOldLogo = false, useFullLogo = false }) => {
   // Check if user logged in via external token (not just sellerId existence)
   const hasExternalToken = !!localStorage.getItem('externalToken');
   
@@ -35,23 +38,32 @@ const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits 
   // Determine if user profile should be shown
   const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
 
+  const logoSrc = useFullLogo
+    ? "/ConDoc-LogoFull.png"
+    : (useOldLogo ? "/ConDoc-Logo-New.png" : "/ConDoc-LogoMini.png");
+
+  // Logo height: Full logo is always 40px, others are responsive
+  const logoClassName = useFullLogo
+    ? "h-10 w-auto object-contain flex-shrink-0"
+    : "h-8 md:h-10 w-auto object-contain flex-shrink-0";
+
   return (
-    <header className="bg-white text-black px-3 py-2.5 md:px-4 md:py-3 flex-shrink-0 border-b border-gray-200 relative">
-      <div className="flex justify-between items-center">
+    <header className="bg-white text-black px-3 py-2.5 md:px-4 md:py-3 flex-shrink-0 border-b border-gray-200 relative h-[60px] md:h-[68px]">
+      <div className="flex justify-between items-center h-full">
         <div className="flex items-center gap-2 min-w-0">
           {onLogoClick ? (
             <button onClick={onLogoClick} className="flex-shrink-0">
-              <img 
-                src="/ConDoc-Logo.png" 
-                alt="ConDoc Logo" 
-                className="h-8 md:h-10 w-auto object-contain"
+              <img
+                src={logoSrc}
+                alt="ConDoc Logo"
+                className={logoClassName}
               />
             </button>
           ) : (
-            <img 
-              src="/ConDoc-Logo.png" 
-              alt="ConDoc Logo" 
-              className="h-8 md:h-10 w-auto flex-shrink-0 object-contain"
+            <img
+              src={logoSrc}
+              alt="ConDoc Logo"
+              className={logoClassName}
             />
           )}
           {onBack && canGoBack && (
@@ -59,16 +71,25 @@ const Header: React.FC<HeaderProps> = ({ title, onBack, user, onLogout, credits 
               <ChevronLeftIcon className="h-6 w-6" />
             </button>
           )}
-          <h1 className="text-black font-semibold text-base truncate" title={title}>
-            {title}
-          </h1>
+          <div className="min-w-0 flex flex-col">
+            <h1 className="text-black font-semibold text-base truncate leading-tight" title={title}>
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="text-gray-600 text-xs truncate leading-tight" title={subtitle}>
+                {subtitle}
+              </p>
+            )}
+          </div>
         </div>
-        {showUserProfile && (
+        {showUserProfile ? (
           <UserProfile user={user} credits={showCredits ? credits : undefined} onLogout={onLogout} t={t} />
+        ) : (
+          <div className="w-1 h-10"></div>
         )}
       </div>
     </header>
   );
 };
 
-export default Header;
+export default MainHeader;

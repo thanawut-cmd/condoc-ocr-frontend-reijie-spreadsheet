@@ -110,6 +110,140 @@ html, body {
   overflow-x: hidden !important;
 }
 
+/* Expand animation for new documents */
+@keyframes expand {
+  0% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.new-document-enter {
+  animation: expand 0.4s ease-out;
+  transform-origin: top;
+}
+
+/* Slide down animation for existing documents */
+@keyframes slideDown {
+  0% {
+    transform: translateY(-20px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.existing-document-slide {
+  animation: slideDown 0.4s ease-out;
+}
+
+/* Fade in animation */
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Fade out animation */
+@keyframes fadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.fade-out {
+  animation: fadeOut 0.3s ease-out;
+}
+
+/* Overlay Scrollbar - ไม่ดันเนื้อหา */
+* {
+  scrollbar-gutter: stable;
+}
+
+/* WebKit browsers (Chrome, Safari, Edge) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+/* Overlay scrollbar for all scrollable containers */
+html, body, #root {
+  overflow: overlay;
+}
+
+/* Batch Selection Menu Animation - Optimized Curves */
+/* Using custom easing for smooth, satisfying motion */
+
+/* Smooth spring-like easing for enter animations */
+@keyframes slideDownFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slideUpFadeOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+/* Custom easing curves for different animation phases */
+.batch-header-exit {
+  animation: slideUpFadeOut 0.25s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.batch-header-enter {
+  animation: slideDownFadeIn 0.35s cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+
+/* Smooth document list push animation */
+.document-list-slide {
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 /* Iframe-specific fixes */
 @media all {
   /* Force header to be visible in iframe */
@@ -117,14 +251,14 @@ html, body {
     position: relative !important;
     z-index: 9999 !important;
   }
-  
+
   /* Ensure sticky elements work in iframe on mobile */
   @media screen and (max-width: 767px) {
     .sticky {
       position: relative !important;
       top: 0 !important;
     }
-    
+
     /* Use absolute positioning as fallback for fixed elements in iframe */
     .fixed {
       position: absolute !important;

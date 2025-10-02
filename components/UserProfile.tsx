@@ -32,9 +32,12 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, credits, onLogout, t })
       {credits !== undefined ? (
         <button
           onClick={() => setIsMenuOpen(true)}
-          className="flex items-center border border-gray-300 rounded-full px-3 py-0.5 md:px-4 md:py-1 transition-transform active:scale-95"
+          className="flex items-center gap-2 border border-gray-300 rounded-full px-1.5 py-1.5 md:px-1.5 md:py-1.5 transition-transform active:scale-95"
           aria-label="Open user menu"
         >
+          <div className="w-6 h-6 md:w-7 md:h-7 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-xs md:text-sm flex-shrink-0">
+            {getInitials(user.name)}
+          </div>
           <span className="text-gray-800 font-semibold text-xs md:text-sm tracking-tighter">{new Intl.NumberFormat('en-US').format(credits)}</span>
         </button>
       ) : (
@@ -46,7 +49,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, credits, onLogout, t })
           <span className="text-gray-700 font-semibold text-xs md:text-sm">{getInitials(user.name)}</span>
         </button>
       )}
-      <LogoutModal isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onLogout={handleLogout} user={user} t={t} />
+      <LogoutModal isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onLogout={handleLogout} user={user} credits={credits} t={t} />
     </>
   );
 };
