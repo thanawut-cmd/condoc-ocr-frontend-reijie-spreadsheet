@@ -20,6 +20,9 @@ export const translations = {
     new: 'New',
     no: 'No',
     notFound: 'Not Found',
+    documentProcessed: 'Document processed successfully',
+    documentsProcessed: '{count} documents processed successfully',
+    processingDocuments: 'Processing {count} documents...',
     processing: 'Processing...',
     project: 'Project',
     save: 'Save',
@@ -62,6 +65,7 @@ export const translations = {
       emailPlaceholder: 'Email',
       passwordLabel: 'Password',
       passwordPlaceholder: 'Password',
+      invalidCredentials: 'Invalid email or password. Please try again.',
     },
 
     // Sidebar
@@ -285,6 +289,9 @@ export const translations = {
     new: 'ใหม่',
     no: 'ไม่',
     notFound: 'ไม่พบ',
+    documentProcessed: 'ประมวลผลเอกสารสำเร็จ',
+    documentsProcessed: 'ประมวลผลเอกสาร {count} ไฟล์สำเร็จ',
+    processingDocuments: 'กำลังประมวลผล {count} เอกสาร...',
     processing: 'กำลังประมวลผล...',
     project: 'โปรเจค',
     save: 'บันทึก',
@@ -327,6 +334,7 @@ export const translations = {
       emailPlaceholder: 'อีเมล',
       passwordLabel: 'รหัสผ่าน',
       passwordPlaceholder: 'รหัสผ่าน',
+      invalidCredentials: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง',
     },
     
     // Sidebar

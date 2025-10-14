@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
@@ -7,9 +7,10 @@ import EditableProductTable from '../EditableProductTable';
 import { ListViewIcon } from '../icons/ListViewIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
-import Header from '../Header';
+import MainHeader from '../Header';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { DownloadIcon } from '../icons/DownloadIcon';
+import { EditIcon } from '../icons/EditIcon';
 import { apiService } from '../../lib/api';
 
 type EnrichedDocument = AppEnrichedDocument;
@@ -23,6 +24,12 @@ interface EditDocumentPageProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
   credits?: number;
+  allDocuments?: EnrichedDocument[];  // Full list for prev/next navigation
+  currentIndex?: number;              // Current position in list
+  onNavigate?: (index: number) => void; // Navigate to document by index
+  sessionNewDocs?: Set<string>;
+  sessionProcessedDocs?: Set<string>;
+  viewedDocs?: Set<string>;
 }
 
 // Helper to format date and time as DD/MM/YYYY - HH:mm
@@ -82,10 +89,21 @@ const generateMockScannedData = (template: Document['template']): ScannedDataIte
     return data;
 };
 
+// Helper function to format field labels
+const formatFieldLabel = (key: string): string => {
+  // Convert field keys to readable labels
+  // Examples: vendorName → Vendor Name, total_amount → Total Amount
+  return key
+    .replace(/_/g, ' ')           // Replace underscores with spaces
+    .replace(/([A-Z])/g, ' $1')   // Add space before capital letters
+    .replace(/^./, str => str.toUpperCase()) // Capitalize first letter
+    .trim();
+};
+
 // Helper function to format values for display
 const formatDisplayValue = (value: any): string => {
   if (value === null || value === undefined) return '';
-  
+
   // Handle primitive types first
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return value.toString();
@@ -180,28 +198,35 @@ const formatDisplayValue = (value: any): string => {
       
       // If no common fields, try to create meaningful summary
       const summaryParts = [];
-      const displayKeys = keys.filter(k => k !== 'id' && k !== '_id' && k !== 'createdAt' && k !== 'updatedAt').slice(0, 2);
-      
-      for (const key of displayKeys) {
-        if (value[key] !== null && value[key] !== undefined) {
-          const val = value[key];
-          if (typeof val === 'number') {
-            summaryParts.push(`${key}: ${val.toLocaleString()}`);
-          } else if (typeof val === 'string') {
-            summaryParts.push(`${key}: ${val.substring(0, 30)}`);
-          } else if (typeof val === 'boolean') {
-            summaryParts.push(`${key}: ${val ? 'ใช่' : 'ไม่ใช่'}`);
-          }
-          // Skip nested objects/arrays in summary
+      // Filter out null/undefined values and system fields
+      const displayKeys = keys.filter(k =>
+        k !== 'id' &&
+        k !== '_id' &&
+        k !== 'createdAt' &&
+        k !== 'updatedAt' &&
+        value[k] !== null &&
+        value[k] !== undefined &&
+        value[k] !== ''
+      );
+
+      for (const key of displayKeys.slice(0, 3)) {
+        const val = value[key];
+        if (typeof val === 'number') {
+          summaryParts.push(`${key}: ${val.toLocaleString()}`);
+        } else if (typeof val === 'string' && val.trim()) {
+          summaryParts.push(`${key}: ${val.substring(0, 30)}`);
+        } else if (typeof val === 'boolean') {
+          summaryParts.push(`${key}: ${val ? 'ใช่' : 'ไม่ใช่'}`);
         }
+        // Skip nested objects/arrays in summary
       }
-      
+
       if (summaryParts.length > 0) {
         return summaryParts.join(', ');
       }
-      
-      // As a last resort, show field count
-      return `[ข้อมูล ${keys.length} ฟิลด์]`;
+
+      // As a last resort, return empty string for objects with no displayable data
+      return '';
     } catch (error) {
       console.error('Error formatting display value:', error, value);
       return '[ข้อมูลซับซ้อน]';
@@ -318,33 +343,63 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
   }).join(', ');
   
   return (
-    <span className="text-gray-700 text-sm">
+    <span className="text-gray-700 text-base">
       {summary}{entries.length > 2 && <span className="text-gray-400"> ...</span>}
     </span>
   );
 };
 
-const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string }> = ({ value, onChange, fieldId }) => {
+const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string; inTable?: boolean }> = ({ value, onChange, fieldId, inTable = false }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [currentValue, setCurrentValue] = useState(() => formatDisplayValue(value));
+
+  // Helper to convert value to editable string
+  const getEditableValue = (val: any): string => {
+    if (typeof val === 'object' && val !== null) {
+      // For objects/arrays, clean null/undefined values before converting to JSON
+      const cleanValue = (obj: any): any => {
+        if (Array.isArray(obj)) {
+          return obj.map(cleanValue).filter(item => item !== null && item !== undefined);
+        }
+        if (typeof obj === 'object' && obj !== null) {
+          const cleaned: any = {};
+          for (const key in obj) {
+            const value = obj[key];
+            if (value !== null && value !== undefined && value !== '') {
+              cleaned[key] = typeof value === 'object' ? cleanValue(value) : value;
+            }
+          }
+          return cleaned;
+        }
+        return obj;
+      };
+
+      const cleanedVal = cleanValue(val);
+      return JSON.stringify(cleanedVal, null, 2);
+    }
+    // For primitives, use formatted display value
+    const formatted = formatDisplayValue(val);
+    return formatted || (typeof val === 'string' ? val : String(val || ''));
+  };
+
+  const [currentValue, setCurrentValue] = useState(() => getEditableValue(value));
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Determine if value is complex (object/array) - but not product arrays
   const isComplexValue = typeof value === 'object' && value !== null;
-  const isProductArray = Array.isArray(value) && value.length > 0 && 
-    typeof value[0] === 'object' && 
+  const isProductArray = Array.isArray(value) && value.length > 0 &&
+    typeof value[0] === 'object' &&
     (value[0].hasOwnProperty('Name') || value[0].hasOwnProperty('name') ||
      value[0].hasOwnProperty('ItemName') || value[0].hasOwnProperty('ItemCode') ||
-     value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') || 
+     value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') ||
      value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item') ||
      value[0].hasOwnProperty('item'));
-  const formattedValue = formatDisplayValue(value);
+  const formattedValue = formatDisplayValue(value) || (typeof value === 'string' ? value : String(value || ''));
 
   useEffect(() => {
     // Only update currentValue when value changes AND user is not editing
     if (!isEditing) {
-      setCurrentValue(formatDisplayValue(value));
+      setCurrentValue(getEditableValue(value));
     }
   }, [value, isEditing]);
 
@@ -406,8 +461,9 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
           onChange={(e) => setCurrentValue(e.target.value)}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full p-3 bg-white border-0 focus:outline-none text-gray-900 text-base resize-vertical min-h-[100px]"
-          rows={5}
+          className={`w-full ${inTable ? 'p-1' : 'p-2'} bg-white border-0 focus:outline-none text-gray-900 text-base resize-vertical min-h-[60px]`}
+          rows={3}
+          placeholder="พิมพ์ข้อความ..."
         />
       );
     }
@@ -419,7 +475,8 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
           onChange={(e) => setCurrentValue(e.target.value)}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full p-3 bg-white border-0 focus:outline-none text-gray-900 text-base"
+          className={`w-full ${inTable ? 'py-0.5 px-1' : 'p-2'} bg-white border-0 focus:outline-none text-gray-900 text-base`}
+          placeholder="พิมพ์ข้อความ..."
         />
     );
   }
@@ -429,9 +486,9 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
     : formattedValue;
 
   return (
-    <div 
-      onClick={() => !isProductArray && setIsEditing(true)} 
-      className={`w-full p-3 ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors`}
+    <div
+      onClick={() => !isProductArray && setIsEditing(true)}
+      className={`w-full ${inTable ? 'p-0' : 'p-1'} ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors`}
       title={!isProductArray ? "คลิกเพื่อแก้ไข" : ""}
     >
       {displayValue || <span className="text-gray-400">คลิกเพื่อเพิ่มข้อมูล</span>}
@@ -448,9 +505,19 @@ const ScannedDataForm: React.FC<{
 }> = ({ data, onDataChange, t, isLoading }) => {
     if (isLoading) {
         return (
-            <div className="text-center py-12 text-gray-500">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
-                <p className="text-sm">กำลังโหลดข้อมูล OCR...</p>
+            <div className="space-y-4 animate-pulse">
+                {/* AI Result Skeleton */}
+                <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200">
+                    <div className="h-6 bg-gray-200 rounded w-32 mb-4"></div>
+                    <div className="space-y-4">
+                        {[1, 2, 3, 4, 5].map((i) => (
+                            <div key={i}>
+                                <div className="h-4 bg-gray-200 rounded w-24 mb-1.5"></div>
+                                <div className="h-10 bg-gray-100 rounded"></div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
             </div>
         );
     }
@@ -477,19 +544,19 @@ const ScannedDataForm: React.FC<{
 
         const renderField = (fieldName: string) => {
             const fieldValue = item[fieldName];
-            
+
             // Check if this field is an array of objects (like product items)
             if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
                 // This is an array field - render it as a table in its own section
                 return null; // Skip it here, will render separately
             }
-            
+
             return (
-                <div key={`field-${item.id}-${fieldName}`}>
-                    <label className="block text-sm font-medium text-gray-600 mb-1.5">
-                        {fieldName}
+                <div key={`field-${item.id}-${fieldName}`} className="mb-3">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                        {formatFieldLabel(fieldName)}
                     </label>
-                    <div className="bg-gray-50 border border-gray-200 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
+                    <div className="bg-gray-50 border border-gray-200 rounded-md focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
                         <EditableField
                             key={`editable-${item.id}-${fieldName}`}
                             fieldId={`${item.id}-${fieldName}`}
@@ -502,15 +569,12 @@ const ScannedDataForm: React.FC<{
         };
 
         const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
-        
+
         return (
-            <div className="space-y-8">
-                {/* Main fields */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-6">Document Information</h3>
-                    <div className="grid grid-cols-1 gap-y-4">
-                        {mainFields.map(field => renderField(field))}
-                    </div>
+            <div className="space-y-3">
+                {/* Main Fields Section - No wrapper card, parent already has one */}
+                <div className="grid grid-cols-1">
+                    {mainFields.map(field => renderField(field))}
                 </div>
 
                 {/* Array fields as tables */}
@@ -518,20 +582,20 @@ const ScannedDataForm: React.FC<{
                     const fieldValue = item[fieldName];
                     if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
                         const headers = Object.keys(fieldValue[0]).filter(key => key !== 'id');
-                        
+
                         return (
-                            <div key={`array-field-${fieldName}`} className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                                <h3 className="text-lg font-semibold text-gray-900 mb-6">{fieldName} ({fieldValue.length} items)</h3>
-                                <div className="overflow-hidden rounded-lg border border-gray-200">
+                            <div key={`array-field-${fieldName}`} className="pt-2">
+                                <h3 className="text-base font-medium text-gray-700 mb-2">{fieldName}</h3>
+                                <div className="overflow-hidden rounded-lg border border-gray-300">
                                     <div className="overflow-x-auto">
-                                        <table className="w-full text-sm">
+                                        <table className="w-full text-sm min-w-[800px]">
                                             <thead className="bg-gray-50">
                                                 <tr>
-                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                                    <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                         #
                                                     </th>
                                                     {headers.map(header => (
-                                                        <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                        <th key={header} className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                             {header}
                                                         </th>
                                                     ))}
@@ -540,11 +604,11 @@ const ScannedDataForm: React.FC<{
                                             <tbody className="bg-white divide-y divide-gray-200">
                                                 {fieldValue.map((rowItem, idx) => (
                                                     <tr key={idx} className="hover:bg-gray-50">
-                                                        <td className="px-4 py-3 text-gray-500 font-medium">
+                                                        <td className="px-2 py-1.5 text-gray-500 font-medium">
                                                             {idx + 1}
                                                         </td>
                                                         {headers.map(header => (
-                                                            <td key={`${idx}-${header}`} className="px-4 py-3">
+                                                            <td key={`${idx}-${header}`} className="px-2 py-1.5">
                                                                 <EditableField
                                                                     fieldId={`array-${fieldName}-${idx}-${header}`}
                                                                     value={rowItem[header]}
@@ -553,6 +617,7 @@ const ScannedDataForm: React.FC<{
                                                                         updatedArray[idx] = { ...updatedArray[idx], [header]: newValue };
                                                                         onDataChange(item.id, fieldName, updatedArray);
                                                                     }}
+                                                                    inTable={true}
                                                                 />
                                                             </td>
                                                         ))}
@@ -568,20 +633,20 @@ const ScannedDataForm: React.FC<{
                     return null;
                 })}
 
-                {/* Line Items Table - Full width on new section */}
+                {/* Line Items Table */}
                 {lineItems.length > 0 && (
-                    <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-6">Line Items ({lineItems.length} items)</h3>
+                    <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200">
+                        <h3 className="text-lg font-semibold text-gray-900 mb-2">Items ({lineItems.length} items)</h3>
                         <div className="overflow-hidden rounded-lg border border-gray-200">
                             <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
+                                <table className="w-full text-sm min-w-[800px]">
                                     <thead className="bg-gray-50">
                                         <tr>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                            <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                 #
                                             </th>
                                             {lineItemHeaders.map(header => (
-                                                <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                     {header}
                                                 </th>
                                             ))}
@@ -590,15 +655,16 @@ const ScannedDataForm: React.FC<{
                                     <tbody className="bg-white divide-y divide-gray-200">
                                         {lineItems.map((lineItem, idx) => (
                                             <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                <td className="px-4 py-3 text-gray-500 font-medium">
+                                                <td className="px-2 py-2 text-gray-500 font-medium">
                                                     {idx + 1}
                                                 </td>
                                                 {lineItemHeaders.map(header => (
-                                                    <td key={`${lineItem.id}-${header}`} className="px-4 py-3">
+                                                    <td key={`${lineItem.id}-${header}`} className="px-2 py-2">
                                                         <EditableField
                                                             fieldId={`line-${lineItem.id || idx}-${header}`}
                                                             value={lineItem[header]}
                                                             onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                            inTable={true}
                                                         />
                                                     </td>
                                                 ))}
@@ -661,14 +727,14 @@ const ScannedDataForm: React.FC<{
                                     <h5 className="font-semibold text-gray-700">Line Items ({lineItems.length})</h5>
                                 </div>
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-sm">
+                                    <table className="w-full text-sm min-w-[800px]">
                                         <thead className="bg-white">
                                             <tr>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200">
+                                                <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                     #
                                                 </th>
                                                 {lineItemHeaders.map(header => (
-                                                    <th key={header} className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                    <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                         {header}
                                                     </th>
                                                 ))}
@@ -677,15 +743,16 @@ const ScannedDataForm: React.FC<{
                                         <tbody className="bg-white divide-y divide-gray-200">
                                             {lineItems.map((lineItem, idx) => (
                                                 <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                    <td className="px-4 py-3 text-gray-500 font-medium">
+                                                    <td className="px-2 py-2 text-gray-500 font-medium">
                                                         {idx + 1}
                                                     </td>
                                                     {lineItemHeaders.map(header => (
-                                                        <td key={`${lineItem.id}-${header}`} className="px-4 py-3">
+                                                        <td key={`${lineItem.id}-${header}`} className="px-2 py-2">
                                                             <EditableField
                                                                 fieldId={`line-${lineItem.id || idx}-${header}`}
                                                                 value={lineItem[header]}
                                                                 onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
+                                                                inTable={true}
                                                             />
                                                         </td>
                                                     ))}
@@ -714,8 +781,73 @@ const SpinnerIcon: React.FC = () => (
     </svg>
 );
 
+// Document Navigation Bar component
+const DocumentNavigationBar: React.FC<{
+  currentIndex: number;
+  totalDocuments: number;
+  onPrevious: () => void;
+  onNext: () => void;
+  hasUnsavedChanges: boolean;
+}> = ({ currentIndex, totalDocuments, onPrevious, onNext, hasUnsavedChanges }) => {
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex < totalDocuments - 1;
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
+  const handleNavigation = (callback: () => void) => {
+    if (hasUnsavedChanges) {
+      const confirmed = window.confirm('คุณมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก ต้องการไปต่อโดยไม่บันทึกหรือไม่?');
+      if (!confirmed) return;
+    }
+    callback();
+  };
+
+  return (
+    <div className="flex items-center justify-center gap-3 mb-3">
+      <button
+        onClick={() => handleNavigation(onPrevious)}
+        disabled={!hasPrev}
+        className="flex items-center justify-center gap-1.5 w-[40px] sm:w-[85px] px-2.5 py-1.5 sm:px-2 sm:py-1.5 bg-white rounded-lg shadow-sm border border-gray-200 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-gray-50 enabled:hover:border-gray-300 enabled:text-gray-700 text-gray-500"
+      >
+        <ChevronLeftIcon className="w-4 h-4" />
+        <span className="hidden sm:inline">ก่อนหน้า</span>
+      </button>
+
+      <div className="flex items-center gap-1.5 text-gray-700">
+        <span className="text-xl font-semibold text-right min-w-[3ch] tabular-nums">{currentIndex + 1}</span>
+        <span className="text-gray-400 text-xl">/</span>
+        <span className="text-xl font-semibold text-gray-500 text-left min-w-[3ch] tabular-nums">{totalDocuments}</span>
+      </div>
+
+      <button
+        onClick={() => handleNavigation(onNext)}
+        disabled={!hasNext}
+        className="flex items-center justify-center gap-1.5 w-[40px] sm:w-[85px] px-2.5 py-1.5 sm:px-2 sm:py-1.5 bg-white rounded-lg shadow-sm border border-gray-200 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-gray-50 enabled:hover:border-gray-300 enabled:text-gray-700 text-gray-500"
+      >
+        <span className="hidden sm:inline">ถัดไป</span>
+        <ChevronRightIcon className="w-4 h-4" />
+      </button>
+    </div>
+  );
+};
+
+// Memoized component for document name field to prevent re-render on tab change
+const DocumentNameField = memo<{
+  documentName: string;
+  onStartEdit: () => void;
+}>(({ documentName, onStartEdit }) => (
+  <div
+    className="flex-1 font-semibold text-gray-800 cursor-text hover:bg-gray-50 border border-gray-200 hover:border-gray-300 rounded px-2 py-1.5 transition-colors relative group bg-gray-50/50 text-base truncate"
+    onClick={onStartEdit}
+  >
+    <span className="truncate block pr-8" title={`${documentName} (คลิกเพื่อแก้ไข)`}>{documentName}</span>
+    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none">
+      <EditIcon />
+    </span>
+  </div>
+));
+
+DocumentNameField.displayName = 'DocumentNameField';
+
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(document);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -725,6 +857,41 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   const [documentName, setDocumentName] = useState(document.name);
   const debounceTimer = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const initialDocumentIdRef = useRef(document.documentId);
+
+  // Capture viewedDocs snapshot when entering EditPage
+  const initialViewedDocsRef = useRef<Set<string>>(new Set());
+
+  // Initialize snapshot on mount
+  React.useEffect(() => {
+    if (initialViewedDocsRef.current.size === 0 && viewedDocs) {
+      initialViewedDocsRef.current = new Set(viewedDocs);
+      console.log('[EditPage] Snapshot viewedDocs:', Array.from(initialViewedDocsRef.current));
+    }
+  }, [viewedDocs]);
+
+  // Check if document is new (for badge)
+  const isNewDocument = React.useMemo(() => {
+    if (!document.documentId) return false;
+    const docId = document.documentId;
+    const inSessionNew = sessionNewDocs?.has(docId) || false;
+    const inProcessed = sessionProcessedDocs?.has(docId) || false;
+
+    // Check if was already viewed BEFORE entering EditPage this session
+    const wasViewedBeforeEntry = initialViewedDocsRef.current.has(docId);
+
+    // Show badge if: (new OR processed) AND not viewed before entering EditPage
+    const isNew = (inSessionNew || inProcessed) && !wasViewedBeforeEntry;
+
+    console.log('[EditPage] isNew check:', {
+      docId,
+      inSessionNew,
+      inProcessed,
+      wasViewedBeforeEntry,
+      isNew
+    });
+    return isNew;
+  }, [document.documentId, sessionNewDocs, sessionProcessedDocs]);
   
   // State for external integration
   const [docCode, setDocCode] = useState('TIV');
@@ -813,8 +980,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
   }, [document.documentId]);
 
   useEffect(() => {
-    setDocumentName(document.name);
-  }, [document.name]);
+    // Only update document name if document actually changed (different documentId)
+    // This prevents flickering when parent re-renders due to tab changes
+    if (document.documentId !== initialDocumentIdRef.current) {
+      initialDocumentIdRef.current = document.documentId;
+      setDocumentName(document.name);
+    }
+  }, [document.documentId, document.name]);
 
   useEffect(() => {
     onSetDirty(isDirty);
@@ -827,6 +999,11 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         clearTimeout(debounceTimer.current);
       }
     };
+  }, []);
+
+  // Memoize callback to prevent re-render
+  const handleStartEditName = useCallback(() => {
+    setIsEditingName(true);
   }, []);
 
   const handleNameSave = async () => {
@@ -842,6 +1019,75 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         alert('Failed to update document name. Please try again.');
         setDocumentName(docState.name); // Revert to original name
       }
+    }
+  };
+
+  const downloadCSV = () => {
+    if (scannedData.length === 0) {
+      alert('ไม่มีข้อมูลสำหรับดาวน์โหลด');
+      return;
+    }
+
+    let csvContent = "";
+    const allData: any[] = [];
+
+    scannedData.forEach((item, itemIndex) => {
+      const { id, lineItems, ...mainData } = item;
+
+      // Add main data
+      const row = {
+        'รายการที่': itemIndex + 1,
+        ...mainData
+      };
+      allData.push(row);
+
+      // Add line items if they exist
+      if (lineItems && lineItems.length > 0) {
+        lineItems.forEach((lineItem, lineIndex) => {
+          const { id: lineId, ...lineData } = lineItem;
+          const lineRow = {
+            'รายการที่': `${itemIndex + 1}.${lineIndex + 1}`,
+            ...lineData
+          };
+          allData.push(lineRow);
+        });
+      }
+    });
+
+    if (allData.length > 0) {
+      // Create CSV headers
+      const headers = Object.keys(allData[0]);
+      csvContent = headers.join(',') + '\n';
+
+      // Add data rows
+      allData.forEach(row => {
+        const values = headers.map(header => {
+          const value = row[header] || '';
+          // Escape values that contain commas or quotes
+          const escaped = String(value).replace(/"/g, '""');
+          if (escaped.includes(',') || escaped.includes('"')) {
+            return `"${escaped}"`;
+          }
+          return escaped;
+        });
+        csvContent += values.join(',') + '\n';
+      });
+    } else {
+      csvContent = "ไม่มีข้อมูลสำหรับดาวน์โหลด\n";
+    }
+
+    // Download file
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    if (link.download !== undefined) {
+      const url = URL.createObjectURL(blob);
+      const filename = documentName.split('.').slice(0, -1).join('.') || 'document';
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${filename}_scanned_data.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     }
   };
 
@@ -1278,7 +1524,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
 
   return (
     <div className="flex flex-col h-screen bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
-      <Header
+      <MainHeader
         title={t('editDocPage.title')}
         onBack={onBack}
         user={user}
@@ -1286,60 +1532,63 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         credits={credits}
         t={t}
       />
-      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-8 space-y-6" style={{ minHeight: 0 }}>
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-            <h2 className="text-xl font-bold text-gray-800 mb-4">{t('editDocPage.documentInfo')}</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-base">
-                <div>
-                    <p className="text-sm font-medium text-gray-500">{t('fileName')}</p>
-                    {isEditingName ? (
-                        <input
-                            ref={nameInputRef}
-                            type="text"
-                            value={documentName}
-                            onChange={(e) => setDocumentName(e.target.value)}
-                            onBlur={handleNameSave}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') nameInputRef.current?.blur();
-                                else if (e.key === 'Escape') {
-                                    setDocumentName(docState.name);
-                                    setIsEditingName(false);
-                                }
-                            }}
-                            className="w-full font-semibold text-gray-800 bg-white border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                            autoFocus
-                        />
-                    ) : (
-                        <div 
-                            className="w-full font-semibold text-gray-800 truncate cursor-text hover:bg-gray-50 border border-gray-200 hover:border-gray-300 rounded px-2 py-1 transition-all duration-200 relative group bg-gray-50/50" 
-                            onClick={() => setIsEditingName(true)}
-                            title={`${documentName} (คลิกเพื่อแก้ไข)`}
-                        >
-                            {documentName}
-                            <span className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity text-xs">
-                                ✏️
-                            </span>
-                        </div>
-                    )}
+      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-3 md:p-5 space-y-3" style={{ minHeight: 0 }}>
+        <div className="max-w-4xl mx-auto">
+          {/* Section 1: Filename + Navigation */}
+          <div className="bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-100 mb-3">
+            <div className="flex items-center mb-2">
+              <label className="text-sm font-medium text-gray-700">ชื่อไฟล์</label>
+              {allDocuments && allDocuments.length > 0 && currentIndex !== undefined && onNavigate && (
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    onClick={() => onNavigate(currentIndex - 1)}
+                    disabled={currentIndex === 0}
+                    className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                    title="Previous document"
+                  >
+                    <ChevronLeftIcon className="w-5 h-5 text-gray-400" />
+                  </button>
+                  <span className="text-sm font-medium text-gray-600">{currentIndex + 1} / {allDocuments.length}</span>
+                  <button
+                    onClick={() => onNavigate(currentIndex + 1)}
+                    disabled={currentIndex >= allDocuments.length - 1}
+                    className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                    title="Next document"
+                  >
+                    <ChevronRightIcon className="w-5 h-5 text-gray-400" />
+                  </button>
                 </div>
-                <div>
-                    <p className="text-sm font-medium text-gray-500">{t('project')}</p>
-                    <p className="font-semibold text-gray-800 truncate">{docState.projectName}</p>
-                </div>
-                <div>
-                    <p className="text-sm font-medium text-gray-500">{t('scanDate')}</p>
-                    <p className="font-semibold text-gray-800">{docState.scanDate}</p>
-                </div>
-                <div>
-                    <p className="text-sm font-medium text-gray-500">{t('uploader')}</p>
-                    <p className="font-semibold text-gray-800 truncate">{docState.uploader.name}</p>
-                </div>
+              )}
             </div>
-        </div>
-        {/* External Integration Fields for sellerId users */}
-        {isExternalUser && (
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-            <div className="flex items-center justify-between mb-4">
+            <div className="relative">
+              <input
+                type="text"
+                value={documentName}
+                onChange={(e) => setDocumentName(e.target.value)}
+                onBlur={handleNameSave}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleNameSave();
+                  } else if (e.key === 'Escape') {
+                    setDocumentName(docState.name);
+                    e.currentTarget.blur();
+                  }
+                }}
+                className={`w-full ${isNewDocument ? 'pl-16' : 'pl-3'} pr-3 py-1.5 text-base border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all`}
+                placeholder="ชื่อเอกสาร"
+              />
+              {isNewDocument && (
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 bg-gradient-to-r from-orange-400 to-orange-500 text-white text-xs font-semibold px-2.5 py-1 rounded-full shadow-lg z-10 animate-fade-in">
+                  NEW
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* External Integration Fields for sellerId users */}
+          {isExternalUser && (
+            <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold">ข้อมูลเพิ่มเติม</h3>
               {isDocumentLocked && (
                 <span className="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-medium">
@@ -1371,363 +1620,68 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
                 />
               </div>
             </div>
-          </div>
-        )}
-        {/* OCR Results Section */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-            <h3 className="text-xl font-bold text-gray-800 mb-6">OCR Results</h3>
-            <ScannedDataForm
-                data={scannedData}
-                onDataChange={handleDataChange}
-                t={t}
-                isLoading={isLoadingOcrData}
-            />
-        </div>
-      </main>
-      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
-        <button
-          onClick={handleSave}
-          disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || (!isExternalUser && !isDirty)}
-          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
-        >
-          {saveStatus === 'saving' ? (
-            <>
-              <SpinnerIcon />
-              <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
-            </>
-          ) : isDocumentLocked ? (
-            '🔒 เอกสารถูกล็อค'
-          ) : isExternalUser ? (
-            'บันทึก และ ส่งข้อมูล ABB'
-          ) : (
-            t('save')
+            </div>
           )}
-        </button>
-      </footer>
-    </div>
-  );
-};
 
+          {/* Section 2: AI Result (no title, no copy button) */}
+          <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 mb-3">
+            <ScannedDataForm
+              data={scannedData}
+              onDataChange={handleDataChange}
+              t={t}
+              isLoading={isLoadingOcrData}
+            />
+          </div>
 
-// --- Batch Edit Page ---
-interface BatchEditDocumentPageProps {
-  documents: Document[];
-  user: User;
-  onBack: () => void;
-  onSave: (documents: Document[]) => void;
-  onSetDirty: (isDirty: boolean) => void;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  onLogout: () => void;
-  credits?: number;
-}
-
-export const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, user, onBack, onSave, onSetDirty, t, onLogout, credits }) => {
-  const [scannedDataMap, setScannedDataMap] = useState<Record<string, ScannedDataItem[]>>({});
-  const [isDirtyMap, setIsDirtyMap] = useState<Record<string, boolean>>({});
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
-  const [editingDocumentName, setEditingDocumentName] = useState<string | null>(null);
-  const [documentNames, setDocumentNames] = useState<Record<string, string>>({});
-  const debounceTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    const initialData: Record<string, ScannedDataItem[]> = {};
-    const initialNames: Record<string, string> = {};
-    documents.forEach(doc => {
-      // Check if document has real OCR data
-      if (doc.scannedData && doc.scannedData.length > 0) {
-        // Use existing scanned data
-        initialData[doc.name] = doc.scannedData;
-      } else {
-        // Use mock data for documents without OCR results
-        initialData[doc.name] = generateMockScannedData(doc.template);
-      }
-      initialNames[doc.name] = doc.name;
-    });
-    setScannedDataMap(initialData);
-    setDocumentNames(initialNames);
-  }, [documents]);
-
-  const anyDirty = useMemo(() => Object.values(isDirtyMap).some(d => d), [isDirtyMap]);
-
-  useEffect(() => {
-    onSetDirty(anyDirty);
-  }, [anyDirty, onSetDirty]);
-  
-  useEffect(() => {
-    return () => {
-      if (debounceTimer.current) {
-        clearTimeout(debounceTimer.current);
-      }
-    };
-  }, []);
-
-  const handleDataChange = (docName: string, itemId: number, field: string, newValue: any, lineItemId?: number) => {
-    setIsDirtyMap(prev => ({...prev, [docName]: true}));
-    setSaveStatus('idle');
-
-    setScannedDataMap(prevMap => {
-        const prevData = prevMap[docName] || [];
-        const newData = prevData.map(item => {
-            if (item.id === itemId) {
-                if (lineItemId !== undefined) {
-                    const newLineItems = (item.lineItems || []).map(line =>
-                        line.id === lineItemId ? { ...line, [field]: newValue } : line
-                    );
-                    return { ...item, lineItems: newLineItems };
-                } else {
-                    return { ...item, [field]: newValue };
-                }
-            }
-            return item;
-        });
-        return { ...prevMap, [docName]: newData };
-    });
-  };
-
-  const downloadCSV = () => {
-    if (documents.length === 0) return;
-
-    let csvContent = "";
-    
-    // Get all data from all documents
-    const allData: any[] = [];
-    
-    documents.forEach((doc, docIndex) => {
-      const docData = scannedDataMap[doc.name] || [];
-      docData.forEach((item, itemIndex) => {
-        const { id, lineItems, ...mainData } = item;
-        
-        // Add main data with document info
-        const row = {
-          'เอกสาร': doc.name,
-          'รายการที่': itemIndex + 1,
-          ...mainData
-        };
-        allData.push(row);
-        
-        // Add line items if they exist
-        if (lineItems && lineItems.length > 0) {
-          lineItems.forEach((lineItem, lineIndex) => {
-            const { id: lineId, ...lineData } = lineItem;
-            const lineRow = {
-              'เอกสาร': doc.name,
-              'รายการที่': `${itemIndex + 1}.${lineIndex + 1}`,
-              ...lineData
-            };
-            allData.push(lineRow);
-          });
-        }
-      });
-    });
-    
-    if (allData.length > 0) {
-      // Create CSV headers
-      const headers = Object.keys(allData[0]);
-      csvContent = headers.join(',') + '\n';
-      
-      // Add data rows
-      allData.forEach(row => {
-        const values = headers.map(header => {
-          const value = row[header] || '';
-          // Escape values that contain commas or quotes
-          if (value.toString().includes(',') || value.toString().includes('"')) {
-            return `"${value.toString().replace(/"/g, '""')}"`;
-          }
-          return value;
-        });
-        csvContent += values.join(',') + '\n';
-      });
-    } else {
-      csvContent = "ไม่มีข้อมูลสำหรับดาวน์โหลด\n";
-    }
-    
-    // Download file
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    if (link.download !== undefined) {
-      const url = URL.createObjectURL(blob);
-      const filename = documents.length === 1 
-        ? documents[0].name.split('.').slice(0, -1).join('.') || 'document'
-        : 'batch_documents';
-      link.setAttribute('href', url);
-      link.setAttribute('download', `${filename}_scanned_data.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    }
-  };
-
-  const handleSaveAll = async () => {
-    if (documents.length === 0) return;
-
-    setSaveStatus('saving');
-    
-    try {
-      // Save each document's OCR results
-      const savePromises = documents.map(async (doc) => {
-        const editedData = scannedDataMap[doc.name];
-        if (editedData && isDirtyMap[doc.name]) {
-          // Transform the data - remove 'id' fields
-          const dataToSave = editedData.length === 1 
-            ? (() => {
-                const { id, ...rest } = editedData[0];
-                return rest;
-              })()
-            : editedData.map(({ id, ...rest }) => rest);
-          
-          // Save to backend
-          await apiService.updateDocumentOcrResults(doc.documentId, dataToSave);
-        }
-      });
-      
-      await Promise.all(savePromises);
-      
-      // Update local state after all saves complete
-      const updatedDocs = documents.map(doc => {
-        const editedData = scannedDataMap[doc.name];
-        return {
-            ...doc,
-            scanDate: formatDate(new Date()),
-            scannedData: editedData,
-        };
-      });
-      
-      onSave(updatedDocs);
-      setSaveStatus('idle'); 
-      setIsDirtyMap({});
-    } catch (error) {
-      console.error('Failed to save batch OCR results:', error);
-      setSaveStatus('idle');
-      alert('Failed to save changes. Please try again.');
-    }
-  };
-  
-  const dirtyCount = Object.values(isDirtyMap).filter(Boolean).length;
-  
-  const commonInfo = documents.length > 0 ? documents[0] : null;
-
-  return (
-    <div className="flex flex-col h-screen bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
-      <Header
-        title={t('batchEditDocPage.title')}
-        onBack={onBack}
-        user={user}
-        onLogout={onLogout}
-        credits={credits}
-        t={t}
-      />
-      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-4 md:p-6 space-y-4" style={{ minHeight: 0 }}>
-        {commonInfo && (
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 mb-4">{t('editDocPage.documentInfo')}</h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 text-base mb-4 pb-4 border-b border-gray-200">
-                    <div>
-                        <p className="text-sm font-medium text-gray-500">{t('project')}</p>
-                        <p className="font-semibold text-gray-800 truncate" title={commonInfo.template}>{commonInfo.template}</p>
-                    </div>
-                    <div>
-                        <p className="text-sm font-medium text-gray-500">{t('scanDate')}</p>
-                        <p className="font-semibold text-gray-800">{commonInfo.scanDate}</p>
-                    </div>
-                    <div>
-                        <p className="text-sm font-medium text-gray-500">{t('uploader')}</p>
-                        <p className="font-semibold text-gray-800 truncate" title={commonInfo.uploader.name}>{commonInfo.uploader.name}</p>
-                    </div>
+          {/* Section 3: Document Information */}
+          {!isLoadingOcrData && (
+            <div className="bg-white p-3 rounded-lg border border-gray-200">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-xs text-gray-400 mb-0.5">{t('scanDate')}</p>
+                  <p className="text-gray-600">{docState.scanDate}</p>
                 </div>
                 <div>
-                    <div className="flex items-center justify-between mb-2">
-                        <p className="text-sm font-medium text-gray-500">{t('editDocPage.fileNames', { count: documents.length })}</p>
-                        <button
-                            onClick={downloadCSV}
-                            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
-                        >
-                            <DownloadIcon className="w-3 h-3" />
-                            ดาวน์โหลด CSV
-                        </button>
-                    </div>
-                    <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-40 overflow-y-auto no-scrollbar">
-                        <ul className="space-y-1.5">
-                            {documents.map((doc, index) => (
-                                <li key={doc.name} className="flex items-center gap-3 text-sm text-gray-700">
-                                    <span className="flex-shrink-0 font-mono text-xs bg-gray-200 text-gray-600 rounded-full h-5 w-5 flex items-center justify-center">{index + 1}</span>
-                                    {editingDocumentName === doc.name ? (
-                                        <input
-                                            type="text"
-                                            value={documentNames[doc.name] || doc.name}
-                                            onChange={(e) => setDocumentNames(prev => ({ ...prev, [doc.name]: e.target.value }))}
-                                            onBlur={() => setEditingDocumentName(null)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') setEditingDocumentName(null);
-                                                else if (e.key === 'Escape') {
-                                                    setDocumentNames(prev => ({ ...prev, [doc.name]: doc.name }));
-                                                    setEditingDocumentName(null);
-                                                }
-                                            }}
-                                            className="flex-1 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                                            autoFocus
-                                        />
-                                    ) : (
-                                        <span 
-                                            className="flex-1 truncate cursor-pointer hover:text-blue-600 transition-colors" 
-                                            title={documentNames[doc.name] || doc.name}
-                                            onClick={() => setEditingDocumentName(doc.name)}
-                                        >
-                                            {documentNames[doc.name] || doc.name}
-                                        </span>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+                  <p className="text-xs text-gray-400 mb-0.5">{t('uploader')}</p>
+                  <p className="text-gray-600 truncate" title={docState.uploader.name}>{docState.uploader.name}</p>
                 </div>
-            </div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {documents.map((doc, index) => (
-            <div key={doc.name} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-              <div className="flex items-center gap-3 mb-3">
-                  <span className="font-bold text-lg text-gray-600 bg-gray-100 rounded-full h-8 w-8 flex items-center justify-center flex-shrink-0">{index + 1}</span>
-                  <h2 className="font-semibold text-base text-gray-800 truncate" title={documentNames[doc.name] || doc.name}>
-                    {documentNames[doc.name] || doc.name}
-                  </h2>
-              </div>
-              <div className="flex-grow">
-                <ScannedDataForm
-                  data={scannedDataMap[doc.name] || []}
-                  onDataChange={(itemId, field, newValue, lineItemId) => handleDataChange(doc.name, itemId, field, newValue, lineItemId)}
-                  t={t}
-                />
               </div>
             </div>
-          ))}
+          )}
         </div>
       </main>
       <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
-        <button
-          onClick={handleSaveAll}
-          disabled={documents.length === 0 || saveStatus === 'saving' || !anyDirty}
-          className="w-full bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
-        >
-          {saveStatus === 'saving' ? (
-            <>
-              <SpinnerIcon />
-              <span>{t('saving')}</span>
-            </>
-          ) : (
-            <>
-              {t('saveAll')}
-              {dirtyCount > 0 && (
-                <span className="ml-1 text-sm opacity-75">({dirtyCount})</span>
-              )}
-            </>
-          )}
-        </button>
+        <div className="max-w-4xl mx-auto flex gap-3">
+          <button
+            onClick={downloadCSV}
+            className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
+            title="ดาวน์โหลด CSV"
+          >
+            <DownloadIcon className="w-5 h-5" />
+            <span>ดาวน์โหลด</span>
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || (!isExternalUser && !isDirty)}
+            className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
+          >
+            {saveStatus === 'saving' ? (
+              <>
+                <SpinnerIcon />
+                <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
+              </>
+            ) : isDocumentLocked ? (
+              '🔒 เอกสารถูกล็อค'
+            ) : isExternalUser ? (
+              'บันทึก และ ส่งข้อมูล ABB'
+            ) : (
+              t('save')
+            )}
+          </button>
+        </div>
       </footer>
     </div>
   );
 };
-
 
 export default EditDocumentPage;

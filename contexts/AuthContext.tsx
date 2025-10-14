@@ -173,6 +173,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       apiService.setTokens(response.tokens);
       setUser(response.user);
       setIsAuthenticated(true);
+    } catch (error) {
+      setIsLoading(false);
+      throw error; // Re-throw error so Login component can handle it
     } finally {
       setIsLoading(false);
     }

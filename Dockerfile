@@ -36,20 +36,24 @@ RUN pnpm build
 # Production stage with Nginx
 FROM nginx:alpine
 
+# Install curl for healthcheck
+RUN apk add --no-cache curl
+
 # Copy built files to nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Copy nginx configuration (HTTP only for development)
-COPY nginx.dev.conf /etc/nginx/conf.d/default.conf
+# Copy nginx configuration (HTTP only - SSL handled by reverse proxy)
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-# Expose port 80 for HTTP
+# Remove default nginx config
+RUN rm -f /etc/nginx/conf.d/default.conf.default
+
+# Expose HTTP port only
 EXPOSE 80
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost || exit 1
+  CMD curl -f http://localhost/health || exit 1
 
-# Install curl for healthcheck
-RUN apk add --no-cache curl
-
+# Start nginx
 CMD ["nginx", "-g", "daemon off;"]

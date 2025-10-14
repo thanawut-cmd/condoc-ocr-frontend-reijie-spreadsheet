@@ -37,7 +37,7 @@ const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     <div className="absolute top-full mt-2 w-[300px] left-0 bg-white rounded-xl shadow-2xl border border-gray-200 z-10 overflow-hidden flex flex-col">
       <div className="flex-grow overflow-y-auto max-h-96 no-scrollbar">
           <div>
-            <div className="p-3 border-b border-gray-200">
+            <div className="p-3">
                 <h3 className="font-semibold text-base text-gray-800">{t('sidebar.switchProject')}</h3>
             </div>
              <div className="p-2">

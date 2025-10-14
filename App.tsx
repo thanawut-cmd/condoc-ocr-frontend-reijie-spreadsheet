@@ -1,49 +1,18 @@
 
 
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Login from './components/Login';
 import HomePage from './components/pages/HomePage';
 import { ProjectIcon } from './components/icons/ProjectIcon';
 import ProjectSelectionPage from './components/ProjectSelectionModal';
 import WorkspaceSelectionPage from './components/WorkspaceSelectionModal';
-import EditDocumentPage, { BatchEditDocumentPage } from './components/pages/EditDocumentPage';
+import EditDocumentPage from './components/pages/EditDocumentPage';
 import { translations } from './lib/i18n';
 import { CloseIcon } from './components/icons/CloseIcon';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { apiService } from './lib/api';
-
-
-// --- Toast Notification Component ---
-const CheckCircleIcon: React.FC = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-green-500 flex-shrink-0" fill="none" viewBox="0 0 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-);
-
-interface ToastProps {
-  message: string;
-  onClose: () => void;
-}
-
-const Toast: React.FC<ToastProps> = ({ message, onClose }) => {
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      onClose();
-    }, 3000); // Auto-close after 3 seconds
-
-    return () => clearTimeout(timer);
-  }, [onClose]);
-
-  return (
-    <div className="fixed top-5 right-5 z-[101] animate-slide-in-right">
-      <div className="bg-white rounded-xl shadow-2xl border border-gray-200 p-4 flex items-center gap-3">
-        <CheckCircleIcon />
-        <p className="text-base font-semibold text-gray-800">{message}</p>
-      </div>
-    </div>
-  );
-};
+import Toast, { ToastType } from './components/Toast';
 
 interface NavigationConfirmationModalProps {
     isOpen: boolean;
@@ -55,8 +24,8 @@ interface NavigationConfirmationModalProps {
 const NavigationConfirmationModal: React.FC<NavigationConfirmationModalProps> = ({ isOpen, onConfirm, onCancel, t }) => {
     if (!isOpen) return null;
     return (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-[101]">
-            <div className="bg-white p-6 rounded-2xl shadow-lg w-full max-w-[26rem] mx-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]">
+            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem] mx-4">
                 <h2 className="text-2xl font-bold text-gray-900">{t('modals.discardChanges.title')}</h2>
                 <p className="text-base text-gray-600 my-4">{t('modals.discardChanges.message')}</p>
                 <div className="flex justify-end gap-3">
@@ -85,8 +54,8 @@ interface ConfirmationModalProps {
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, message, confirmButtonText, cancelButtonText }) => {
     if (!isOpen) return null;
     return (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-[101]" onClick={onClose}>
-            <div className="bg-white p-6 rounded-2xl shadow-lg w-full max-w-[26rem] mx-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]" onClick={onClose}>
+            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem] mx-4" onClick={e => e.stopPropagation()}>
                 <div className="flex justify-between items-start mb-4">
                     <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition-colors">
@@ -375,12 +344,8 @@ const AppContent: React.FC = () => {
     };
   }, []);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => !!localStorage.getItem(IS_LOGGED_IN_KEY));
-  // Initialize from localStorage to persist across refreshes
-  const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(() => {
-    const hasProject = !!localStorage.getItem(DEFAULT_PROJECT_KEY);
-    console.log('Initializing isProjectConfirmed:', hasProject, 'Project ID:', localStorage.getItem(DEFAULT_PROJECT_KEY));
-    return hasProject;
-  });
+  // Always start with project selection page after login
+  const [isProjectConfirmed, setIsProjectConfirmed] = useState<boolean>(false);
   const [isWorkspaceConfirmed, setIsWorkspaceConfirmed] = useState<boolean>(() => {
     const hasWorkspace = !!localStorage.getItem(DEFAULT_WORKSPACE_KEY);
     console.log('Initializing isWorkspaceConfirmed:', hasWorkspace, 'Workspace ID:', localStorage.getItem(DEFAULT_WORKSPACE_KEY));
@@ -399,14 +364,27 @@ const AppContent: React.FC = () => {
   const [workspaceCredits, setWorkspaceCredits] = useState<number>(0);
   const [creditsLoading, setCreditsLoading] = useState<boolean>(false);
   
-  const [toast, setToast] = useState<{ message: string } | null>(null);
-  const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docNames: string[], projectId: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type?: ToastType; actionLabel?: string; onAction?: () => void; secondaryActionLabel?: string; onSecondaryAction?: () => void; autoClose?: boolean } | null>(null);
+  const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docIds: string[], projectId: string } | null>(null);
   const [newlyAddedBatchInfo, setNewlyAddedBatchInfo] = useState<{ batchId: string, projectId: string } | null>(null);
-  
+  const [viewedDocs, setViewedDocs] = useState<Set<string>>(new Set());
+
+  // Badge state - moved from HomePage to persist across navigation
+  // Using documentId instead of name to support duplicate filenames
+  const [sessionNewDocs, setSessionNewDocs] = useState<Set<string>>(new Set());
+  const [sessionNewBatches, setSessionNewBatches] = useState<Set<string>>(new Set());
+  const [sessionProcessedDocs, setSessionProcessedDocs] = useState<Set<string>>(new Set());
+
+  // Track deleted documents per project to persist across navigation
+  const [sessionTrashedDocs, setSessionTrashedDocs] = useState<Map<string, Set<string>>>(new Map());
+
   // State for Edit Pages
-  const [batchEditingInfo, setBatchEditingInfo] = useState<{ docs: Document[], projectId: string } | null>(null);
   const [editingDocumentInfo, setEditingDocumentInfo] = useState<EnrichedDocument | null>(null);
-  
+
+  // State for Document Navigation (Prev/Next in EditDocumentPage)
+  const [documentsForNavigation, setDocumentsForNavigation] = useState<EnrichedDocument[]>([]);
+  const [currentDocumentIndex, setCurrentDocumentIndex] = useState<number>(0);
+
   // State for Dirty Page Check & Navigation Confirmation
   const [isPageDirty, setIsPageDirty] = useState(false);
   const [navigationTarget, setNavigationTarget] = useState<{ type: 'page'; destination: 'home' | 'documents' } | { type: 'switch'; workspaceId: string; projectId: string } | { type: 'logout' } | { type: 'back_to_home' } | { type: 'back_to_project_selection' } | null>(null);
@@ -417,10 +395,41 @@ const AppContent: React.FC = () => {
   // Trigger for refreshing documents
   const [documentsRefreshTrigger, setDocumentsRefreshTrigger] = useState<number>(0);
 
+  // Cache for documents (memory-based, cleared on refresh)
+  const [cachedDocuments, setCachedDocuments] = useState<Map<string, Document[]>>(new Map());
+
   // State for delete confirmation
   const [documentToDelete, setDocumentToDelete] = useState<EnrichedDocument | null>(null);
   const [batchToDelete, setBatchToDelete] = useState<ScannedBatch | null>(null);
 
+  // Update sessionNewDocs when new documents are added
+  useEffect(() => {
+    if (newlyAddedDocsInfo && selectedProjectId === newlyAddedDocsInfo.projectId) {
+      setSessionNewDocs(prev => {
+        const newSet = new Set(prev);
+        newlyAddedDocsInfo.docIds.forEach(id => newSet.add(id));
+        return newSet;
+      });
+    }
+  }, [newlyAddedDocsInfo, selectedProjectId]);
+
+  // Update sessionNewBatches when new batches are added
+  useEffect(() => {
+    if (newlyAddedBatchInfo && selectedProjectId === newlyAddedBatchInfo.projectId) {
+      setSessionNewBatches(prev => {
+        const newSet = new Set(prev);
+        newSet.add(newlyAddedBatchInfo.batchId);
+        return newSet;
+      });
+    }
+  }, [newlyAddedBatchInfo, selectedProjectId]);
+
+  // Reset badge state when project changes
+  useEffect(() => {
+    setSessionNewDocs(new Set());
+    setSessionNewBatches(new Set());
+    setSessionProcessedDocs(new Set());
+  }, [selectedProjectId]);
 
   // --- i18n State ---
   const [language, setLanguage] = useState<'th' | 'en'>(() => {
@@ -447,20 +456,22 @@ const AppContent: React.FC = () => {
   }, [language]);
 
 
-  const showToast = (message: string) => {
-    setToast({ message });
+  const showToast = (message: string, type: ToastType = 'success', actionLabel?: string, onAction?: () => void, secondaryActionLabel?: string, onSecondaryAction?: () => void, autoClose: boolean = true) => {
+    setToast({ message, type, actionLabel, onAction, secondaryActionLabel, onSecondaryAction, autoClose });
   };
 
   // Load workspaces from API
   const loadWorkspaces = async () => {
     if (!isAuthenticated) return;
-    
+
+    console.log('🔄 Loading workspaces...');
     setWorkspacesLoading(true);
     setWorkspacesError(null);
-    
+
     try {
       // Call real API to get user's workspaces
       const workspacesFromApi = await apiService.getUserWorkspaces();
+      console.log('✅ Workspaces loaded from API:', workspacesFromApi);
       
       // Transform API data to match frontend structure
       const transformedWorkspaces: Workspace[] = workspacesFromApi.map((ws: any) => ({
@@ -488,8 +499,9 @@ const AppContent: React.FC = () => {
       localStorage.setItem(WORKSPACES_KEY, JSON.stringify(transformedWorkspaces));
       
     } catch (error) {
-      console.error('Failed to load workspaces from API:', error);
+      console.error('❌ Failed to load workspaces from API:', error);
       setWorkspacesError('Failed to load workspaces');
+      console.log('📦 Falling back to localStorage...');
       
       // Try to load from localStorage as fallback
       try {
@@ -532,6 +544,8 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
       loadWorkspaces();
+      // Clear project from localStorage (only workspace is persisted)
+      localStorage.removeItem(DEFAULT_PROJECT_KEY);
     } else if (!isAuthenticated) {
       // Clear workspace data when not authenticated
       setWorkspaces([]);
@@ -550,28 +564,23 @@ const AppContent: React.FC = () => {
     const isFromOAuthCallback = window.location.search === '' && 
                                sessionStorage.getItem('justLoggedIn') === 'true';
     
-    // First try to restore default workspace and project (for existing users)
+    // First try to restore default workspace only (project must be selected manually)
     if (!isFromOAuthCallback) {
         const defaultWorkspaceId = localStorage.getItem(DEFAULT_WORKSPACE_KEY);
-        const defaultProjectId = localStorage.getItem(DEFAULT_PROJECT_KEY);
-        
-        if (defaultWorkspaceId && defaultProjectId) {
+
+        if (defaultWorkspaceId) {
             const workspace = workspaces.find(ws => ws.id === defaultWorkspaceId);
             if (workspace) {
-                const project = workspace.projects.find(p => p.id === defaultProjectId);
-                if (project) {
-                    setSelectedWorkspaceId(workspace.id);
-                    setSelectedProjectId(project.id);
-                    setIsWorkspaceConfirmed(true);
-                    setIsProjectConfirmed(true);
-                    return; // Successfully restored workspace and project, exit early
-                }
+                setSelectedWorkspaceId(workspace.id);
+                setIsWorkspaceConfirmed(true);
+                // User must select project manually - removed auto-restore project
+                return; // Successfully restored workspace, exit early
             }
         }
-        
-        // If saved workspace/project not found, don't clean up immediately
+
+        // If saved workspace not found, don't clean up immediately
         // as the workspaces might still be loading
-        console.log('Could not restore saved workspace/project, but keeping in localStorage');
+        console.log('Could not restore saved workspace, but keeping in localStorage');
     }
 
     // Auto-selection logic for new/fresh login users
@@ -579,17 +588,8 @@ const AppContent: React.FC = () => {
         const singleWorkspace = workspaces[0];
         setSelectedWorkspaceId(singleWorkspace.id);
         setIsWorkspaceConfirmed(true);
-        
-        // If workspace has only one project, auto-select it too
-        if (singleWorkspace.projects.length === 1) {
-            const singleProject = singleWorkspace.projects[0];
-            setSelectedProjectId(singleProject.id);
-            setIsProjectConfirmed(true);
-            
-            // Set as default for future sessions
-            localStorage.setItem(DEFAULT_PROJECT_KEY, singleProject.id);
-            localStorage.setItem(DEFAULT_WORKSPACE_KEY, singleWorkspace.id);
-        }
+
+        // User must always select project manually (removed auto-project selection)
     }
     
     // Clear the flag after checking
@@ -649,7 +649,7 @@ const AppContent: React.FC = () => {
   };
   
   const handleLogout = () => {
-    if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
+    if (isPageDirty && editingDocumentInfo) {
         setNavigationTarget({ type: 'logout' });
         return;
     }
@@ -657,24 +657,151 @@ const AppContent: React.FC = () => {
   };
   
   const handleWorkspaceAndProjectSwitch = (workspaceId: string, projectId: string) => {
-     if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
+     if (isPageDirty && editingDocumentInfo) {
         setNavigationTarget({ type: 'switch', workspaceId, projectId });
     } else {
         setEditingDocumentInfo(null);
-        setBatchEditingInfo(null);
         setSelectedWorkspaceId(workspaceId);
         setSelectedProjectId(projectId);
     }
   };
   
   const handleNavigateBack = () => {
-    if (isPageDirty && (batchEditingInfo || editingDocumentInfo)) {
+    if (isPageDirty && editingDocumentInfo) {
         setNavigationTarget({ type: 'back_to_home' });
     } else {
-        setBatchEditingInfo(null);
         setEditingDocumentInfo(null);
     }
   };
+
+  // Load and cache project documents
+  // Mock data storage for simulating OCR progress
+  const mockDocumentsRef = useRef<Map<string, any>>(new Map());
+
+  // Function to add mock document (called from ReadyToScanModal)
+  const addMockDocument = useCallback((docId: string, filename: string, jobId: string) => {
+    const mockDoc = {
+      id: docId,
+      filename: filename,
+      createdAt: new Date().toISOString(),
+      pageCount: 1,
+      latestOcrJob: {
+        jobId: jobId,
+        status: 'queued',
+        createdAt: new Date().toISOString()
+      },
+      ocrResults: null
+    };
+    mockDocumentsRef.current.set(docId, mockDoc);
+    console.log(`🎭 MOCK: Added document ${filename} to mock storage`);
+  }, []);
+
+  const loadProjectDocuments = useCallback(async (projectId: string, userName: string, projectName: string): Promise<Document[]> => {
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+
+    try {
+      let documents;
+
+      if (isMockMode) {
+        // 🎭 MOCK MODE: Use mock data
+        console.log('🎭 MOCK: Loading mock documents...');
+        const mockDocs = Array.from(mockDocumentsRef.current.values());
+
+        // Simulate status progression for mock documents
+        mockDocs.forEach((doc: any) => {
+          if (doc.latestOcrJob) {
+            const job = doc.latestOcrJob;
+            const now = Date.now();
+            const elapsed = now - new Date(job.createdAt).getTime();
+
+            // Simulate status changes over time
+            if (job.status === 'queued' && elapsed > 2000) {
+              job.status = 'running';
+              console.log(`🎭 MOCK: ${doc.filename} -> running`);
+            } else if (job.status === 'running' && elapsed > 5000) {
+              job.status = 'succeeded';
+              // Add mock OCR results
+              doc.ocrResults = [
+                {
+                  ผู้ขาย: 'บริษัท ตัวอย่าง จำกัด',
+                  ที่อยู่: '123 ถนนสุขุมวิท กรุงเทพฯ 10110',
+                  เลขที่ใบกำกับภาษี: 'INV-2024-001',
+                  วันที่: new Date().toLocaleDateString('th-TH'),
+                  Items: [
+                    { Name: 'สินค้า A', QTY: 2, Price: 100, Total: 200 },
+                    { Name: 'สินค้า B', QTY: 1, Price: 150, Total: 150 }
+                  ],
+                  sum_total: 350
+                }
+              ];
+              console.log(`🎭 MOCK: ${doc.filename} -> succeeded`);
+            }
+          }
+        });
+
+        documents = mockDocs;
+      } else {
+        // REAL MODE: Call actual API
+        documents = await apiService.getProjectDocuments(projectId);
+      }
+
+      // Sort documents by createdAt descending (newest first)
+      documents.sort((a: any, b: any) => {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      // Helper to format date as DD/MM/YYYY - HH:mm
+      const formatDate = (date: Date): string => {
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        return `${day}/${month}/${year} - ${hours}:${minutes}`;
+      };
+
+      // Transform API documents to match frontend format
+      const transformedDocs: Document[] = documents.map((doc: any) => {
+        const createdDate = new Date(doc.createdAt);
+        const formattedDate = formatDate(createdDate);
+
+        // Get OCR status from latest job
+        let ocrStatus: 'queued' | 'running' | 'succeeded' | 'failed' | undefined;
+        if (doc.latestOcrJob) {
+          ocrStatus = doc.latestOcrJob.status;
+        }
+
+        return {
+          name: doc.filename || doc.name,
+          scanDate: formattedDate,
+          createdAt: formattedDate,
+          template: projectName,
+          type: 'document' as const,
+          uploader: {
+            name: userName,
+            initials: userName.split(' ').map(n => n[0]).join('').toUpperCase()
+          },
+          status: 'saved' as const,
+          pageCount: doc.pageCount || 1,
+          documentId: doc.id,
+          scannedData: doc.ocrResults || [],
+          ocrStatus
+        };
+      });
+
+      // Update cache
+      setCachedDocuments(prev => {
+        const newCache = new Map(prev);
+        newCache.set(projectId, transformedDocs);
+        return newCache;
+      });
+
+      return transformedDocs;
+    } catch (error) {
+      console.error('Failed to load project documents:', error);
+      return [];
+    }
+  }, []);
 
   const handleBackToProjectSelection = () => {
     if (isPageDirty) {
@@ -703,7 +830,6 @@ const AppContent: React.FC = () => {
     setSelectedWorkspaceId(null);
     setSelectedProjectId(null);
     setEditingDocumentInfo(null);
-    setBatchEditingInfo(null);
     // Clear both from localStorage
     localStorage.removeItem(DEFAULT_PROJECT_KEY);
     localStorage.removeItem(DEFAULT_WORKSPACE_KEY);
@@ -795,7 +921,6 @@ const AppContent: React.FC = () => {
     setIsPageDirty(false);
     setNavigationTarget(null);
     setEditingDocumentInfo(null);
-    setBatchEditingInfo(null);
   };
   
   const cancelNavigation = () => {
@@ -808,21 +933,18 @@ const AppContent: React.FC = () => {
         setSelectedWorkspaceId(ws.id);
         setSelectedProjectId(projectId);
         setIsProjectConfirmed(true);
-        
-        // Always save both workspace and project when selecting a project
+
+        // Only save workspace (project selection is not persisted)
         localStorage.setItem(DEFAULT_WORKSPACE_KEY, ws.id);
-        localStorage.setItem(DEFAULT_PROJECT_KEY, projectId);
     }
   };
 
   const handleStartProcessingBatch = async (files: File[], projectId: string) => {
-    // Modal now handles the API calls directly
-    // This function just shows success message and triggers refresh
-    
+    // Modal now handles the API calls directly and shows toast
+    // This function just triggers refresh
+
     if (files.length === 0) return;
-    
-    showToast(t('toasts.uploadSuccess', { count: files.length }));
-    
+
     // Trigger document refresh after a short delay
     setTimeout(() => {
       setDocumentsRefreshTrigger(prev => prev + 1);
@@ -834,49 +956,56 @@ const AppContent: React.FC = () => {
     console.warn('handleViewBatch called but batches are deprecated');
   };
 
-  const handleViewDocument = (doc: EnrichedDocument) => {
-    setEditingDocumentInfo(doc);
-  };
-
-  const handleSaveDocuments = (docs: Document[]) => {
-    if (docs.length === 0) {
-        setBatchEditingInfo(null);
-        return;
-    }
-    const projectId = batchEditingInfo?.projectId;
-    if (!projectId) return;
-
-    setWorkspacesState(prev => {
-        return prev.map(ws => ({
-            ...ws,
-            projects: ws.projects.map(p => {
-                if (p.id === projectId) {
-                    const savedDocs = docs.map(doc => ({ ...doc, status: 'saved' as const }));
-                    const savedDocsMap = new Map(savedDocs.map(doc => [doc.name, doc]));
-
-                    // Update existing items and filter out new items to be added separately
-                    const updatedItems = p.items.map(item => {
-                        if (item.type === 'document' && savedDocsMap.has(item.name)) {
-                            const updatedDoc = savedDocsMap.get(item.name)!;
-                            savedDocsMap.delete(item.name); // Remove from map so it's not added again
-                            return updatedDoc;
-                        }
-                        return item;
-                    });
-
-                    // Any remaining docs in the map are new. Add them to the front.
-                    const newItems = [...Array.from(savedDocsMap.values()), ...updatedItems];
-                    
-                    return { ...p, items: newItems };
-                }
-                return p;
-            })
-        }));
+  const handleViewDocument = (doc: EnrichedDocument, allDocs?: EnrichedDocument[], index?: number) => {
+    console.log('🔍 [NAV] handleViewDocument called:', {
+      docName: doc.name,
+      allDocsLength: allDocs?.length,
+      index,
+      hasNavData: !!(allDocs && index !== undefined)
     });
-    setBatchEditingInfo(null);
-    setNewlyAddedDocsInfo({ docNames: docs.map(d => d.name), projectId });
-    showToast(t('toasts.docsSaved', { count: docs.length }));
+
+    // Save documentId for scroll restoration
+    if (doc.documentId) {
+      sessionStorage.setItem('lastViewedDocumentId', doc.documentId);
+    }
+
+    setEditingDocumentInfo(doc);
+
+    // Set navigation context if provided
+    if (allDocs && index !== undefined) {
+      console.log('✅ [NAV] Setting navigation context:', { docsCount: allDocs.length, index });
+      setDocumentsForNavigation(allDocs);
+      setCurrentDocumentIndex(index);
+    } else {
+      console.log('❌ [NAV] Clearing navigation context (no data provided)');
+      // Clear navigation if not provided
+      setDocumentsForNavigation([]);
+      setCurrentDocumentIndex(0);
+    }
+
+    // Mark document as viewed using documentId
+    if (doc.documentId) {
+      setViewedDocs(prev => {
+        const newSet = new Set(prev);
+        newSet.add(doc.documentId!);
+        return newSet;
+      });
+    }
   };
+
+  // Navigate to a specific document by index
+  const handleNavigateToDocument = (index: number) => {
+    if (index >= 0 && index < documentsForNavigation.length) {
+      const targetDoc = documentsForNavigation[index];
+      setEditingDocumentInfo(targetDoc);
+      setCurrentDocumentIndex(index);
+
+      // Don't mark as viewed when navigating with Prev/Next
+      // Documents are only marked as viewed when first opened via handleViewDocument
+      // This preserves "New" badges during navigation within Edit session
+    }
+  };
+
   
   const handleSaveDocument = (doc: Document) => {
       const { projectId } = editingDocumentInfo || {};
@@ -902,27 +1031,23 @@ const AppContent: React.FC = () => {
           })
       })));
       setEditingDocumentInfo(null);
-      setNewlyAddedDocsInfo({ docNames: [doc.name], projectId });
+      setNewlyAddedDocsInfo({ docIds: doc.documentId ? [doc.documentId] : [], projectId });
       showToast(t('toasts.docSaved'));
   };
 
-  const handleRequestDeleteDocument = (doc: EnrichedDocument) => {
-    setDocumentToDelete(doc);
-  };
-
-  const confirmDeleteDocument = async () => {
-    if (!documentToDelete) return;
-
+  // Direct delete function for bulk operations (no modal)
+  const deleteDocumentDirectly = async (doc: EnrichedDocument) => {
     try {
       // Call API to soft delete the document
       console.log('Deleting document:', {
-        projectId: documentToDelete.projectId,
-        documentId: documentToDelete.documentId,
-        documentName: documentToDelete.name
+        projectId: doc.projectId,
+        documentId: doc.documentId,
+        documentName: doc.name
       });
-      
-      if (documentToDelete.documentId) {
-        await apiService.softDeleteDocument(documentToDelete.projectId, documentToDelete.documentId);
+
+      // Call API to soft delete (API will handle mock mode internally)
+      if (doc.documentId) {
+        await apiService.softDeleteDocument(doc.projectId, doc.documentId);
         console.log('Soft delete API call successful');
       } else {
         console.warn('No documentId found, skipping API call');
@@ -934,9 +1059,14 @@ const AppContent: React.FC = () => {
               return {
                   ...ws,
                   projects: ws.projects.map(p => {
-                      if (p.id === documentToDelete.projectId) {
+                      if (p.id === doc.projectId) {
                           const newItems = p.items.map(item => {
-                              if (item.type === 'document' && item.name === documentToDelete.name) {
+                              // Match by documentId if available, otherwise by name
+                              const isMatch = item.type === 'document' && (
+                                  (item.documentId && item.documentId === doc.documentId) ||
+                                  (!item.documentId && item.name === doc.name)
+                              );
+                              if (isMatch) {
                                   const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
                                   return trashedDoc;
                               }
@@ -950,15 +1080,103 @@ const AppContent: React.FC = () => {
           });
       });
 
-      showToast(t('toasts.docDeleted', { name: documentToDelete.name }));
-      setDocumentToDelete(null);
-      
+      // Add to session trashed docs to persist across navigation
+      if (doc.documentId) {
+        console.log('[deleteDocumentDirectly] Adding to sessionTrashedDocs:', {
+          projectId: doc.projectId,
+          documentId: doc.documentId,
+          documentName: doc.name
+        });
+        setSessionTrashedDocs(prev => {
+          const newMap = new Map(prev);
+          const projectTrashed = newMap.get(doc.projectId) || new Set();
+          projectTrashed.add(doc.documentId!);
+          newMap.set(doc.projectId, projectTrashed);
+          console.log('[deleteDocumentDirectly] Updated sessionTrashedDocs for project:', doc.projectId, Array.from(projectTrashed));
+          return newMap;
+        });
+      }
+
       // Trigger document refresh in HomePage
       setDocumentsRefreshTrigger(prev => prev + 1);
 
     } catch (error) {
       console.error('Failed to delete document:', error);
+      throw error; // Re-throw to let caller handle
+    }
+  };
+
+  const handleRequestDeleteDocument = (doc: EnrichedDocument) => {
+    setDocumentToDelete(doc);
+  };
+
+  const confirmDeleteDocument = async () => {
+    if (!documentToDelete) return;
+
+    try {
+      await deleteDocumentDirectly(documentToDelete);
+      showToast(t('toasts.docDeleted', { name: documentToDelete.name }), 'deleted');
+      setDocumentToDelete(null);
+    } catch (error) {
+      console.error('Failed to delete document:', error);
       showToast('เกิดข้อผิดพลาดในการลบเอกสาร');
+    }
+  };
+
+  // Direct delete function for batch operations (no modal)
+  const deleteBatchDirectly = async (batch: ScannedBatch) => {
+    try {
+      // Delete all documents in the batch
+      for (const doc of batch.documents) {
+        if (doc.documentId) {
+          await apiService.softDeleteDocument(batch.projectId, doc.documentId);
+          console.log('Deleted document from batch:', doc.name);
+        }
+      }
+
+      // Remove from local state
+      setWorkspacesState(prev => {
+          return prev.map(ws => {
+              return {
+                  ...ws,
+                  projects: ws.projects.map(p => {
+                      if (p.id === batch.projectId) {
+                          // Mark all documents in batch as trashed
+                          const docNamesToDelete = new Set(batch.documents.map(d => d.name));
+                          const newItems = p.items.map(item => {
+                              if (item.type === 'document' && docNamesToDelete.has(item.name)) {
+                                  const trashedDoc: Document = { ...item, status: 'trashed', deletedAt: formatDate(new Date()) };
+                                  return trashedDoc;
+                              }
+                              return item;
+                          });
+                          return { ...p, items: newItems };
+                      }
+                      return p;
+                  })
+              };
+          });
+      });
+
+      // Add all batch documents to session trashed docs
+      setSessionTrashedDocs(prev => {
+        const newMap = new Map(prev);
+        const projectTrashed = newMap.get(batch.projectId) || new Set();
+        batch.documents.forEach(doc => {
+          if (doc.documentId) {
+            projectTrashed.add(doc.documentId);
+          }
+        });
+        newMap.set(batch.projectId, projectTrashed);
+        return newMap;
+      });
+
+      // Trigger document refresh in HomePage
+      setDocumentsRefreshTrigger(prev => prev + 1);
+
+    } catch (error) {
+      console.error('Failed to delete batch:', error);
+      throw error; // Re-throw to let caller handle
     }
   };
 
@@ -966,9 +1184,17 @@ const AppContent: React.FC = () => {
       setBatchToDelete(batch);
   };
 
-  const confirmDeleteBatch = () => {
-      // Batch deletion is no longer used
-      setBatchToDelete(null);
+  const confirmDeleteBatch = async () => {
+      if (!batchToDelete) return;
+
+      try {
+        await deleteBatchDirectly(batchToDelete);
+        showToast(t('toasts.batchDeleted', { count: batchToDelete.documents.length }), 'deleted');
+        setBatchToDelete(null);
+      } catch (error) {
+        console.error('Failed to delete batch:', error);
+        showToast('เกิดข้อผิดพลาดในการลบชุดเอกสาร');
+      }
   };
 
   const selectedWorkspace = useMemo(() => workspaces.find(ws => ws.id === selectedWorkspaceId), [workspaces, selectedWorkspaceId]);
@@ -1009,8 +1235,8 @@ const AppContent: React.FC = () => {
 
   let currentPage: React.ReactNode;
 
-  // Show loading if workspaces are still loading or auto-selection is happening
-  if (workspacesLoading || (!isWorkspaceConfirmed && workspaces.length === 0)) {
+  // Show loading only when workspaces are being fetched
+  if (workspacesLoading) {
     currentPage = (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
@@ -1027,6 +1253,7 @@ const AppContent: React.FC = () => {
         user={user}
         t={t}
         onLogout={handleLogout}
+        credits={workspaceCredits}
         isLoading={workspacesLoading}
         error={workspacesError}
       />
@@ -1034,7 +1261,6 @@ const AppContent: React.FC = () => {
   } else if (!isProjectConfirmed || !selectedProject) {
     const selectedWorkspace = workspaces.find(ws => ws.id === selectedWorkspaceId);
     const workspaceProjects = selectedWorkspace ? selectedWorkspace.projects : [];
-    const showBackButton = workspaces.length > 1;
     currentPage = (
       <ProjectSelectionPage
         projects={workspaceProjects}
@@ -1042,23 +1268,10 @@ const AppContent: React.FC = () => {
         user={user}
         t={t}
         onLogout={handleLogout}
-        onBack={showBackButton ? handleBackToWorkspaceSelection : undefined}
+        onBack={handleBackToWorkspaceSelection}
         credits={workspaceCredits}
         onLogoClick={handleLogoClick}
       />
-    );
-  } else if (batchEditingInfo) {
-    currentPage = (
-        <BatchEditDocumentPage
-            documents={batchEditingInfo.docs}
-            user={user}
-            onBack={handleNavigateBack}
-            onSave={handleSaveDocuments}
-            onSetDirty={setIsPageDirty}
-            t={t}
-            onLogout={handleLogout}
-            credits={workspaceCredits}
-        />
     );
   } else if (editingDocumentInfo) {
       currentPage = (
@@ -1071,21 +1284,25 @@ const AppContent: React.FC = () => {
               t={t}
               onLogout={handleLogout}
               credits={workspaceCredits}
+              allDocuments={documentsForNavigation.length > 0 ? documentsForNavigation : undefined}
+              currentIndex={documentsForNavigation.length > 0 ? currentDocumentIndex : undefined}
+              onNavigate={handleNavigateToDocument}
+              sessionNewDocs={sessionNewDocs}
+              sessionProcessedDocs={sessionProcessedDocs}
+              viewedDocs={viewedDocs}
           />
       );
   } else {
-    // Determine if back button should be shown
-    // Hide back button when there's only one workspace and one project
-    const canGoBack = !(workspaces.length === 1 && workspaces[0].projects.length === 1);
-    
+    // Show back button to allow navigation back to project/workspace selection
     currentPage = (
        <div className="h-screen w-full font-sans">
           <HomePage
               user={user}
               project={selectedProject}
+              workspace={selectedWorkspace}
               workspaceId={selectedWorkspaceId!}
               scannedBatches={batchesForCurrentProject}
-              onBack={canGoBack ? handleBackToProjectSelection : undefined}
+              onBack={handleBackToProjectSelection}
               onFilesSelectedForProcessing={handleStartProcessingBatch}
               onDocumentClick={handleViewDocument}
               onBatchClick={handleViewBatch}
@@ -1096,6 +1313,8 @@ const AppContent: React.FC = () => {
               newlyAddedBatchInfo={newlyAddedBatchInfo}
               onDeleteDocument={handleRequestDeleteDocument}
               onDeleteBatch={handleRequestDeleteBatch}
+              onDeleteDocumentDirect={deleteDocumentDirectly}
+              onDeleteBatchDirect={deleteBatchDirectly}
               onRefreshCredits={() => {
                 if (selectedWorkspaceId) {
                   loadWorkspaceCredits(selectedWorkspaceId);
@@ -1103,6 +1322,17 @@ const AppContent: React.FC = () => {
               }}
               documentsRefreshTrigger={documentsRefreshTrigger}
               onLogoClick={handleLogoClick}
+              onShowToast={showToast}
+              onLoadDocuments={loadProjectDocuments}
+              cachedDocuments={cachedDocuments.get(selectedProject.id)}
+              onAddMockDocument={addMockDocument}
+              viewedDocs={viewedDocs}
+              sessionNewDocs={sessionNewDocs}
+              sessionNewBatches={sessionNewBatches}
+              sessionProcessedDocs={sessionProcessedDocs}
+              onUpdateSessionNewDocs={setSessionNewDocs}
+              onUpdateSessionProcessedDocs={setSessionProcessedDocs}
+              sessionTrashedDocs={sessionTrashedDocs.get(selectedProject.id) || new Set()}
           />
       </div>
     );
@@ -1110,7 +1340,8 @@ const AppContent: React.FC = () => {
 
   return (
     <>
-      {toast && <Toast message={toast.message} onClose={() => setToast(null)} />}
+      {currentPage}
+      {toast && <Toast message={toast.message} type={toast.type} actionLabel={toast.actionLabel} onAction={toast.onAction} secondaryActionLabel={toast.secondaryActionLabel} onSecondaryAction={toast.onSecondaryAction} autoClose={toast.autoClose} isVisible={true} onClose={() => setToast(null)} />}
       <NavigationConfirmationModal isOpen={!!navigationTarget} onConfirm={confirmNavigation} onCancel={cancelNavigation} t={t} />
       <ConfirmationModal
         isOpen={!!documentToDelete}
@@ -1130,7 +1361,6 @@ const AppContent: React.FC = () => {
         confirmButtonText={t('delete')}
         cancelButtonText={t('cancel')}
       />
-      {currentPage}
     </>
   );
 };
