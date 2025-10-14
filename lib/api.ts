@@ -134,6 +134,13 @@ class ApiService {
     return response.data.balance;
   }
 
+  async getCreditHistory(workspaceId: string, page: number = 1, limit: number = 10): Promise<any> {
+    const response = await this.client.get(`/workspaces/${workspaceId}/credits/history`, {
+      params: { page, limit }
+    });
+    return response.data;
+  }
+
   async getWorkspaceProjects(workspaceId: string): Promise<any[]> {
     const response = await this.client.get(`/workspaces/${workspaceId}/projects`);
     return response.data;

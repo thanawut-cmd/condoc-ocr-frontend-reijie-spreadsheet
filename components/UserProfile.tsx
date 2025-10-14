@@ -6,11 +6,12 @@ import LogoutModal from './modals/LogoutModal';
 interface UserProfileProps {
   user: User;
   credits?: number;
+  workspaceId: string;
   onLogout: () => void;
   t: (key: string) => string;
 }
 
-const UserProfile: React.FC<UserProfileProps> = ({ user, credits, onLogout, t }) => {
+const UserProfile: React.FC<UserProfileProps> = ({ user, credits, workspaceId, onLogout, t }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const handleLogout = () => {
@@ -49,7 +50,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, credits, onLogout, t })
           <span className="text-gray-700 font-semibold text-xs md:text-sm">{getInitials(user.name)}</span>
         </button>
       )}
-      <LogoutModal isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onLogout={handleLogout} user={user} credits={credits} t={t} />
+      <LogoutModal isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onLogout={handleLogout} user={user} credits={credits} workspaceId={workspaceId} t={t} />
     </>
   );
 };

@@ -374,6 +374,7 @@ const HomePage: React.FC<HomePageProps> = ({
           user={user}
           onLogout={onLogout}
           credits={credits}
+          workspaceId={workspaceId}
           t={t}
           onLogoClick={onLogoClick}
         />
