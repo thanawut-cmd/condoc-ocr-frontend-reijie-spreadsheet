@@ -543,7 +543,7 @@ const ScannedDataForm: React.FC<{
         );
         const lineItems = item.lineItems || [];
 
-        const renderField = (fieldName: string) => {
+        const renderField = (fieldName: string, parentPath: string = '') => {
             const fieldValue = item[fieldName];
 
             // Check if this field is an array of objects (like product items)
@@ -552,6 +552,53 @@ const ScannedDataForm: React.FC<{
                 return null; // Skip it here, will render separately
             }
 
+            // Check if this is a nested object (like Buyer, Seller, Payment, etc.)
+            if (typeof fieldValue === 'object' && fieldValue !== null && !Array.isArray(fieldValue)) {
+                const nestedKeys = Object.keys(fieldValue).filter(key =>
+                    fieldValue[key] !== null &&
+                    fieldValue[key] !== undefined &&
+                    fieldValue[key] !== ''
+                );
+
+                // Only expand if it has fields
+                if (nestedKeys.length > 0) {
+                    return (
+                        <div key={`nested-${item.id}-${fieldName}`} className="mb-4">
+                            <h3 className="text-base font-semibold text-gray-800 mb-2 pb-1 border-b border-gray-200">
+                                {formatFieldLabel(fieldName)}
+                            </h3>
+                            <div className="pl-4 space-y-3">
+                                {nestedKeys.map(nestedKey => {
+                                    const nestedValue = fieldValue[nestedKey];
+                                    const fullPath = `${fieldName}.${nestedKey}`;
+
+                                    return (
+                                        <div key={`nested-field-${item.id}-${fullPath}`}>
+                                            <label className="block text-sm font-medium text-gray-600 mb-1">
+                                                {formatFieldLabel(nestedKey)}
+                                            </label>
+                                            <div className="bg-gray-50 border border-gray-200 rounded-md focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
+                                                <EditableField
+                                                    key={`editable-${item.id}-${fullPath}`}
+                                                    fieldId={`${item.id}-${fullPath}`}
+                                                    value={nestedValue}
+                                                    onChange={(newValue) => {
+                                                        // Update the nested object
+                                                        const updatedNestedObj = { ...fieldValue, [nestedKey]: newValue };
+                                                        onDataChange(item.id, fieldName, updatedNestedObj);
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                }
+            }
+
+            // For primitive values or empty objects
             return (
                 <div key={`field-${item.id}-${fieldName}`} className="mb-3">
                     <label className="block text-sm font-medium text-gray-700 mb-1">
