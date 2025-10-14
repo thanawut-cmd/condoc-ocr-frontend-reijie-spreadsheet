@@ -374,6 +374,7 @@ const HomePage: React.FC<HomePageProps> = ({
           user={user}
           onLogout={onLogout}
           credits={credits}
+          workspaceId={workspaceId}
           t={t}
           onLogoClick={onLogoClick}
         />
@@ -425,6 +426,7 @@ const HomePage: React.FC<HomePageProps> = ({
               onDeleteBatch={onDeleteBatch}
               onDeleteDocumentDirect={onDeleteDocumentDirect}
               onDeleteBatchDirect={onDeleteBatchDirect}
+              onRefreshDocuments={() => loadProjectDocuments(false, true)}
               t={t}
               sessionNewDocs={sessionNewDocs}
               sessionNewBatches={sessionNewBatches}

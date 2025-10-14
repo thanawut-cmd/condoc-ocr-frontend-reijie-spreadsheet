@@ -18,6 +18,7 @@ type EnrichedDocument = AppEnrichedDocument;
 interface EditDocumentPageProps {
   document: EnrichedDocument;
   user: User;
+  workspaceId: string;
   onBack: () => void;
   onSave: (document: Document) => void;
   onSetDirty: (isDirty: boolean) => void;
@@ -847,7 +848,7 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, workspaceId, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(document);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -1530,6 +1531,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, onB
         user={user}
         onLogout={onLogout}
         credits={credits}
+        workspaceId={workspaceId}
         t={t}
       />
       <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-3 md:p-5 space-y-3" style={{ minHeight: 0 }}>

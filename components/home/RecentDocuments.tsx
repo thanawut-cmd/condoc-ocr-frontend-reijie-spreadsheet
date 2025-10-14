@@ -26,6 +26,7 @@ interface RecentDocumentsProps {
     onDeleteBatch: (batch: ScannedBatch) => void;
     onDeleteDocumentDirect?: (doc: EnrichedDocument) => Promise<void>; // Direct delete for bulk ops
     onDeleteBatchDirect?: (batch: ScannedBatch) => Promise<void>; // Direct delete for bulk ops
+    onRefreshDocuments?: () => Promise<void>; // Refresh documents after bulk delete
     t: (key: string, vars?: Record<string, string | number>) => string;
     sessionNewDocs: Set<string>;
     sessionNewBatches: Set<string>;
@@ -614,7 +615,7 @@ interface ProjectAnimationState {
 }
 const projectAnimationStates = new Map<string, ProjectAnimationState>();
 
-const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument, onViewBatch, onDeleteDocument, onDeleteBatch, onDeleteDocumentDirect, onDeleteBatchDirect, t, sessionNewDocs, sessionNewBatches, projectName, isPolling, isLoading = false, hideHeader = false, isFromCache = false }) => {
+const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument, onViewBatch, onDeleteDocument, onDeleteBatch, onDeleteDocumentDirect, onDeleteBatchDirect, onRefreshDocuments, t, sessionNewDocs, sessionNewBatches, projectName, isPolling, isLoading = false, hideHeader = false, isFromCache = false }) => {
     console.log('[RecentDocuments] Render - items:', items.length, 'isFromCache:', isFromCache, 'isLoading:', isLoading);
 
     // Track which items are currently animating (new items that just got added)
@@ -647,6 +648,10 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
     const [isSelectionMode, setIsSelectionMode] = React.useState(false);
     const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
     const [isAnimating, setIsAnimating] = React.useState(false);
+
+    // Delete confirmation modal state
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
+    const [isDeleting, setIsDeleting] = React.useState(false);
 
     // Selection mode handlers
     const handleEnterSelectionMode = () => {
@@ -696,17 +701,21 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
         setShowToast(true);
     };
 
-    const handleBulkDelete = async () => {
+    const handleBulkDelete = () => {
         if (selectedItems.size === 0) return;
+        setIsDeleteModalOpen(true);
+    };
 
-        const confirmed = window.confirm(`คุณต้องการลบ ${selectedItems.size} รายการ ใช่หรือไม่?`);
-        if (!confirmed) return;
-
+    const handleConfirmDelete = async () => {
+        setIsDeleting(true);
         setToastMessage(`กำลังลบ ${selectedItems.size} รายการ...`);
         setShowToast(true);
 
         try {
-            // Delete each selected item using direct delete functions
+            // Separate documents and batches
+            const documentIds: string[] = [];
+            const batchesToDelete: ScannedBatch[] = [];
+
             for (const itemId of selectedItems) {
                 const item = items.find(i =>
                     isScannedBatch(i) ? i.id === itemId : ((i as EnrichedDocument).documentId || (i as EnrichedDocument).name) === itemId
@@ -714,30 +723,49 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
 
                 if (item) {
                     if (isScannedBatch(item)) {
-                        // Use direct delete if available, fallback to modal-based
-                        if (onDeleteBatchDirect) {
-                            await onDeleteBatchDirect(item);
-                        } else {
-                            await onDeleteBatch(item);
-                        }
+                        batchesToDelete.push(item);
                     } else {
-                        // Use direct delete if available, fallback to modal-based
-                        if (onDeleteDocumentDirect) {
-                            await onDeleteDocumentDirect(item as EnrichedDocument);
-                        } else {
-                            await onDeleteDocument(item as EnrichedDocument);
+                        const doc = item as EnrichedDocument;
+                        if (doc.documentId) {
+                            documentIds.push(doc.documentId);
                         }
                     }
                 }
             }
 
+            // Delete documents in bulk if we have any
+            if (documentIds.length > 0) {
+                // Get projectId from any document in the list
+                const firstDoc = items.find(i => !isScannedBatch(i)) as EnrichedDocument | undefined;
+                if (firstDoc && firstDoc.projectId) {
+                    await apiService.bulkDeleteDocuments(firstDoc.projectId, documentIds);
+                }
+            }
+
+            // Delete batches one by one (no bulk API for batches yet)
+            for (const batch of batchesToDelete) {
+                if (onDeleteBatchDirect) {
+                    await onDeleteBatchDirect(batch);
+                } else {
+                    await onDeleteBatch(batch);
+                }
+            }
+
             setToastMessage(`ลบเรียบร้อย ${selectedItems.size} รายการ`);
             setShowToast(true);
+            setIsDeleteModalOpen(false);
             handleExitSelectionMode();
+
+            // Refresh data after successful delete
+            if (onRefreshDocuments) {
+                await onRefreshDocuments();
+            }
         } catch (error) {
             console.error('Bulk delete failed:', error);
             setToastMessage('เกิดข้อผิดพลาดในการลบเอกสาร');
             setShowToast(true);
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -1067,6 +1095,53 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                 isVisible={showToast}
                 onClose={() => setShowToast(false)}
             />
+
+            {/* Delete Confirmation Modal */}
+            {isDeleteModalOpen && ReactDOM.createPortal(
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100000] p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 transform transition-all">
+                        <div className="flex items-start gap-4 mb-4">
+                            <div className="flex-shrink-0 w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                                <TrashIcon className="w-6 h-6 text-red-600" />
+                            </div>
+                            <div className="flex-1">
+                                <h3 className="text-xl font-bold text-gray-900 mb-2">ยืนยันการลบ</h3>
+                                <p className="text-base text-gray-600">
+                                    คุณต้องการลบ <span className="font-semibold text-red-600">{selectedItems.size} รายการ</span> ใช่หรือไม่?
+                                    การกระทำนี้ไม่สามารถยกเลิกได้
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex gap-3 justify-end">
+                            <button
+                                onClick={() => setIsDeleteModalOpen(false)}
+                                disabled={isDeleting}
+                                className="px-4 py-2.5 text-base font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            >
+                                ยกเลิก
+                            </button>
+                            <button
+                                onClick={handleConfirmDelete}
+                                disabled={isDeleting}
+                                className="px-4 py-2.5 text-base font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                            >
+                                {isDeleting ? (
+                                    <>
+                                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                                        <span>กำลังลบ...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <TrashIcon className="w-4 h-4" />
+                                        <span>ลบ</span>
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </section>
     );
 };

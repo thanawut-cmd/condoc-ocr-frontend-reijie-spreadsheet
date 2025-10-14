@@ -10,6 +10,7 @@ interface HeaderProps {
   user?: User & { sellerId?: string };
   onLogout?: () => void;
   credits?: number;
+  workspaceId?: string; // Workspace ID for credit history
   showCredits?: boolean;
   showLogout?: boolean;
   canGoBack?: boolean; // New prop to control back button visibility
@@ -19,7 +20,7 @@ interface HeaderProps {
   useFullLogo?: boolean; // Use ConDoc-LogoFull.png for project selection
 }
 
-const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLogout, credits = 0, showCredits = true, showLogout = true, canGoBack = true, t, onLogoClick, useOldLogo = false, useFullLogo = false }) => {
+const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLogout, credits = 0, workspaceId, showCredits = true, showLogout = true, canGoBack = true, t, onLogoClick, useOldLogo = false, useFullLogo = false }) => {
   // Check if user logged in via external token (not just sellerId existence)
   const hasExternalToken = !!localStorage.getItem('externalToken');
   
@@ -83,7 +84,7 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
           </div>
         </div>
         {showUserProfile ? (
-          <UserProfile user={user} credits={showCredits ? credits : undefined} onLogout={onLogout} t={t} />
+          <UserProfile user={user} credits={showCredits ? credits : undefined} workspaceId={workspaceId || ''} onLogout={onLogout} t={t} />
         ) : (
           <div className="w-1 h-10"></div>
         )}

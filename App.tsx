@@ -1270,6 +1270,7 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
         onBack={handleBackToWorkspaceSelection}
         credits={workspaceCredits}
+        workspaceId={selectedWorkspaceId || undefined}
         onLogoClick={handleLogoClick}
       />
     );

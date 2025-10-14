@@ -11,9 +11,10 @@ interface ProjectSelectionPageProps {
   onLogout: () => void;
   onBack?: () => void;
   credits?: number;
+  workspaceId?: string;
 }
 
-const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits }) => {
+const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits, workspaceId }) => {
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
       <MainHeader
@@ -22,6 +23,7 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
         onLogout={onLogout}
         showCredits={true}
         credits={credits}
+        workspaceId={workspaceId}
         t={t}
         onBack={onBack}
       />

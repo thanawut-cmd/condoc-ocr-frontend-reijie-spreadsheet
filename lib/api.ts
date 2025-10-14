@@ -134,6 +134,13 @@ class ApiService {
     return response.data.balance;
   }
 
+  async getCreditHistory(workspaceId: string, page: number = 1, limit: number = 10): Promise<any> {
+    const response = await this.client.get(`/workspaces/${workspaceId}/credits/history`, {
+      params: { page, limit }
+    });
+    return response.data;
+  }
+
   async getWorkspaceProjects(workspaceId: string): Promise<any[]> {
     const response = await this.client.get(`/workspaces/${workspaceId}/projects`);
     return response.data;
@@ -406,6 +413,13 @@ class ApiService {
   async updateDocumentName(projectId: string, documentId: string, name: string): Promise<any> {
     const response = await this.client.patch(`/projects/${projectId}/documents/${documentId}/name`, {
       name
+    });
+    return response.data;
+  }
+
+  async bulkDeleteDocuments(projectId: string, documentIds: string[]): Promise<any> {
+    const response = await this.client.post(`/projects/${projectId}/documents/bulk-delete`, {
+      documentIds
     });
     return response.data;
   }

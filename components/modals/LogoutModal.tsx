@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom';
 import { User } from '../../App';
 import { LogoutIcon } from '../icons/LogoutIcon';
 import CreditHistoryModal from './CreditHistoryModal';
+import { apiService } from '../../lib/api';
 
 interface LogoutModalProps {
   isOpen: boolean;
@@ -12,13 +13,27 @@ interface LogoutModalProps {
   onLogout: () => void;
   user: User;
   credits?: number;
+  workspaceId: string;
   t: (key: string) => string;
 }
 
-const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, user, credits = 0, t }) => {
+interface CreditHistoryItem {
+  id: string;
+  type: string;
+  label: string;
+  description: string;
+  amount: number;
+  remainingBalance: number;
+  createdAt: string;
+  note: string | null;
+}
+
+const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, user, credits = 0, workspaceId, t }) => {
   const [showFullHistory, setShowFullHistory] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const [shouldRender, setShouldRender] = useState(false);
+  const [recentHistory, setRecentHistory] = useState<CreditHistoryItem[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   // Handle closing both modals when requested
   const handleCloseAll = () => {
@@ -26,6 +41,29 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
     setShowFullHistory(false);
     onClose();
   };
+
+  // Fetch recent credit history (5 items)
+  const fetchRecentHistory = React.useCallback(async () => {
+    if (!workspaceId) return;
+
+    try {
+      setIsLoadingHistory(true);
+      const response = await apiService.getCreditHistory(workspaceId, 1, 5);
+      setRecentHistory(response.data);
+    } catch (error) {
+      console.error('Failed to fetch recent credit history:', error);
+      setRecentHistory([]);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [workspaceId]);
+
+  // Fetch data when modal opens
+  React.useEffect(() => {
+    if (isOpen && workspaceId) {
+      fetchRecentHistory();
+    }
+  }, [isOpen, workspaceId, fetchRecentHistory]);
 
   // Handle animation on mount/unmount
   React.useEffect(() => {
@@ -59,72 +97,17 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
     };
   }, [isOpen]);
 
-  // Mock credit usage history - สร้างจากค่า credits ที่ได้รับ
-  const mockCreditHistory = React.useMemo(() => {
-    const currentBalance = credits;
-    const history = [];
-    let balance = currentBalance;
+  // Format date for display
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
 
-    // สร้างประวัติย้อนหลัง 7 รายการ
-    const today = new Date();
-
-    // รายการล่าสุด (วันนี้)
-    if (balance >= 0.5) {
-      balance += 0.5;
-      history.push({
-        date: today.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-        time: '14:30',
-        action: 'สแกนเอกสาร',
-        document: 'AEON.pdf',
-        amount: -0.5,
-        balance: currentBalance
-      });
-    }
-
-    // รายการเมื่อเช้า
-    balance += 0.3;
-    history.push({
-      date: today.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-      time: '10:15',
-      action: 'สแกนเอกสาร',
-      document: 'Invoice_001.pdf',
-      amount: -0.3,
-      balance: balance - 0.3
-    });
-
-    // เติมเครดิตเมื่อวาน
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const topUpAmount = Math.max(5, Math.ceil(currentBalance / 5) * 5);
-    balance -= topUpAmount;
-    history.push({
-      date: yesterday.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-      time: '16:45',
-      action: 'เติมเครดิต',
-      document: '-',
-      amount: topUpAmount,
-      balance: balance
-    });
-
-    // รายการเก่าๆ
-    for (let i = 2; i <= 6; i++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() - i);
-      const amount = -0.1 - (Math.random() * 0.3);
-      balance -= amount;
-
-      history.push({
-        date: date.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-        time: `${9 + i}:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}`,
-        action: 'สแกนเอกสาร',
-        document: `Document_${i}.pdf`,
-        amount: amount,
-        balance: balance + amount
-      });
-    }
-
-    return history;
-  }, [credits]);
+  // Format time for display
+  const formatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  };
   const getInitials = (name: string) => {
     if (!name) return '';
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
@@ -167,7 +150,7 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600">ยอดคงเหลือปัจจุบัน</p>
-              <p className="text-2xl font-bold text-gray-900">{credits.toFixed(1)} <span className="text-sm text-gray-500">Credits</span></p>
+              <p className="text-2xl font-bold text-gray-900">{Math.floor(credits).toLocaleString()} <span className="text-sm text-gray-500">Credits</span></p>
             </div>
             <button className="bg-black text-white px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-gray-800 transition-colors">
               เติมเครดิต
@@ -186,39 +169,50 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
               See all
             </button>
           </div>
-          <div className="space-y-2">
-            {mockCreditHistory.slice(0, 5).map((item, index) => (
-              <div key={index} className="bg-white border border-gray-200 rounded-lg p-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold min-w-[90px] text-center whitespace-nowrap ${
-                        item.amount > 0
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-700'
-                      }`}>
-                        {item.action}
-                      </span>
-                      {item.document !== '-' && (
-                        <span className="text-xs text-gray-500 truncate">{item.document}</span>
-                      )}
+
+          {isLoadingHistory ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-900"></div>
+            </div>
+          ) : recentHistory.length === 0 ? (
+            <div className="text-center py-8 text-gray-500 text-sm">
+              <p>ไม่มีประวัติการใช้งาน</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentHistory.map((item) => (
+                <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-3">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold min-w-[90px] text-center whitespace-nowrap ${
+                          item.amount > 0
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-gray-100 text-gray-700'
+                        }`}>
+                          {item.label}
+                        </span>
+                        {item.description && (
+                          <span className="text-xs text-gray-500 truncate">{item.description}</span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        {formatDate(item.createdAt)} • {formatTime(item.createdAt)}
+                      </p>
                     </div>
-                    <p className="text-xs text-gray-500">
-                      {item.date} • {item.time}
-                    </p>
-                  </div>
-                  <div className="text-right ml-3 flex-shrink-0">
-                    <p className={`text-base font-bold ${item.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {item.amount > 0 ? '+' : ''}{item.amount.toFixed(1)}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      คงเหลือ: {item.balance.toFixed(1)}
-                    </p>
+                    <div className="text-right ml-3 flex-shrink-0">
+                      <p className={`text-base font-bold ${item.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        {item.amount > 0 ? '+' : ''}{item.amount.toFixed(1)}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        คงเหลือ: {item.remainingBalance.toFixed(1)}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Footer Buttons */}
@@ -246,6 +240,7 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
         onClose={() => setShowFullHistory(false)}
         onCloseAll={handleCloseAll}
         credits={credits}
+        workspaceId={workspaceId}
         t={t}
       />
     </>
