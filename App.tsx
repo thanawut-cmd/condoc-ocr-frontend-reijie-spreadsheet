@@ -771,6 +771,14 @@ const AppContent: React.FC = () => {
           ocrStatus = doc.latestOcrJob.status;
         }
 
+        // Determine uploader name: updatedByUser (if exists) > createdByUser > "ไม่ทราบ"
+        let uploaderName = 'ไม่ทราบ';
+        if (doc.updatedByUser && doc.updatedByUser.name) {
+          uploaderName = doc.updatedByUser.name;
+        } else if (doc.createdByUser && doc.createdByUser.name) {
+          uploaderName = doc.createdByUser.name;
+        }
+
         return {
           name: doc.filename || doc.name,
           scanDate: formattedDate,
@@ -778,8 +786,8 @@ const AppContent: React.FC = () => {
           template: projectName,
           type: 'document' as const,
           uploader: {
-            name: userName,
-            initials: userName.split(' ').map(n => n[0]).join('').toUpperCase()
+            name: uploaderName,
+            initials: uploaderName !== 'ไม่ทราบ' ? uploaderName.split(' ').map(n => n[0]).join('').toUpperCase() : '?'
           },
           status: 'saved' as const,
           pageCount: doc.pageCount || 1,
