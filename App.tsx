@@ -95,6 +95,8 @@ export interface LineItem {
     Qty: number;
     Price: string;
     Total: string;
+    confidence?: string;
+    Confidence?: string;
 }
 
 export interface ScannedDataItem {

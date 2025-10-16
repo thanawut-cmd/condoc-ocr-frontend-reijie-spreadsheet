@@ -974,11 +974,13 @@ const ScannedDataForm: React.FC<{
                                                 <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                     #
                                                 </th>
-                                                {lineItemHeaders.map(header => (
-                                                    <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                        {header}
-                                                    </th>
-                                                ))}
+                                                {lineItemHeaders
+                                                    .filter(header => header.toLowerCase() !== 'confidence')
+                                                    .map(header => (
+                                                        <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                            {header}
+                                                        </th>
+                                                    ))}
                                                 {canEditArrays && (
                                                     <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
                                                         จัดการ
@@ -987,35 +989,51 @@ const ScannedDataForm: React.FC<{
                                             </tr>
                                         </thead>
                                         <tbody className="bg-white divide-y divide-gray-200">
-                                            {lineItems.map((lineItem, idx) => (
-                                                <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                    <td className="px-2 py-2 text-gray-500 font-medium">
-                                                        {idx + 1}
-                                                    </td>
-                                                    {lineItemHeaders.map(header => (
-                                                        <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
-                                                            <EditableField
-                                                                fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                                value={lineItem[header]}
-                                                                onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
-                                                                inTable={true}
-                                                            />
+                                            {lineItems.map((lineItem, idx) => {
+                                                const confidenceLevel = String(lineItem.confidence || '').toLowerCase();
+                                                const confidenceClass = confidenceLevel === 'high'
+                                                    ? 'bg-green-50'
+                                                    : confidenceLevel === 'medium'
+                                                        ? 'bg-yellow-50'
+                                                        : confidenceLevel === 'low'
+                                                            ? 'bg-red-50'
+                                                            : '';
+
+                                                return (
+                                                    <tr
+                                                        key={lineItem.id || idx}
+                                                        className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}
+                                                    >
+                                                        <td className="px-2 py-2 text-gray-500 font-medium">
+                                                            {idx + 1}
                                                         </td>
-                                                    ))}
-                                                    {canEditArrays && (
-                                                        <td className="px-2 py-2 text-center">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleRemoveLineItemRow(idx)}
-                                                                className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
-                                                            >
-                                                                <TrashIcon className="w-4 h-4" />
-                                                                <span className="sr-only">ลบแถว</span>
-                                                            </button>
-                                                        </td>
-                                                    )}
-                                                </tr>
-                                            ))}
+                                                        {lineItemHeaders.map(header => (
+                                                            header.toLowerCase() === 'confidence' ? null : (
+                                                                <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
+                                                                    <EditableField
+                                                                        fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                                        value={lineItem[header]}
+                                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
+                                                                        inTable={true}
+                                                                    />
+                                                                </td>
+                                                            )
+                                                        ))}
+                                                        {canEditArrays && (
+                                                            <td className="px-2 py-2 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleRemoveLineItemRow(idx)}
+                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                                >
+                                                                    <TrashIcon className="w-4 h-4" />
+                                                                    <span className="sr-only">ลบแถว</span>
+                                                                </button>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
                                 </div>
@@ -1179,11 +1197,13 @@ const ScannedDataForm: React.FC<{
                                                     <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                         #
                                                     </th>
-                                                    {lineItemHeaders.map(header => (
-                                                        <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                            {header}
-                                                        </th>
-                                                    ))}
+                                                    {lineItemHeaders
+                                                        .filter(header => header.toLowerCase() !== 'confidence')
+                                                        .map(header => (
+                                                            <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                                {header}
+                                                            </th>
+                                                        ))}
                                                     {canEditArrays && (
                                                         <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
                                                             จัดการ
@@ -1192,35 +1212,51 @@ const ScannedDataForm: React.FC<{
                                                 </tr>
                                             </thead>
                                             <tbody className="bg-white divide-y divide-gray-200">
-                                                {lineItems.map((lineItem, idx) => (
-                                                    <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                        <td className="px-2 py-2 text-gray-500 font-medium">
-                                                            {idx + 1}
-                                                        </td>
-                                                        {lineItemHeaders.map(header => (
-                                                            <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
-                                                                <EditableField
-                                                                    fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                                    value={lineItem[header]}
-                                                                    onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
-                                                                    inTable={true}
-                                                                />
+                                                {lineItems.map((lineItem, idx) => {
+                                                    const confidenceLevel = String(lineItem.confidence || lineItem.Confidence || '').toLowerCase();
+                                                    const confidenceClass = confidenceLevel === 'high'
+                                                        ? 'bg-green-50'
+                                                        : confidenceLevel === 'medium'
+                                                            ? 'bg-yellow-50'
+                                                            : confidenceLevel === 'low'
+                                                                ? 'bg-red-50'
+                                                                : '';
+
+                                                    return (
+                                                        <tr
+                                                            key={lineItem.id || idx}
+                                                            className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}
+                                                        >
+                                                            <td className="px-2 py-2 text-gray-500 font-medium">
+                                                                {idx + 1}
                                                             </td>
-                                                        ))}
-                                                        {canEditArrays && (
-                                                            <td className="px-2 py-2 text-center">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleRemoveLineItemRow(idx)}
-                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
-                                                                >
-                                                                    <TrashIcon className="w-4 h-4" />
-                                                                    <span className="sr-only">ลบแถว</span>
-                                                                </button>
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                ))}
+                                                            {lineItemHeaders.map(header => (
+                                                                header.toLowerCase() === 'confidence' ? null : (
+                                                                    <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
+                                                                        <EditableField
+                                                                            fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                                            value={lineItem[header]}
+                                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
+                                                                            inTable={true}
+                                                                        />
+                                                                    </td>
+                                                                )
+                                                            ))}
+                                                            {canEditArrays && (
+                                                                <td className="px-2 py-2 text-center">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleRemoveLineItemRow(idx)}
+                                                                        className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                                    >
+                                                                        <TrashIcon className="w-4 h-4" />
+                                                                        <span className="sr-only">ลบแถว</span>
+                                                                    </button>
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>
