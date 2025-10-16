@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 
-export type ToastType = 'success' | 'processing';
+export type ToastType = 'success' | 'processing' | 'deleted';
 
 interface ToastProps {
   message: string;
@@ -9,9 +9,25 @@ interface ToastProps {
   onClose: () => void;
   duration?: number;
   type?: ToastType;
+  actionLabel?: string;
+  onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
+  autoClose?: boolean;
 }
 
-const Toast: React.FC<ToastProps> = ({ message, isVisible, onClose, duration = 3000, type = 'success' }) => {
+const Toast: React.FC<ToastProps> = ({
+  message,
+  isVisible,
+  onClose,
+  duration = 3000,
+  type = 'success',
+  actionLabel,
+  onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
+  autoClose = true
+}) => {
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
@@ -19,16 +35,19 @@ const Toast: React.FC<ToastProps> = ({ message, isVisible, onClose, duration = 3
       // Trigger enter animation
       setTimeout(() => setIsAnimating(true), 10);
 
-      const timer = setTimeout(() => {
-        setIsAnimating(false);
-        setTimeout(() => onClose(), 300); // Wait for exit animation
-      }, duration);
-
-      return () => clearTimeout(timer);
+      if (autoClose) {
+        const timer = setTimeout(() => {
+          setIsAnimating(false);
+          setTimeout(() => onClose(), 300); // Wait for exit animation
+        }, duration);
+  
+        return () => clearTimeout(timer);
+      }
+      return () => {};
     } else {
       setIsAnimating(false);
     }
-  }, [isVisible, duration, onClose]);
+  }, [isVisible, duration, onClose, autoClose]);
 
   if (!isVisible) return null;
 
@@ -41,8 +60,8 @@ const Toast: React.FC<ToastProps> = ({ message, isVisible, onClose, duration = 3
       }`}
     >
       <div className="bg-white border border-gray-200 rounded-xl shadow-xl px-4 py-3 flex items-center gap-3 min-w-[320px] backdrop-blur-sm">
-        {/* Icon - Success or Processing */}
-        {type === 'success' ? (
+        {/* Icon */}
+        {type === 'success' && (
           <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center">
             <svg
               className="w-5 h-5 text-white"
@@ -58,7 +77,8 @@ const Toast: React.FC<ToastProps> = ({ message, isVisible, onClose, duration = 3
               />
             </svg>
           </div>
-        ) : (
+        )}
+        {type === 'processing' && (
           <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center">
             <svg
               className="w-5 h-5 text-white animate-spin"
@@ -81,11 +101,54 @@ const Toast: React.FC<ToastProps> = ({ message, isVisible, onClose, duration = 3
             </svg>
           </div>
         )}
+        {type === 'deleted' && (
+          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center">
+            <svg
+              className="w-5 h-5 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2.5}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </div>
+        )}
 
         {/* Message */}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900">{message}</p>
         </div>
+
+        {/* Secondary action */}
+        {secondaryActionLabel && onSecondaryAction && (
+          <button
+            onClick={() => {
+              onSecondaryAction();
+              onClose();
+            }}
+            className="text-sm font-medium text-gray-600 hover:text-gray-800 transition-colors"
+          >
+            {secondaryActionLabel}
+          </button>
+        )}
+
+        {/* Primary action */}
+        {actionLabel && onAction && (
+          <button
+            onClick={() => {
+              onAction();
+              onClose();
+            }}
+            className="text-sm font-medium text-blue-600 hover:text-blue-700 transition-colors"
+          >
+            {actionLabel}
+          </button>
+        )}
 
         {/* Close button */}
         <button

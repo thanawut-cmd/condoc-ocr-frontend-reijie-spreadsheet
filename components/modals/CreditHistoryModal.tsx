@@ -233,10 +233,10 @@ const CreditHistoryModal: React.FC<CreditHistoryModalProps> = ({ isOpen, onClose
                     </div>
                     <div className="text-right ml-3 flex-shrink-0">
                       <p className={`text-base font-bold ${item.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {item.amount > 0 ? '+' : ''}{item.amount.toFixed(1)}
+                        {item.amount > 0 ? '+' : ''}{Math.trunc(item.amount)}
                       </p>
                       <p className="text-xs text-gray-500">
-                        คงเหลือ: {item.remainingBalance.toFixed(1)}
+                        คงเหลือ: {Math.trunc(item.remainingBalance)}
                       </p>
                     </div>
                   </div>

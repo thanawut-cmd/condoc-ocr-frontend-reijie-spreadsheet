@@ -39,14 +39,8 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
   // Determine if user profile should be shown
   const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
 
-  const logoSrc = useFullLogo
-    ? "/ConDoc-LogoFull.png"
-    : (useOldLogo ? "/ConDoc-Logo-New.png" : "/ConDoc-LogoMini.png");
-
-  // Logo height: Full logo is always 40px, others are responsive
-  const logoClassName = useFullLogo
-    ? "h-10 w-auto object-contain flex-shrink-0"
-    : "h-8 md:h-10 w-auto object-contain flex-shrink-0";
+  const logoSrc = "/ConDoc-LogoMini.png";
+  const logoClassName = "h-8 md:h-10 w-auto object-contain flex-shrink-0";
 
   return (
     <header className="bg-white text-black px-3 py-2.5 md:px-4 md:py-3 flex-shrink-0 border-b border-gray-200 relative h-[60px] md:h-[68px]">

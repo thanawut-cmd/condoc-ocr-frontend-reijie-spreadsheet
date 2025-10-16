@@ -1,7 +1,7 @@
 import React from 'react';
 import { Workspace, User } from '../App';
-import { SimpleFileIcon } from './icons/SimpleFileIcon';
 import MainHeader from './Header';
+import AppFooter from './AppFooter';
 
 interface WorkspaceSelectionPageProps {
   workspaces: Workspace[];
@@ -25,16 +25,17 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
   error = null
 }) => {
   return (
-    <div className="relative w-full h-full bg-[#F2F2F7] flex flex-col overflow-hidden">
-      <MainHeader
-        title=""
-        user={user}
-        onLogout={onLogout}
-        showCredits={true}
-        credits={credits}
-        t={t}
-        useFullLogo={false}
-      />
+    <div className="relative min-h-screen w-full bg-[#F2F2F7] flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <MainHeader
+          title=""
+          user={user}
+          onLogout={onLogout}
+          showCredits={true}
+          credits={credits}
+          t={t}
+          useFullLogo={false}
+        />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
@@ -89,6 +90,8 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
           </div>
         </div>
       </main>
+      </div>
+      <AppFooter />
     </div>
   );
 };

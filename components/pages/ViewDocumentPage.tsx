@@ -7,8 +7,9 @@
 
 
 import React, { useState, useEffect } from 'react';
-import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { EditIcon } from '../icons/EditIcon';
+import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
+import AppFooter from '../AppFooter';
 
 // This should align with App.tsx's Document type.
 interface Uploader {
@@ -160,72 +161,86 @@ const ViewDocumentPage: React.FC<ViewDocumentPageProps> = ({ document, onBack, o
   useEffect(() => {
     setScannedData(generateMockScannedData(document.template));
   }, [document]);
-
+  
   const tableHeaders = scannedData.length > 0 ? Object.keys(scannedData[0]).filter(key => key !== 'id') : [];
   
   return (
-    <div className="animate-slide-in-right">
-      <div className="sticky top-0 bg-gray-50/95 backdrop-blur-sm z-30 px-6 py-4 border-b border-gray-200">
+    <div className="min-h-screen flex flex-col bg-[#F2F2F7] animate-slide-in-right">
+      <header className="sticky top-0 bg-gray-50/95 backdrop-blur-sm z-30 px-6 py-4 border-b border-gray-200">
         <div className="flex justify-between items-center">
-            <div className="flex items-center gap-4 min-w-0">
-                <button
-                    onClick={onBack}
-                    className="flex items-center gap-2 text-base text-gray-700 font-semibold bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg transition-colors group flex-shrink-0"
-                >
-                    <ChevronLeftIcon className="h-5 w-5 transition-transform group-hover:-translate-x-1" />
-                    <span>กลับ</span>
-                </button>
-                 <h1 className="text-3xl font-bold text-gray-900 truncate">
-                    ดูรายละเอียดเอกสาร
-                </h1>
-            </div>
-          <button onClick={() => onEdit(document)} className="flex items-center gap-2 bg-yellow-400 text-black font-semibold py-2 px-5 rounded-lg hover:bg-yellow-500 transition-colors text-base flex-shrink-0">
+          <div className="flex items-center gap-4 min-w-0">
+            <button
+              onClick={onBack}
+              className="flex items-center gap-2 text-base text-gray-700 font-semibold bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg transition-colors group flex-shrink-0"
+            >
+              <ChevronLeftIcon className="h-5 w-5 transition-transform group-hover:-translate-x-1" />
+              <span>กลับ</span>
+            </button>
+            <h1 className="text-3xl font-bold text-gray-900 truncate">ดูรายละเอียดเอกสาร</h1>
+          </div>
+          <button
+            onClick={() => onEdit(document)}
+            className="flex items-center gap-2 bg-yellow-400 text-black font-semibold py-2 px-5 rounded-lg hover:bg-yellow-500 transition-colors text-base flex-shrink-0"
+          >
             <EditIcon />
             <span>แก้ไขเอกสาร</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="space-y-6 p-6">
-        <div className="flex items-center gap-x-6 gap-y-2 flex-wrap bg-white px-4 py-3 rounded-lg border border-gray-200 shadow-sm">
+      <main className="flex-1">
+        <div className="space-y-6 p-6 max-w-5xl mx-auto pb-6">
+          <div className="flex items-center gap-x-6 gap-y-2 flex-wrap bg-white px-4 py-3 rounded-lg border border-gray-200 shadow-sm">
             <div className="text-base">
-                <span className="font-medium text-gray-500">โปรเจค: </span>
-                <span className="text-gray-800 font-semibold">{document.template}</span>
+              <span className="font-medium text-gray-500">โปรเจค: </span>
+              <span className="text-gray-800 font-semibold">{document.template}</span>
             </div>
             <div className="text-base">
-                <span className="font-medium text-gray-500">ชื่อไฟล์: </span>
-                <span className="text-gray-800 font-semibold">{document.name}</span>
+              <span className="font-medium text-gray-500">ชื่อไฟล์: </span>
+              <span className="text-gray-800 font-semibold">{document.name}</span>
             </div>
             <div className="text-base">
-                <span className="font-medium text-gray-500">วันที่สแกน: </span>
-                <span className="text-gray-800 font-semibold">{document.scanDate}</span>
+              <span className="font-medium text-gray-500">วันที่สแกน: </span>
+              <span className="text-gray-800 font-semibold">{document.scanDate}</span>
             </div>
-        </div>
+          </div>
 
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          <h2 className="text-3xl font-semibold mb-4">ข้อมูลที่ AI สแกน ({scannedData.length} รายการ)</h2>
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
-            <table className="w-full border-collapse text-base min-w-[800px]">
-              <thead className="bg-slate-50 text-sm text-slate-600">
-                <tr>
-                  <th className="px-4 py-3 font-semibold text-center border-b border-r border-slate-200">#</th>
-                  {tableHeaders.map(header => <th key={header} className="px-4 py-3 font-semibold border-b border-r border-slate-200">{header}</th>)}
-                </tr>
-              </thead>
-              <tbody className="bg-white">
-                {scannedData.map((item) => (
-                  <tr key={item.id}>
-                    <td className="px-4 py-2 text-center text-gray-800 font-medium border-b border-r border-slate-200">{item.id}</td>
+          <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h2 className="text-3xl font-semibold mb-4">ข้อมูลที่ AI สแกน ({scannedData.length} รายการ)</h2>
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full border-collapse text-base min-w-[800px]">
+                <thead className="bg-slate-50 text-sm text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold text-center border-b border-r border-slate-200">#</th>
                     {tableHeaders.map(header => (
-                      <td key={header} className="px-4 py-2 text-gray-800 border-b border-r border-slate-200 truncate" title={String(item[header])}>{String(item[header])}</td>
+                      <th key={header} className="px-4 py-3 font-semibold border-b border-r border-slate-200">
+                        {header}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="bg-white">
+                  {scannedData.map(item => (
+                    <tr key={item.id}>
+                      <td className="px-4 py-2 text-center text-gray-800 font-medium border-b border-r border-slate-200">{item.id}</td>
+                      {tableHeaders.map(header => (
+                        <td
+                          key={header}
+                          className="px-4 py-2 text-gray-800 border-b border-r border-slate-200 truncate"
+                          title={String(item[header])}
+                        >
+                          {String(item[header])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
+      </main>
+      <AppFooter />
     </div>
   );
 };

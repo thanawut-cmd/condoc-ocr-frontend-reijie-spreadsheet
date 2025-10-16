@@ -2,6 +2,7 @@ import React from 'react';
 import { Project, User } from '../App';
 import { SimpleFileIcon } from './icons/SimpleFileIcon';
 import MainHeader from './Header';
+import AppFooter from './AppFooter';
 
 interface ProjectSelectionPageProps {
   projects: Project[];
@@ -12,21 +13,25 @@ interface ProjectSelectionPageProps {
   onBack?: () => void;
   credits?: number;
   workspaceId?: string;
+  onLogoClick?: () => void;
 }
 
-const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits, workspaceId }) => {
+const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, onConfirmProject, user, t, onLogout, onBack, credits, workspaceId, onLogoClick }) => {
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F2F2F7]">
-      <MainHeader
-        title=""
-        user={user}
-        onLogout={onLogout}
-        showCredits={true}
-        credits={credits}
-        workspaceId={workspaceId}
-        t={t}
-        onBack={onBack}
-      />
+      <div className="flex-1 min-h-0 flex flex-col">
+        <MainHeader
+          title=""
+          user={user}
+          onLogout={onLogout}
+          showCredits={true}
+          credits={credits}
+          workspaceId={workspaceId}
+          t={t}
+          onBack={onBack}
+          onLogoClick={onLogoClick}
+          useFullLogo
+        />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
@@ -62,6 +67,8 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
             </div>
         </div>
       </main>
+      </div>
+      <AppFooter />
     </div>
   );
 };

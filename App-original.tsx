@@ -147,6 +147,7 @@ export interface Document {
   documentId?: string; // Backend document ID
   ocrJobId?: string; // OCR job ID for tracking
   ocrStatus?: 'queued' | 'running' | 'succeeded' | 'failed'; // OCR processing status
+  size?: string | number;
 }
 
 export interface Template {
@@ -322,7 +323,7 @@ const AppContent: React.FC = () => {
   const [creditsLoading, setCreditsLoading] = useState<boolean>(false);
   
   const [toast, setToast] = useState<{ message: string } | null>(null);
-  const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docNames: string[], projectId: string } | null>(null);
+  const [newlyAddedDocsInfo, setNewlyAddedDocsInfo] = useState<{ docIds: string[], projectId: string } | null>(null);
   const [newlyAddedBatchInfo, setNewlyAddedBatchInfo] = useState<{ batchId: string, projectId: string } | null>(null);
   
   // State for Edit Pages
@@ -735,8 +736,9 @@ const AppContent: React.FC = () => {
     setEditingDocumentInfo(doc);
   };
 
-  const handleSaveDocuments = (docs: Document[]) => {
-    if (docs.length === 0) {
+  const handleSaveDocuments = (docs: Document | Document[]) => {
+    const docList = Array.isArray(docs) ? docs : [docs];
+    if (docList.length === 0) {
         setBatchEditingInfo(null);
         return;
     }
@@ -748,7 +750,7 @@ const AppContent: React.FC = () => {
             ...ws,
             projects: ws.projects.map(p => {
                 if (p.id === projectId) {
-                    const savedDocs = docs.map(doc => ({ ...doc, status: 'saved' as const }));
+                    const savedDocs = docList.map(doc => ({ ...doc, status: 'saved' as const }));
                     const savedDocsMap = new Map(savedDocs.map(doc => [doc.name, doc]));
 
                     // Update existing items and filter out new items to be added separately
@@ -771,8 +773,8 @@ const AppContent: React.FC = () => {
         }));
     });
     setBatchEditingInfo(null);
-    setNewlyAddedDocsInfo({ docNames: docs.map(d => d.name), projectId });
-    showToast(t('toasts.docsSaved', { count: docs.length }));
+    setNewlyAddedDocsInfo({ docIds: docList.map(d => d.documentId || d.name), projectId });
+    showToast(t('toasts.docsSaved', { count: docList.length }));
   };
   
   const handleSaveDocument = (doc: Document) => {
@@ -799,7 +801,7 @@ const AppContent: React.FC = () => {
           })
       })));
       setEditingDocumentInfo(null);
-      setNewlyAddedDocsInfo({ docNames: [doc.name], projectId });
+      setNewlyAddedDocsInfo({ docIds: [doc.documentId || doc.name], projectId });
       showToast(t('toasts.docSaved'));
   };
 
@@ -976,6 +978,7 @@ const AppContent: React.FC = () => {
               newlyAddedBatchInfo={newlyAddedBatchInfo}
               onDeleteDocument={handleRequestDeleteDocument}
               onDeleteBatch={handleRequestDeleteBatch}
+              onLoadDocuments={async (_projectId: string, _userName: string, _projectName: string) => []}
               onRefreshCredits={() => {
                 if (selectedWorkspaceId) {
                   loadWorkspaceCredits(selectedWorkspaceId);

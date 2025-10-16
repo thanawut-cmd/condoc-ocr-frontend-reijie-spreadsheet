@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { TrashIcon } from '../icons/TrashIcon';
 import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
 import { GridViewIcon } from '../icons/GridViewIcon';
 import EditableProductTable from '../EditableProductTable';
@@ -12,13 +13,14 @@ import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { DownloadIcon } from '../icons/DownloadIcon';
 import { EditIcon } from '../icons/EditIcon';
 import { apiService } from '../../lib/api';
+import AppFooter from '../AppFooter';
 
 type EnrichedDocument = AppEnrichedDocument;
 
 interface EditDocumentPageProps {
   document: EnrichedDocument;
   user: User;
-  workspaceId: string;
+  workspaceId?: string;
   onBack: () => void;
   onSave: (document: Document) => void;
   onSetDirty: (isDirty: boolean) => void;
@@ -44,6 +46,23 @@ const formatDate = (date: Date): string => {
 };
 
 // Transform real OCR data to UI format - Dynamic version
+const normalizeArrayField = (arr: any[]): any[] => {
+    return arr.map((entry, index) => {
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+            if (entry.id === undefined) {
+                return { id: index + 1, ...entry };
+            }
+            return entry;
+        }
+
+        // Primitive values - wrap into object for table display
+        return {
+            id: index + 1,
+            value: entry
+        };
+    });
+};
+
 const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
     console.log('🔄 Transforming OCR data to UI format:', ocrData);
     
@@ -51,22 +70,75 @@ const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
         console.log('❌ No OCR data provided, using empty data');
         return [];
     }
+
+    // If the payload contains a nested data array, merge the first entry into the root object
+    if (ocrData && Array.isArray(ocrData.data) && ocrData.data.length > 0) {
+        const [primaryEntry, ...additionalEntries] = ocrData.data;
+        ocrData = {
+            ...primaryEntry,
+            ...ocrData,
+        };
+        delete ocrData.data;
+
+        // Preserve additional entries (if any) under a special key
+        if (additionalEntries.length > 0) {
+            ocrData.additionalDataEntries = normalizeArrayField(additionalEntries);
+        }
+    }
+
+    // When OCR data is already an array, wrap it as a primary data set
+    if (Array.isArray(ocrData)) {
+        const normalizedArray = normalizeArrayField(ocrData);
+        return [
+            {
+                id: 1,
+                data: normalizedArray
+            }
+        ];
+    }
     
-    // Handle lineItems separately if they exist
-    const lineItems = ocrData.lineItems || ocrData.LineItems || [];
-    const transformedLineItems = Array.isArray(lineItems) 
-        ? lineItems.map((item, index) => ({
-            id: index + 1,
-            ...item  // Keep all original fields from line item
-          }))
-        : [];
-    
-    // Create a new object with all fields from ocrData
+    // Create a new object with all fields from ocrData, normalizing array fields
+    const normalizedData: Record<string, any> = {};
+    let lineItems: any[] | null = null;
+    let lineItemsKey: 'lineItems' | 'LineItems' | 'Items' | 'items' | 'Lineitems' | null = null;
+
+    const possibleLineItemKeys: Array<'lineItems' | 'LineItems' | 'Items' | 'items' | 'Lineitems'> = [
+        'lineItems',
+        'LineItems',
+        'Lineitems',
+        'Items',
+        'items',
+    ];
+
+    for (const key of possibleLineItemKeys) {
+        if (Array.isArray(ocrData[key])) {
+            lineItems = ocrData[key];
+            lineItemsKey = key;
+            break;
+        }
+    }
+
+    Object.keys(ocrData).forEach(key => {
+        if (key === lineItemsKey) {
+            return; // We'll handle lineItems separately
+        }
+
+        const value = ocrData[key];
+        if (Array.isArray(value)) {
+            normalizedData[key] = normalizeArrayField(value);
+        } else {
+            normalizedData[key] = value;
+        }
+    });
+
     const transformedData: ScannedDataItem = {
         id: 1,
-        ...ocrData,  // Include ALL fields from the original data
-        lineItems: transformedLineItems  // Override lineItems with transformed version
+        ...normalizedData,  // Include ALL fields from the original data
     };
+
+    if (lineItems && lineItems.length > 0) {
+        transformedData.lineItems = normalizeArrayField(lineItems);
+    }
     
     console.log('✅ Transformed data:', transformedData);
     return [transformedData];
@@ -503,7 +575,11 @@ const ScannedDataForm: React.FC<{
     onDataChange: (itemId: number, field: string, newValue: any, lineItemId?: number) => void;
     t: (key: string) => string;
     isLoading?: boolean;
-}> = ({ data, onDataChange, t, isLoading }) => {
+    isLocked?: boolean;
+}> = ({ data, onDataChange, t, isLoading, isLocked }) => {
+    const [arrayFieldColumnInputs, setArrayFieldColumnInputs] = useState<Record<string, string>>({});
+    const [arrayFieldErrors, setArrayFieldErrors] = useState<Record<string, string>>({});
+    const canEditArrays = !isLocked;
     if (isLoading) {
         return (
             <div className="space-y-4 animate-pulse">
@@ -616,7 +692,57 @@ const ScannedDataForm: React.FC<{
             );
         };
 
+        const hasLineItemsField = Array.isArray(item.lineItems);
         const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
+        const lineItemsFieldKey = `${item.id}-lineItems`;
+        const newLineItemColumnName = arrayFieldColumnInputs[lineItemsFieldKey] ?? '';
+        const lineItemError = arrayFieldErrors[lineItemsFieldKey];
+        const hasLineItemId = lineItems.some(row => Object.prototype.hasOwnProperty.call(row, 'id'));
+
+        const handleAddLineItemRow = () => {
+            const newRow: Record<string, any> = {};
+            if (hasLineItemId || lineItems.length === 0) {
+                newRow.id = Date.now();
+            }
+            lineItemHeaders.forEach(header => {
+                newRow[header] = '';
+            });
+            const updatedLineItems = [...lineItems, newRow];
+            onDataChange(item.id, 'lineItems', updatedLineItems);
+            setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+        };
+
+        const handleRemoveLineItemRow = (rowIndex: number) => {
+            const updatedLineItems = lineItems.filter((_, idx) => idx !== rowIndex);
+            onDataChange(item.id, 'lineItems', updatedLineItems);
+        };
+
+        const handleAddLineItemColumn = () => {
+            const trimmedName = newLineItemColumnName.trim();
+            if (!trimmedName) {
+                setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: 'กรุณาระบุชื่อคอลัมน์' }));
+                return;
+            }
+            if (lineItemHeaders.some(header => header.toLowerCase() === trimmedName.toLowerCase())) {
+                setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: 'มีคอลัมน์ชื่อนี้อยู่แล้ว' }));
+                return;
+            }
+            let updatedLineItems: Record<string, any>[];
+            if (lineItems.length === 0) {
+                const baseRow: Record<string, any> = {};
+                baseRow.id = Date.now();
+                baseRow[trimmedName] = '';
+                updatedLineItems = [baseRow];
+            } else {
+                updatedLineItems = lineItems.map(row => ({
+                    ...row,
+                    [trimmedName]: row[trimmedName] ?? ''
+                }));
+            }
+            onDataChange(item.id, 'lineItems', updatedLineItems);
+            setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+            setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+        };
 
         return (
             <div className="space-y-3">
@@ -630,10 +756,97 @@ const ScannedDataForm: React.FC<{
                     const fieldValue = item[fieldName];
                     if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
                         const headers = Object.keys(fieldValue[0]).filter(key => key !== 'id');
+                        const fieldKey = `${item.id}-${fieldName}`;
+                        const newColumnName = arrayFieldColumnInputs[fieldKey] ?? '';
+                        const fieldError = arrayFieldErrors[fieldKey];
+                        const hasIdField = Object.prototype.hasOwnProperty.call(fieldValue[0], 'id');
+
+                        const handleAddRow = () => {
+                            const newRow: Record<string, any> = {};
+                            if (hasIdField) {
+                                newRow.id = Date.now();
+                            }
+                            headers.forEach(header => {
+                                newRow[header] = '';
+                            });
+                            const updatedArray = [...fieldValue, newRow];
+                            onDataChange(item.id, fieldName, updatedArray);
+                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
+                        };
+
+                        const handleRemoveRow = (rowIndex: number) => {
+                            const updatedArray = fieldValue.filter((_, idx) => idx !== rowIndex);
+                            onDataChange(item.id, fieldName, updatedArray);
+                        };
+
+                        const handleAddColumn = () => {
+                            const trimmedName = newColumnName.trim();
+                            if (!trimmedName) {
+                                setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: 'กรุณาระบุชื่อคอลัมน์' }));
+                                return;
+                            }
+                            if (headers.some(header => header.toLowerCase() === trimmedName.toLowerCase())) {
+                                setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: 'มีคอลัมน์ชื่อนี้อยู่แล้ว' }));
+                                return;
+                            }
+                            const updatedArray = fieldValue.map(row => ({
+                                ...row,
+                                [trimmedName]: ''
+                            }));
+                            onDataChange(item.id, fieldName, updatedArray);
+                            setArrayFieldColumnInputs(prev => ({ ...prev, [fieldKey]: '' }));
+                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
+                        };
 
                         return (
                             <div key={`array-field-${fieldName}`} className="pt-2">
-                                <h3 className="text-base font-medium text-gray-700 mb-2">{fieldName}</h3>
+                                <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
+                                    <h3 className="text-base font-medium text-gray-700">{formatFieldLabel(fieldName)}</h3>
+                                    {canEditArrays && (
+                                        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                                            <button
+                                                type="button"
+                                                onClick={handleAddRow}
+                                                className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                            >
+                                                <PlusIcon />
+                                                <span>เพิ่มแถว</span>
+                                            </button>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="text"
+                                                    value={newColumnName}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value;
+                                                        setArrayFieldColumnInputs(prev => ({ ...prev, [fieldKey]: value }));
+                                                        if (fieldError) {
+                                                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
+                                                        }
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            handleAddColumn();
+                                                        }
+                                                    }}
+                                                    placeholder="ชื่อคอลัมน์ใหม่"
+                                                    className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={handleAddColumn}
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                                                >
+                                                    <PlusIcon />
+                                                    <span>เพิ่มคอลัมน์</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                                {fieldError && (
+                                    <p className="mb-2 text-sm text-red-600">{fieldError}</p>
+                                )}
                                 <div className="overflow-hidden rounded-lg border border-gray-300">
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-sm min-w-[800px]">
@@ -647,6 +860,11 @@ const ScannedDataForm: React.FC<{
                                                             {header}
                                                         </th>
                                                     ))}
+                                                    {canEditArrays && (
+                                                        <th className="px-2 py-1.5 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
+                                                            จัดการ
+                                                        </th>
+                                                    )}
                                                 </tr>
                                             </thead>
                                             <tbody className="bg-white divide-y divide-gray-200">
@@ -669,6 +887,18 @@ const ScannedDataForm: React.FC<{
                                                                 />
                                                             </td>
                                                         ))}
+                                                        {canEditArrays && (
+                                                            <td className="px-2 py-1.5 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleRemoveRow(idx)}
+                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                                >
+                                                                    <TrashIcon className="w-4 h-4" />
+                                                                    <span className="sr-only">ลบแถว</span>
+                                                                </button>
+                                                            </td>
+                                                        )}
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -682,46 +912,115 @@ const ScannedDataForm: React.FC<{
                 })}
 
                 {/* Line Items Table */}
-                {lineItems.length > 0 && (
+                {hasLineItemsField && (
                     <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-2">Items ({lineItems.length} items)</h3>
-                        <div className="overflow-hidden rounded-lg border border-gray-200">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm min-w-[800px]">
-                                    <thead className="bg-gray-50">
-                                        <tr>
-                                            <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                #
-                                            </th>
-                                            {lineItemHeaders.map(header => (
-                                                <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                    {header}
-                                                </th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {lineItems.map((lineItem, idx) => (
-                                            <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                <td className="px-2 py-2 text-gray-500 font-medium">
-                                                    {idx + 1}
-                                                </td>
-                                                {lineItemHeaders.map(header => (
-                                                    <td key={`${lineItem.id}-${header}`} className="px-2 py-2">
-                                                        <EditableField
-                                                            fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                            value={lineItem[header]}
-                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                            inTable={true}
-                                                        />
-                                                    </td>
-                                                ))}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                        <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
+                            <h3 className="text-lg font-semibold text-gray-900">Items ({lineItems.length} items)</h3>
+                            {canEditArrays && (
+                                <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                                    <button
+                                        type="button"
+                                        onClick={handleAddLineItemRow}
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                    >
+                                        <PlusIcon />
+                                        <span>เพิ่มแถว</span>
+                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={newLineItemColumnName}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: value }));
+                                                if (lineItemError) {
+                                                    setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+                                                }
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    handleAddLineItemColumn();
+                                                }
+                                            }}
+                                            placeholder="ชื่อคอลัมน์ใหม่"
+                                            className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleAddLineItemColumn}
+                                            className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                                        >
+                                            <PlusIcon />
+                                            <span>เพิ่มคอลัมน์</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
+                        {lineItemError && (
+                            <p className="mb-2 text-sm text-red-600">{lineItemError}</p>
+                        )}
+                        {lineItems.length === 0 ? (
+                            <div className="border border-dashed border-gray-300 rounded-lg px-4 py-6 text-center text-sm text-gray-500">
+                                ยังไม่มีรายการสินค้า กรุณาเพิ่มแถวหรือคอลัมน์
+                            </div>
+                        ) : (
+                            <div className="overflow-hidden rounded-lg border border-gray-200">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm min-w-[800px]">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
+                                                    #
+                                                </th>
+                                                {lineItemHeaders.map(header => (
+                                                    <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                        {header}
+                                                    </th>
+                                                ))}
+                                                {canEditArrays && (
+                                                    <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
+                                                        จัดการ
+                                                    </th>
+                                                )}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {lineItems.map((lineItem, idx) => (
+                                                <tr key={lineItem.id || idx} className="hover:bg-gray-50">
+                                                    <td className="px-2 py-2 text-gray-500 font-medium">
+                                                        {idx + 1}
+                                                    </td>
+                                                    {lineItemHeaders.map(header => (
+                                                        <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
+                                                            <EditableField
+                                                                fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                                value={lineItem[header]}
+                                                                onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
+                                                                inTable={true}
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                    {canEditArrays && (
+                                                        <td className="px-2 py-2 text-center">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveLineItemRow(idx)}
+                                                                className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                            >
+                                                                <TrashIcon className="w-4 h-4" />
+                                                                <span className="sr-only">ลบแถว</span>
+                                                            </button>
+                                                        </td>
+                                                    )}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -738,7 +1037,57 @@ const ScannedDataForm: React.FC<{
                     !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
                 );
                 const lineItems = item.lineItems || [];
+                const hasLineItemsField = Array.isArray(item.lineItems);
                 const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
+                const lineItemsFieldKey = `${item.id}-lineItems`;
+                const newLineItemColumnName = arrayFieldColumnInputs[lineItemsFieldKey] ?? '';
+                const lineItemError = arrayFieldErrors[lineItemsFieldKey];
+                const hasLineItemId = lineItems.some(row => Object.prototype.hasOwnProperty.call(row, 'id'));
+
+                const handleAddLineItemRow = () => {
+                    const newRow: Record<string, any> = {};
+                    if (hasLineItemId || lineItems.length === 0) {
+                        newRow.id = Date.now();
+                    }
+                    lineItemHeaders.forEach(header => {
+                        newRow[header] = '';
+                    });
+                    const updatedLineItems = [...lineItems, newRow];
+                    onDataChange(item.id, 'lineItems', updatedLineItems);
+                    setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+                };
+
+                const handleRemoveLineItemRow = (rowIndex: number) => {
+                    const updatedLineItems = lineItems.filter((_, idx) => idx !== rowIndex);
+                    onDataChange(item.id, 'lineItems', updatedLineItems);
+                };
+
+                const handleAddLineItemColumn = () => {
+                    const trimmedName = newLineItemColumnName.trim();
+                    if (!trimmedName) {
+                        setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: 'กรุณาระบุชื่อคอลัมน์' }));
+                        return;
+                    }
+                    if (lineItemHeaders.some(header => header.toLowerCase() === trimmedName.toLowerCase())) {
+                        setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: 'มีคอลัมน์ชื่อนี้อยู่แล้ว' }));
+                        return;
+                    }
+                    let updatedLineItems: Record<string, any>[];
+                    if (lineItems.length === 0) {
+                        const baseRow: Record<string, any> = {};
+                        baseRow.id = Date.now();
+                        baseRow[trimmedName] = '';
+                        updatedLineItems = [baseRow];
+                    } else {
+                        updatedLineItems = lineItems.map(row => ({
+                            ...row,
+                            [trimmedName]: row[trimmedName] ?? ''
+                        }));
+                    }
+                    onDataChange(item.id, 'lineItems', updatedLineItems);
+                    setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+                    setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+                };
 
                 return (
                     <div key={item.id} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -769,46 +1118,113 @@ const ScannedDataForm: React.FC<{
                         </div>
 
                         {/* Line Items Table */}
-                        {lineItems.length > 0 && (
+                        {hasLineItemsField && (
                             <div className="border-t border-gray-200">
-                                <div className="px-6 py-4 bg-gray-50">
+                                <div className="px-6 py-4 bg-gray-50 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                                     <h5 className="font-semibold text-gray-700">Line Items ({lineItems.length})</h5>
+                                    {canEditArrays && (
+                                        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                                            <button
+                                                type="button"
+                                                onClick={handleAddLineItemRow}
+                                                className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                            >
+                                                <PlusIcon />
+                                                <span>เพิ่มแถว</span>
+                                            </button>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="text"
+                                                    value={newLineItemColumnName}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value;
+                                                        setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: value }));
+                                                        if (lineItemError) {
+                                                            setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
+                                                        }
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            handleAddLineItemColumn();
+                                                        }
+                                                    }}
+                                                    placeholder="ชื่อคอลัมน์ใหม่"
+                                                    className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={handleAddLineItemColumn}
+                                                    className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                                                >
+                                                    <PlusIcon />
+                                                    <span>เพิ่มคอลัมน์</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-sm min-w-[800px]">
-                                        <thead className="bg-white">
-                                            <tr>
-                                                <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                    #
-                                                </th>
-                                                {lineItemHeaders.map(header => (
-                                                    <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                        {header}
+                                {lineItemError && (
+                                    <p className="px-6 text-sm text-red-600">{lineItemError}</p>
+                                )}
+                                {lineItems.length === 0 ? (
+                                    <div className="m-6 border border-dashed border-gray-300 rounded-lg px-4 py-6 text-center text-sm text-gray-500">
+                                        ยังไม่มีรายการสินค้า กรุณาเพิ่มแถวหรือคอลัมน์
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm min-w-[800px]">
+                                            <thead className="bg-white">
+                                                <tr>
+                                                    <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
+                                                        #
                                                     </th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="bg-white divide-y divide-gray-200">
-                                            {lineItems.map((lineItem, idx) => (
-                                                <tr key={lineItem.id || idx} className="hover:bg-gray-50">
-                                                    <td className="px-2 py-2 text-gray-500 font-medium">
-                                                        {idx + 1}
-                                                    </td>
                                                     {lineItemHeaders.map(header => (
-                                                        <td key={`${lineItem.id}-${header}`} className="px-2 py-2">
-                                                            <EditableField
-                                                                fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                                value={lineItem[header]}
-                                                                onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id)}
-                                                                inTable={true}
-                                                            />
-                                                        </td>
+                                                        <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                            {header}
+                                                        </th>
                                                     ))}
+                                                    {canEditArrays && (
+                                                        <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
+                                                            จัดการ
+                                                        </th>
+                                                    )}
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                            </thead>
+                                            <tbody className="bg-white divide-y divide-gray-200">
+                                                {lineItems.map((lineItem, idx) => (
+                                                    <tr key={lineItem.id || idx} className="hover:bg-gray-50">
+                                                        <td className="px-2 py-2 text-gray-500 font-medium">
+                                                            {idx + 1}
+                                                        </td>
+                                                        {lineItemHeaders.map(header => (
+                                                            <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
+                                                                <EditableField
+                                                                    fieldId={`line-${lineItem.id || idx}-${header}`}
+                                                                    value={lineItem[header]}
+                                                                    onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
+                                                                    inTable={true}
+                                                                />
+                                                            </td>
+                                                        ))}
+                                                        {canEditArrays && (
+                                                            <td className="px-2 py-2 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleRemoveLineItemRow(idx)}
+                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                                >
+                                                                    <TrashIcon className="w-4 h-4" />
+                                                                    <span className="sr-only">ลบแถว</span>
+                                                                </button>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -895,17 +1311,17 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, workspaceId, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
-  const [docState, setDocState] = useState(document);
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+  const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
   const [isLoadingOcrData, setIsLoadingOcrData] = useState(true);
   const [isEditingName, setIsEditingName] = useState(false);
-  const [documentName, setDocumentName] = useState(document.name);
+  const [documentName, setDocumentName] = useState(initialDocument.name);
   const debounceTimer = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const initialDocumentIdRef = useRef(document.documentId);
+  const initialDocumentIdRef = useRef(initialDocument.documentId);
 
   // Capture viewedDocs snapshot when entering EditPage
   const initialViewedDocsRef = useRef<Set<string>>(new Set());
@@ -920,8 +1336,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
 
   // Check if document is new (for badge)
   const isNewDocument = React.useMemo(() => {
-    if (!document.documentId) return false;
-    const docId = document.documentId;
+    if (!initialDocument.documentId) return false;
+    const docId = initialDocument.documentId;
     const inSessionNew = sessionNewDocs?.has(docId) || false;
     const inProcessed = sessionProcessedDocs?.has(docId) || false;
 
@@ -939,7 +1355,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
       isNew
     });
     return isNew;
-  }, [document.documentId, sessionNewDocs, sessionProcessedDocs]);
+  }, [initialDocument.documentId, sessionNewDocs, sessionProcessedDocs]);
   
   // State for external integration
   const [docCode, setDocCode] = useState('TIV');
@@ -966,7 +1382,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
     const loadOcrResults = async () => {
       setIsLoadingOcrData(true);
       try {
-        const response = await apiService.getDocumentOcrResults(document.documentId);
+        const response = await apiService.getDocumentOcrResults(initialDocument.documentId);
         console.log('OCR Results Response:', response);
         console.log('OCR Response Type:', typeof response);
         console.log('Is Array?', Array.isArray(response));
@@ -984,9 +1400,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
           let rawOcrData = null;
           
           // Extract the actual OCR data from various response formats
-          if (response.data && response.data.data) {
-            // Handle nested data.data structure
-            rawOcrData = response.data.data;
+          if (response.data && response.data.data !== undefined) {
+            // Handle nested data.data structure while preserving metadata
+            const { data: nestedData, ...meta } = response.data;
+            rawOcrData = {
+              ...meta,
+              data: nestedData
+            };
           } else if (response.data) {
             rawOcrData = response.data;
           } else if (response.extractedData) {
@@ -1025,16 +1445,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
     };
     
     loadOcrResults();
-  }, [document.documentId]);
+  }, [initialDocument.documentId]);
 
   useEffect(() => {
     // Only update document name if document actually changed (different documentId)
     // This prevents flickering when parent re-renders due to tab changes
-    if (document.documentId !== initialDocumentIdRef.current) {
-      initialDocumentIdRef.current = document.documentId;
-      setDocumentName(document.name);
+    if (initialDocument.documentId !== initialDocumentIdRef.current) {
+      initialDocumentIdRef.current = initialDocument.documentId;
+      setDocumentName(initialDocument.name);
+      setDocState(initialDocument);
     }
-  }, [document.documentId, document.name]);
+  }, [initialDocument.documentId, initialDocument.name, initialDocument]);
 
   useEffect(() => {
     onSetDirty(isDirty);
@@ -1058,7 +1479,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
     setIsEditingName(false);
     if (documentName !== docState.name && documentName.trim() !== '') {
       try {
-        await apiService.updateDocumentName(document.projectId, document.documentId, documentName.trim());
+        if (!initialDocument.projectId || !initialDocument.documentId) {
+          throw new Error('ไม่พบข้อมูลโครงการหรือเอกสาร');
+        }
+        await apiService.updateDocumentName(initialDocument.projectId, initialDocument.documentId, documentName.trim());
         setDocState(prev => ({ ...prev, name: documentName.trim() }));
         // Update parent component if needed
         onSave({ ...docState, name: documentName.trim() });
@@ -1126,16 +1550,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
 
     // Download file
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
+    const link = window.document.createElement('a');
     if (link.download !== undefined) {
       const url = URL.createObjectURL(blob);
       const filename = documentName.split('.').slice(0, -1).join('.') || 'document';
       link.setAttribute('href', url);
       link.setAttribute('download', `${filename}_scanned_data.csv`);
       link.style.visibility = 'hidden';
-      document.body.appendChild(link);
+      window.document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
+      window.document.body.removeChild(link);
     }
   };
 
@@ -1216,8 +1640,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
       console.log('📤 STEP 2: Send to ConDoc Backend');
       console.log('=====================================');
       console.log('📋 Payload Details:');
-      console.log('  - Document ID:', document.documentId);
-      console.log('  - Project ID:', document.projectId);
+      console.log('  - Document ID:', initialDocument.documentId);
+      console.log('  - Project ID:', initialDocument.projectId);
       console.log('  - Doc Code:', docCode);
       console.log('  - Server Key:', serverKey.substring(0, 20) + '...');
       console.log('  - Profile Name:', 'vendor-pir');
@@ -1232,8 +1656,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
       }
       
       const payload = {
-        documentId: document.documentId,
-        projectId: document.projectId,
+        documentId: initialDocument.documentId,
+        projectId: initialDocument.projectId,
         file: base64Data,
         docCode: 'TIV', // Fixed value
         serverKey: serverKey,
@@ -1456,9 +1880,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
       prevData.map(item => {
         if (item.id === itemId) {
             if (lineItemId !== undefined) {
-                const newLineItems = (item.lineItems || []).map(line =>
-                    line.id === lineItemId ? { ...line, [field]: newValue } : line
-                );
+                const newLineItems = (item.lineItems || []).map((line, idx) => {
+                    const lineKey = line.id ?? idx;
+                    return lineKey === lineItemId ? { ...line, [field]: newValue } : line;
+                });
                 return { ...item, lineItems: newLineItems };
             } else {
                 return { ...item, [field]: newValue };
@@ -1518,7 +1943,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
           
           // Save to backend
           console.log('💾 Saving OCR results to backend...');
-          await apiService.updateDocumentOcrResults(document.documentId, dataToSave);
+          if (!initialDocument.documentId) {
+            throw new Error('ไม่พบรหัสเอกสารสำหรับบันทึก');
+          }
+          await apiService.updateDocumentOcrResults(initialDocument.documentId, dataToSave);
           console.log('✅ OCR results saved successfully');
           
           // For external users, send data to ABB
@@ -1548,8 +1976,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
           setIsDirty(false);
           
           // Update local document state
-          const updatedDoc = {
-              ...document,
+          const { workspaceId: _workspaceIdUnused, workspaceName: _workspaceNameUnused, projectName: _projectNameUnused, projectId: _projectIdUnused, ...baseDoc } = docState;
+          const updatedDoc: Document = {
+              ...baseDoc,
               scanDate: formatDate(new Date()), // Update scan date on save
               scannedData: scannedData,
           };
@@ -1571,7 +2000,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
   };
 
   return (
-    <div className="flex flex-col h-screen bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
+    <div className="min-h-screen flex flex-col bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
       <MainHeader
         title={t('editDocPage.title')}
         onBack={onBack}
@@ -1581,8 +2010,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
         workspaceId={workspaceId}
         t={t}
       />
-      <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto p-3 md:p-5 space-y-3" style={{ minHeight: 0 }}>
-        <div className="max-w-4xl mx-auto">
+      <main className="flex-1 w-full">
+        <div className="p-3 md:p-5 space-y-3 max-w-4xl mx-auto">
           {/* Section 1: Filename + Navigation */}
           <div className="bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-100 mb-3">
             <div className="flex items-center mb-2">
@@ -1679,6 +2108,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
               onDataChange={handleDataChange}
               t={t}
               isLoading={isLoadingOcrData}
+              isLocked={isDocumentLocked}
             />
           </div>
 
@@ -1729,8 +2159,67 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document, user, wor
           </button>
         </div>
       </footer>
+      <AppFooter />
     </div>
   );
 };
 
+interface BatchEditDocumentPageProps extends Omit<EditDocumentPageProps, 'document' | 'allDocuments' | 'currentIndex' | 'onNavigate'> {
+  documents: Array<EnrichedDocument | Document>;
+}
+
+const BatchEditDocumentPage: React.FC<BatchEditDocumentPageProps> = ({ documents, workspaceId, ...rest }) => {
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  const enrichedDocuments = useMemo<EnrichedDocument[]>(() => {
+    return documents.map((doc, index) => {
+      if ('workspaceId' in doc && 'workspaceName' in doc && 'projectName' in doc && 'projectId' in doc) {
+        return doc as EnrichedDocument;
+      }
+
+      const fallbackWorkspaceId = workspaceId ?? `workspace-${index + 1}`;
+      return {
+        ...(doc as Document),
+        workspaceId: fallbackWorkspaceId,
+        workspaceName: '',
+        projectName: '',
+        projectId: ''
+      };
+    });
+  }, [documents, workspaceId]);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [enrichedDocuments]);
+
+  const handleNavigate = (index: number) => {
+    if (index < 0 || index >= enrichedDocuments.length) {
+      return;
+    }
+    setCurrentIndex(index);
+  };
+
+  if (enrichedDocuments.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full p-6 text-gray-500">
+        ไม่มีเอกสารให้แสดง
+      </div>
+    );
+  }
+
+  const currentDocument = enrichedDocuments[currentIndex];
+
+  return (
+    <EditDocumentPage
+      document={currentDocument}
+      workspaceId={workspaceId ?? currentDocument.workspaceId}
+      allDocuments={enrichedDocuments}
+      currentIndex={currentIndex}
+      onNavigate={handleNavigate}
+      {...rest}
+    />
+  );
+};
+
+export { BatchEditDocumentPage };
 export default EditDocumentPage;

@@ -117,6 +117,7 @@ export interface Document {
   documentId?: string; // Backend document ID
   ocrJobId?: string; // OCR job ID for tracking
   ocrStatus?: 'queued' | 'running' | 'succeeded' | 'failed'; // OCR processing status
+  size?: string | number;
 }
 
 export interface Template {
