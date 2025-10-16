@@ -991,13 +991,11 @@ const ScannedDataForm: React.FC<{
                                         <tbody className="bg-white divide-y divide-gray-200">
                                             {lineItems.map((lineItem, idx) => {
                                                 const confidenceLevel = String(lineItem.confidence || '').toLowerCase();
-                                                const confidenceClass = confidenceLevel === 'high'
-                                                    ? 'bg-green-50'
-                                                    : confidenceLevel === 'medium'
-                                                        ? 'bg-yellow-50'
-                                                        : confidenceLevel === 'low'
-                                                            ? 'bg-red-50'
-                                                            : '';
+                                                const confidenceClass = confidenceLevel === 'medium'
+                                                    ? 'bg-yellow-50'
+                                                    : confidenceLevel === 'low'
+                                                        ? 'bg-red-50'
+                                                        : '';
 
                                                 return (
                                                     <tr
@@ -1214,13 +1212,11 @@ const ScannedDataForm: React.FC<{
                                             <tbody className="bg-white divide-y divide-gray-200">
                                                 {lineItems.map((lineItem, idx) => {
                                                     const confidenceLevel = String(lineItem.confidence || lineItem.Confidence || '').toLowerCase();
-                                                    const confidenceClass = confidenceLevel === 'high'
-                                                        ? 'bg-green-50'
-                                                        : confidenceLevel === 'medium'
-                                                            ? 'bg-yellow-50'
-                                                            : confidenceLevel === 'low'
-                                                                ? 'bg-red-50'
-                                                                : '';
+                                                    const confidenceClass = confidenceLevel === 'medium'
+                                                        ? 'bg-yellow-50'
+                                                        : confidenceLevel === 'low'
+                                                            ? 'bg-red-50'
+                                                            : '';
 
                                                     return (
                                                         <tr
