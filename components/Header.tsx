@@ -35,7 +35,7 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
   
   // For external users (users who logged in via external token), hide credits but show navigation
   const isExternalUser = hasExternalToken;
-  
+
   // Determine if user profile should be shown
   const showUserProfile = user && onLogout && (showCredits || showLogout) && !isExternalUser;
 
@@ -46,20 +46,24 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
     <header className="bg-white text-black px-3 py-2.5 md:px-4 md:py-3 flex-shrink-0 border-b border-gray-200 relative h-[60px] md:h-[68px]">
       <div className="flex justify-between items-center h-full">
         <div className="flex items-center gap-2 min-w-0">
-          {onLogoClick ? (
-            <button onClick={onLogoClick} className="flex-shrink-0">
-              <img
-                src={logoSrc}
-                alt="ConDoc Logo"
-                className={logoClassName}
-              />
-            </button>
-          ) : (
-            <img
-              src={logoSrc}
-              alt="ConDoc Logo"
-              className={logoClassName}
-            />
+          {!isExternalUser && (
+            <>
+              {onLogoClick ? (
+                <button onClick={onLogoClick} className="flex-shrink-0">
+                  <img
+                    src={logoSrc}
+                    alt="ConDoc Logo"
+                    className={logoClassName}
+                  />
+                </button>
+              ) : (
+                <img
+                  src={logoSrc}
+                  alt="ConDoc Logo"
+                  className={logoClassName}
+                />
+              )}
+            </>
           )}
           {onBack && canGoBack && (
             <button onClick={onBack} className="text-black p-1 -ml-1 flex-shrink-0">
