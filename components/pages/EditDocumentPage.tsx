@@ -365,13 +365,22 @@ const ABB_FIELD_ORDER = [
 // Fields that should be hidden from UI but included with fixed values in API calls
 // - documentType, documentTypeCode: Fixed values (INV, 380) added in handleSendToABB
 // - token: Auto-loaded from /auth/abb-token, already in scannedData
-const HIDDEN_FIXED_FIELDS = ['documentType', 'documentTypeCode', 'token'];
+const HIDDEN_FIXED_FIELDS = [
+  'documentType',
+  'documentTypeCode',
+  'token',
+  'Document type',      // With space
+  'Document type code', // With space
+  'document type',      // lowercase with space
+  'document type code'  // lowercase with space
+];
 
 // Helper function to check if field should be hidden (case-insensitive and various formats)
 const shouldHideField = (fieldName: string): boolean => {
-    const normalizedField = fieldName.toLowerCase().replace(/[_-]/g, '');
+    // Normalize: lowercase, remove spaces, underscores, and dashes
+    const normalizedField = fieldName.toLowerCase().replace(/[\s_-]/g, '');
     const shouldHide = HIDDEN_FIXED_FIELDS.some(hiddenField => {
-        const normalizedHidden = hiddenField.toLowerCase().replace(/[_-]/g, '');
+        const normalizedHidden = hiddenField.toLowerCase().replace(/[\s_-]/g, '');
         const matches = normalizedField === normalizedHidden;
         if (matches) {
             console.log(`🔍 shouldHideField: "${fieldName}" matches hidden field "${hiddenField}"`);
@@ -2389,7 +2398,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
         const trackingPayload = {
           abbTrackingId: firstDocument.trackingId,
-          addNo: firstDocument.documentNumber,
+          abbNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
           abbDate: abbDate, // Use documentIssueDate directly from status response
           token: originalToken // Use original external token (same as sent to /auth/external-token)
@@ -2398,7 +2407,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('📤 Tracking Request:');
         console.log('  - URL: /abb/add-tracking (via ConDoc backend)');
         console.log('  - ABB Tracking ID:', trackingPayload.abbTrackingId);
-        console.log('  - Add No:', trackingPayload.addNo);
+        console.log('  - ABB No:', trackingPayload.abbNo);
         console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
         console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
         console.log('  - Token (Original External Token):', originalToken ? originalToken.substring(0, 20) + '...' : 'NO TOKEN');
