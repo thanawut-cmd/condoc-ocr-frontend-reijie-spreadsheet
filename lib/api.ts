@@ -455,7 +455,7 @@ class ApiService {
 
   async addABBTracking(params: {
     abbTrackingId: string;
-    addNo: string;
+    abbNo: string;
     invoiceType: string;
     abbDate: string;
     token: string;
