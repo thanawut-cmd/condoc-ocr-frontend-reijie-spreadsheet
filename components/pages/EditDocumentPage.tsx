@@ -367,6 +367,20 @@ const ABB_FIELD_ORDER = [
 // - token: Auto-loaded from /auth/abb-token, already in scannedData
 const HIDDEN_FIXED_FIELDS = ['documentType', 'documentTypeCode', 'token'];
 
+// Helper function to check if field should be hidden (case-insensitive and various formats)
+const shouldHideField = (fieldName: string): boolean => {
+    const normalizedField = fieldName.toLowerCase().replace(/[_-]/g, '');
+    const shouldHide = HIDDEN_FIXED_FIELDS.some(hiddenField => {
+        const normalizedHidden = hiddenField.toLowerCase().replace(/[_-]/g, '');
+        const matches = normalizedField === normalizedHidden;
+        if (matches) {
+            console.log(`🔍 shouldHideField: "${fieldName}" matches hidden field "${hiddenField}"`);
+        }
+        return matches;
+    });
+    return shouldHide;
+};
+
 // Sort fields by exact order specified above, filter for required fields only
 const sortFieldsByCategory = (fields: string[], schema?: any, filterRequired: boolean = false): string[] => {
     // Create a map for quick lookup
@@ -402,7 +416,7 @@ const sortFieldsByCategory = (fields: string[], schema?: any, filterRequired: bo
 
     fields.forEach(field => {
         // Skip hidden fields
-        if (HIDDEN_FIXED_FIELDS.includes(field)) {
+        if (shouldHideField(field)) {
             console.log(`  ✂️ Filtering out hidden field: ${field}`);
             return;
         }
@@ -1139,6 +1153,11 @@ const ScannedDataForm: React.FC<{
         console.log('  - Data item:', item);
 
         const renderField = (fieldName: string, parentPath: string = '') => {
+            // Skip hidden fields
+            if (shouldHideField(fieldName)) {
+                return null;
+            }
+
             const fieldValue = item[fieldName];
 
             // Check if this field is an array of objects (like Items)
@@ -1186,7 +1205,9 @@ const ScannedDataForm: React.FC<{
                                             <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
                                                 #
                                             </th>
-                                            {headers.map(header => (
+                                            {headers
+                                                .filter(header => header.toLowerCase() !== 'confidence')
+                                                .map(header => (
                                                 <th key={header} className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                     {header}
                                                 </th>
@@ -1199,12 +1220,23 @@ const ScannedDataForm: React.FC<{
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {fieldValue.map((rowItem, idx) => (
-                                            <tr key={idx} className="hover:bg-gray-50">
+                                        {fieldValue.map((rowItem, idx) => {
+                                            // Check confidence level for row highlighting
+                                            const confidenceLevel = String(rowItem.confidence || '').toLowerCase();
+                                            const confidenceClass = confidenceLevel === 'medium'
+                                                ? 'bg-yellow-50'
+                                                : confidenceLevel === 'low'
+                                                    ? 'bg-red-50'
+                                                    : '';
+
+                                            return (
+                                            <tr key={idx} className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}>
                                                 <td className="px-2 py-1.5 text-gray-500 font-medium">
                                                     {idx + 1}
                                                 </td>
-                                                {headers.map(header => {
+                                                {headers
+                                                    .filter(header => header.toLowerCase() !== 'confidence')
+                                                    .map(header => {
                                                     // Check if this field is defined as an object in the schema
                                                     const isObjectField = isObjectFieldInSchema(header, schema);
                                                     const objectProperties = isObjectField ? getObjectFieldProperties(header, schema) : [];
@@ -1277,7 +1309,8 @@ const ScannedDataForm: React.FC<{
                                                     </td>
                                                 )}
                                             </tr>
-                                        ))}
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
@@ -1534,7 +1567,9 @@ const ScannedDataForm: React.FC<{
                         {/* Main Fields */}
                         <div className="p-6 bg-white">
                             <div className="grid grid-cols-1 gap-y-4">
-                                {sortedMainFields.map(field => (
+                                {sortedMainFields
+                                    .filter(field => !shouldHideField(field))
+                                    .map(field => (
                                     <div key={`field-${item.id}-${field}`}>
                                         <label className="block text-sm font-medium text-gray-600 mb-1.5">
                                             {field}
@@ -2344,22 +2379,31 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         
         // Use documentIssueDate directly without any format conversion
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
-        
+
+        // Get original external token from localStorage (sent to /auth/external-token during login)
+        const originalToken = localStorage.getItem('externalToken');
+
+        if (!originalToken) {
+          throw new Error('External token not found. Please login again.');
+        }
+
         const trackingPayload = {
           abbTrackingId: firstDocument.trackingId,
           addNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
-          abbDate: abbDate // Use documentIssueDate directly from status response
+          abbDate: abbDate, // Use documentIssueDate directly from status response
+          token: originalToken // Use original external token (same as sent to /auth/external-token)
         };
-        
+
         console.log('📤 Tracking Request:');
         console.log('  - URL: /abb/add-tracking (via ConDoc backend)');
         console.log('  - ABB Tracking ID:', trackingPayload.abbTrackingId);
         console.log('  - Add No:', trackingPayload.addNo);
         console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
         console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
+        console.log('  - Token (Original External Token):', originalToken ? originalToken.substring(0, 20) + '...' : 'NO TOKEN');
         console.log('\n📦 Tracking Payload:');
-        console.log(JSON.stringify(trackingPayload, null, 2));
+        console.log(JSON.stringify({ ...trackingPayload, token: trackingPayload.token?.substring(0, 20) + '...' }, null, 2));
         
         const trackingResponse = await apiService.addABBTracking(trackingPayload);
         

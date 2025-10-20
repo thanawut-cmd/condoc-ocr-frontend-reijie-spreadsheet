@@ -458,13 +458,16 @@ class ApiService {
     addNo: string;
     invoiceType: string;
     abbDate: string;
+    token: string;
   }): Promise<any> {
     try {
       console.log('Adding ABB tracking via ConDoc backend...', params);
-      
+
       // Call ConDoc backend instead of ABB directly to avoid CORS
+      // JWT token will be automatically added to Authorization header by axios interceptor
+      // The 'token' in params will be used by backend to authenticate with ibox-seller API
       const response = await this.client.post('/abb/add-tracking', params);
-      
+
       console.log('ABB Tracking Response:', response.data);
       return response.data;
     } catch (error) {
