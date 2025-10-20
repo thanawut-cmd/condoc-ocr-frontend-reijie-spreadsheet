@@ -364,16 +364,162 @@ const ABB_FIELD_ORDER = [
 
 // Fields that should be hidden from UI but included with fixed values in API calls
 // - documentType, documentTypeCode: Fixed values (INV, 380) added in handleSendToABB
-// - token: Auto-loaded from /auth/abb-token, already in scannedData
+// - token: Auto-loaded from /auth/abb-token in handleSendToABB, hidden from UI
 const HIDDEN_FIXED_FIELDS = [
   'documentType',
   'documentTypeCode',
-  'token',
   'Document type',      // With space
   'Document type code', // With space
   'document type',      // lowercase with space
-  'document type code'  // lowercase with space
+  'document type code', // lowercase with space
+  'document_type',      // snake_case
+  'document_type_code', // snake_case
+  'DocumentType',       // PascalCase
+  'DocumentTypeCode',   // PascalCase
+  'DOCUMENT_TYPE',      // UPPERCASE
+  'DOCUMENT_TYPE_CODE', // UPPERCASE
+  'Doc Type',           // Shortened versions
+  'Doc Type Code',
+  'docType',
+  'docTypeCode',
+
+  // Token variations
+  'token',
+  'Token',
+  'TOKEN',
+  'tokenForReferenceDocument',
+  'Token for reference document',
+  'token for reference document',
+  'token_for_reference_document'
 ];
+
+// Default values for ABB fields when OCR doesn't provide them
+// Support multiple naming conventions: camelCase, Title Case with spaces, snake_case
+const ABB_DEFAULT_VALUES: Record<string, any> = {
+  // Currency
+  currencyCode: "THB",
+  "Currency code": "THB",
+  "currency code": "THB",
+  currency_code: "THB",
+
+  // Buyer fields
+  buyerType: "OTHR",
+  "Buyer type": "OTHR",
+  "buyer type": "OTHR",
+  buyer_type: "OTHR",
+
+  buyerTaxID: "N/A",
+  "Buyer Tax ID": "N/A",
+  "buyer tax id": "N/A",
+  buyer_tax_id: "N/A",
+
+  buyerName: "Temp Buyer Name",
+  "Buyer name": "Temp Buyer Name",
+  "buyer name": "Temp Buyer Name",
+  buyer_name: "Temp Buyer Name",
+
+  buyerAddress: "Temp Buyer Address",
+  "Buyer address": "Temp Buyer Address",
+  "buyer address": "Temp Buyer Address",
+  buyer_address: "Temp Buyer Address",
+
+  buyerPostcode: "11111",
+  "Buyer postcode": "11111",
+  "buyer postcode": "11111",
+  buyer_postcode: "11111",
+
+  buyerCountryID: "TH",
+  "Buyer country code": "TH",
+  "buyer country code": "TH",
+  buyer_country_code: "TH",
+
+  // Seller fields
+  sellerType: "TXID",
+  "Seller type": "TXID",
+  "seller type": "TXID",
+  seller_type: "TXID",
+
+  sellerTaxID: "N/A",
+  "Seller Tax ID": "N/A",
+  "seller tax id": "N/A",
+  seller_tax_id: "N/A",
+
+  sellerName: "Temp Seller Name",
+  "Seller name": "Temp Seller Name",
+  "seller name": "Temp Seller Name",
+  seller_name: "Temp Seller Name",
+
+  // Seller address variations
+  sellerAddress: "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller Address": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller address": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller address": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_address: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // Seller postcode variations
+  sellerPostcode: "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller Postcode": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller postcode": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller postcode": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_postcode: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // Build number variations (Seller building/house number)
+  buildNumber: "คลิกเพื่อเพิ่มข้อมูล",
+  "Build Number": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller building/house number": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller building/house number": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_building_number: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // Street name variations
+  streetName: "คลิกเพื่อเพิ่มข้อมูล",
+  "Street Name": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller street name": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller Street Name": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller street name": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_street_name: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // City subdivision (subdistrict) variations
+  citySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
+  "City Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller subdistrict code (6 digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller Subdistrict Code (6 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller subdistrict code": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_subdistrict_code: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // Country subdivision (district) variations
+  countrySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
+  "Country Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller district code (4 digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller District Code (4 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller district code": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_district_code: "คลิกเพื่อเพิ่มข้อมูล",
+
+  // Province code variations (doesn't seem to exist in data, but keep for compatibility)
+  sellerProvinceCode: "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller Province Code (2 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "Seller province code (2 digits)": "คลิกเพื่อเพิ่มข้อมูล",
+  "seller province code": "คลิกเพื่อเพิ่มข้อมูล",
+  seller_province_code: "คลิกเพื่อเพิ่มข้อมูล",
+
+  sellerCountryID: "TH",
+  "Seller country code (2 chars)": "TH",
+  "seller country code": "TH",
+  seller_country_code: "TH",
+
+  sellerBranch: "00000",
+  "Seller branch": "00000",
+  "seller branch": "00000",
+  seller_branch: "00000",
+
+  sellerBranchCode: "00000",
+  "Seller branch code": "00000",
+  "seller branch code": "00000",
+  seller_branch_code: "00000",
+
+  // Document type (hidden)
+  documentType: "INV",
+  documentTypeCode: "380"
+};
 
 // Helper function to check if field should be hidden (case-insensitive and various formats)
 const shouldHideField = (fieldName: string): boolean => {
@@ -388,6 +534,35 @@ const shouldHideField = (fieldName: string): boolean => {
         return matches;
     });
     return shouldHide;
+};
+
+// Helper function to apply default values to data (for ABB project)
+// Uses fallback approach: if field is empty/null/undefined, use default value
+const applyDefaultValues = (data: any, isABBProject: boolean): any => {
+    if (!isABBProject || !data) {
+        return data;
+    }
+
+    console.log('🔧 Applying ABB default values to data...');
+    const result = { ...data };
+    let appliedCount = 0;
+
+    // Apply default values for fields that are missing or empty
+    Object.keys(ABB_DEFAULT_VALUES).forEach(key => {
+        const currentValue = result[key];
+        const isEmpty = currentValue === null || currentValue === undefined || currentValue === '';
+
+        if (isEmpty) {
+            result[key] = ABB_DEFAULT_VALUES[key];
+            console.log(`  ✅ Applied default: ${key} = "${ABB_DEFAULT_VALUES[key]}"`);
+            appliedCount++;
+        } else {
+            console.log(`  ⏭️  Skipped (has value): ${key} = "${currentValue}"`);
+        }
+    });
+
+    console.log(`📊 Applied ${appliedCount} default values out of ${Object.keys(ABB_DEFAULT_VALUES).length} possible fields`);
+    return result;
 };
 
 // Sort fields by exact order specified above, filter for required fields only
@@ -1052,7 +1227,8 @@ const ScannedDataForm: React.FC<{
     isLocked?: boolean;
     schema?: any;
     validationErrors?: Set<string>;
-}> = ({ data, onDataChange, t, isLoading, isLocked, schema, validationErrors = new Set() }) => {
+    isExternalUser?: boolean;
+}> = ({ data, onDataChange, t, isLoading, isLocked, schema, validationErrors = new Set(), isExternalUser = false }) => {
     const [arrayFieldColumnInputs, setArrayFieldColumnInputs] = useState<Record<string, string>>({});
     const [arrayFieldErrors, setArrayFieldErrors] = useState<Record<string, string>>({});
 
@@ -1354,6 +1530,11 @@ const ScannedDataForm: React.FC<{
                 );
 
                 // Only expand if it has fields
+                // Skip hidden fields
+                if (shouldHideField(fieldName)) {
+                    return null;
+                }
+
                 if (nestedKeys.length > 0) {
                     return (
                         <div key={`nested-${item.id}-${fieldName}`} className="mb-4">
@@ -1394,6 +1575,17 @@ const ScannedDataForm: React.FC<{
             }
 
             // For primitive values or empty objects
+            // Skip hidden fields
+            if (shouldHideField(fieldName)) {
+                return null;
+            }
+
+            // Get default value if field is empty (for ABB/external users)
+            const isEmpty = fieldValue === null || fieldValue === undefined || fieldValue === '';
+            const displayValue = (isEmpty && isExternalUser && ABB_DEFAULT_VALUES[fieldName])
+                ? ABB_DEFAULT_VALUES[fieldName]
+                : fieldValue;
+
             return (
                 <div key={`field-${item.id}-${fieldName}`} className="mb-3">
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -1404,7 +1596,7 @@ const ScannedDataForm: React.FC<{
                         <EditableField
                             key={`editable-${item.id}-${fieldName}`}
                             fieldId={`${item.id}-${fieldName}`}
-                            value={fieldValue}
+                            value={displayValue}
                             onChange={(newValue) => onDataChange(item.id, fieldName, newValue)}
                         />
                     </div>
@@ -1911,6 +2103,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             } else {
               // Fallback to old transformation
               transformedData = transformOcrDataToUiFormat(rawOcrData);
+            }
+
+            // Apply default values for ABB project (external users)
+            if (transformedData.length > 0) {
+              transformedData = transformedData.map(item =>
+                applyDefaultValues(item, isExternalUser)
+              );
             }
 
             setScannedData(transformedData);
@@ -2579,7 +2778,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           console.log('🔍 Checking required fields...');
           console.log('Data to check:', dataToCheck);
 
-          for (const requiredField of requiredFields) {
+          // Filter out hidden fields (token, documentType, etc.) from validation
+          // These fields are auto-filled or have fixed values
+          const fieldsToValidate = requiredFields.filter(field => {
+              const shouldHide = shouldHideField(field);
+              if (shouldHide) {
+                  console.log(`  - Field "${field}": SKIPPED (hidden field, auto-filled)`);
+              }
+              return !shouldHide;
+          });
+
+          console.log('📋 Fields to validate (after filtering hidden fields):', fieldsToValidate);
+
+          for (const requiredField of fieldsToValidate) {
               const value = dataToCheck[requiredField];
 
               console.log(`  - Field "${requiredField}":`, value, `(type: ${typeof value})`);
@@ -2764,6 +2975,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               isLocked={isDocumentLocked}
               schema={projectSchema}
               validationErrors={validationErrors}
+              isExternalUser={isExternalUser}
             />
           </div>
 
