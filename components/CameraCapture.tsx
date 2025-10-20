@@ -15,6 +15,42 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ isOpen, onClose, onCaptur
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Prevent body scroll when camera is open
+  useEffect(() => {
+    if (isOpen) {
+      const scrollY = window.scrollY;
+      const scrollX = window.scrollX;
+
+      // Lock both html and body to prevent all scrolling
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.left = `-${scrollX}px`;
+      document.body.style.width = '100%';
+      document.body.style.height = '100%';
+      document.body.style.overflow = 'hidden';
+
+      // Prevent touch move for mobile devices
+      const preventTouch = (e: TouchEvent) => {
+        e.preventDefault();
+      };
+      document.body.addEventListener('touchmove', preventTouch, { passive: false });
+
+      return () => {
+        // Restore all scroll settings
+        document.documentElement.style.overflow = '';
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.width = '';
+        document.body.style.height = '';
+        document.body.style.overflow = '';
+        document.body.removeEventListener('touchmove', preventTouch);
+        window.scrollTo(scrollX, scrollY);
+      };
+    }
+  }, [isOpen]);
+
   useEffect(() => {
     console.log('CameraCapture isOpen changed:', isOpen);
     if (isOpen) {

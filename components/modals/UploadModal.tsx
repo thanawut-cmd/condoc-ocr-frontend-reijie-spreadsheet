@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { CloseIcon } from '../icons/CloseIcon';
 
 // Icons for the modal
@@ -24,6 +25,42 @@ interface UploadModalProps {
 const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFilesClick, onCameraClick, t }) => {
   const [isAnimating, setIsAnimating] = React.useState(false);
   const [shouldRender, setShouldRender] = React.useState(false);
+
+  // Prevent body scroll when modal is open
+  React.useEffect(() => {
+    if (isOpen) {
+      const scrollY = window.scrollY;
+      const scrollX = window.scrollX;
+
+      // Lock both html and body to prevent all scrolling
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.position = 'fixed';
+      document.body.style.top = `-${scrollY}px`;
+      document.body.style.left = `-${scrollX}px`;
+      document.body.style.width = '100%';
+      document.body.style.height = '100%';
+      document.body.style.overflow = 'hidden';
+
+      // Prevent touch move for mobile devices
+      const preventTouch = (e: TouchEvent) => {
+        e.preventDefault();
+      };
+      document.body.addEventListener('touchmove', preventTouch, { passive: false });
+
+      return () => {
+        // Restore all scroll settings
+        document.documentElement.style.overflow = '';
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.width = '';
+        document.body.style.height = '';
+        document.body.style.overflow = '';
+        document.body.removeEventListener('touchmove', preventTouch);
+        window.scrollTo(scrollX, scrollY);
+      };
+    }
+  }, [isOpen]);
 
   // Handle animation on mount/unmount
   React.useEffect(() => {
@@ -56,18 +93,29 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
 
   if (!shouldRender) return null;
 
-  return (
+  const modalContent = (
     <>
       {/* Grey Overlay with fade animation */}
       <div
-        className={`fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4 transition-opacity duration-300 ease-out ${
+        className={`bg-black/60 flex items-center justify-center p-4 transition-opacity duration-300 ease-out ${
           isAnimating ? 'opacity-100' : 'opacity-0'
         }`}
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: '100vw',
+          height: '100vh',
+          margin: 0,
+          zIndex: 9999
+        }}
         onClick={onClose}
       >
         {/* Modal Panel with scale animation */}
         <div
-          className={`bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm md:max-w-md flex flex-col gap-4 relative z-[101] transition-all duration-300 ease-out ${
+          className={`bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm md:max-w-md flex flex-col gap-4 relative transition-all duration-300 ease-out ${
             isAnimating ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
           }`}
           onClick={(e) => e.stopPropagation()}
@@ -78,7 +126,7 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
             <CloseIcon />
           </button>
         </div>
-        
+
         <div>
             <p className="text-sm text-gray-600">
               {t('uploadModal.description')}
@@ -89,18 +137,18 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
             {/* Camera Option */}
             <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-300 rounded-xl">
                 <CameraIcon />
-                <button 
+                <button
                     onClick={onCameraClick}
                     className="mt-4 w-full bg-black text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base"
                 >
                     {t('uploadModal.camera')}
                 </button>
             </div>
-            
+
             {/* File Select Option */}
             <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-300 rounded-xl">
                 <FileSelectIcon />
-                <button 
+                <button
                     onClick={onSelectFilesClick}
                     className="mt-4 w-full bg-black text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base"
                 >
@@ -112,6 +160,8 @@ const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSelectFile
       </div>
     </>
   );
+
+  return createPortal(modalContent, document.body);
 };
 
 export default UploadModal;

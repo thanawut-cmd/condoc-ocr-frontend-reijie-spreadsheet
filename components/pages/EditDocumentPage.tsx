@@ -63,11 +63,421 @@ const normalizeArrayField = (arr: any[]): any[] => {
     });
 };
 
+// Extract field list from JSON Schema
+const extractFieldsFromSchema = (schema: any): string[] => {
+    if (!schema) {
+        console.log('⚠️ extractFieldsFromSchema: No schema provided');
+        return [];
+    }
+
+    let fields: any[] = [];
+
+    // Handle JSON Schema array format: [{ items: { properties: {...} } }]
+    if (Array.isArray(schema) && schema[0]?.items?.properties) {
+        fields = Object.keys(schema[0].items.properties);
+        console.log('📋 Extracted fields from schema[0].items.properties:', fields.length, 'fields');
+    }
+    // Handle JSON Schema format with items: { items: { properties: {...}, required: [...] } }
+    else if (schema.items && schema.items.properties) {
+        fields = Object.keys(schema.items.properties);
+        console.log('📋 Extracted fields from schema.items.properties:', fields.length, 'fields');
+    }
+    // Handle JSON Schema array format: [{ properties: {...}, required: [...] }]
+    else if (Array.isArray(schema) && schema[0]?.properties) {
+        fields = Object.keys(schema[0].properties);
+        console.log('📋 Extracted fields from schema[0].properties:', fields.length, 'fields');
+    }
+    // Handle direct properties format: { properties: { fieldName: {...} }, required: [...] }
+    else if (schema.properties && typeof schema.properties === 'object') {
+        fields = Object.keys(schema.properties);
+        console.log('📋 Extracted fields from schema.properties:', fields.length, 'fields');
+    }
+    // Handle array of field definitions: [{ name: "field1" }, { name: "field2" }]
+    else if (Array.isArray(schema)) {
+        fields = schema
+            .map((f: any) => {
+                if (typeof f === 'string') return f;
+                if (f && typeof f === 'object' && f.name) return f.name;
+                return null;
+            })
+            .filter((f: any) => f !== null);
+        console.log('📋 Extracted fields from schema array:', fields.length, 'fields');
+    }
+    // Handle { fields: [...] } structure
+    else if (schema.fields && Array.isArray(schema.fields)) {
+        fields = schema.fields
+            .map((f: any) => {
+                if (typeof f === 'string') return f;
+                if (f && typeof f === 'object' && f.name) return f.name;
+                return null;
+            })
+            .filter((f: any) => f !== null);
+        console.log('📋 Extracted fields from schema.fields:', fields.length, 'fields');
+    } else {
+        console.warn('⚠️ Unknown schema format:', Object.keys(schema));
+    }
+
+    // Ensure all fields are strings (safety check)
+    const stringFields = fields.filter(f => typeof f === 'string') as string[];
+    console.log('✅ Total fields extracted:', stringFields.length);
+    console.log('📝 Field names:', stringFields);
+    return stringFields;
+};
+
+// Check if a field is an array type in schema
+const isArrayFieldInSchema = (fieldName: string, schema: any): boolean => {
+    if (!schema) return false;
+
+    let properties: any = null;
+
+    // Get properties from various schema formats
+    if (Array.isArray(schema) && schema[0]?.items?.properties) {
+        properties = schema[0].items.properties;
+    } else if (schema.items && schema.items.properties) {
+        properties = schema.items.properties;
+    } else if (Array.isArray(schema) && schema[0]?.properties) {
+        properties = schema[0].properties;
+    } else if (schema.properties && typeof schema.properties === 'object') {
+        properties = schema.properties;
+    }
+
+    if (properties && properties[fieldName]) {
+        const fieldDef = properties[fieldName];
+        return fieldDef.type === 'array' || (fieldDef.items && typeof fieldDef.items === 'object');
+    }
+
+    return false;
+};
+
+// Check if a field is an object type in schema
+const isObjectFieldInSchema = (fieldName: string, schema: any): boolean => {
+    if (!schema) return false;
+
+    let properties: any = null;
+
+    // Get properties from various schema formats (for lineItems array)
+    if (Array.isArray(schema) && schema[0]?.items?.properties) {
+        properties = schema[0].items.properties;
+    } else if (schema.items && schema.items.properties) {
+        properties = schema.items.properties;
+    } else if (Array.isArray(schema) && schema[0]?.properties) {
+        properties = schema[0].properties;
+    } else if (schema.properties && typeof schema.properties === 'object') {
+        properties = schema.properties;
+    }
+
+    if (properties && properties[fieldName]) {
+        const fieldDef = properties[fieldName];
+        return fieldDef.type === 'object' && fieldDef.properties && typeof fieldDef.properties === 'object';
+    }
+
+    return false;
+};
+
+// Get object field properties from schema
+const getObjectFieldProperties = (fieldName: string, schema: any): string[] => {
+    if (!schema) return [];
+
+    let properties: any = null;
+
+    // Get properties from various schema formats (for lineItems array)
+    if (Array.isArray(schema) && schema[0]?.items?.properties) {
+        properties = schema[0].items.properties;
+    } else if (schema.items && schema.items.properties) {
+        properties = schema.items.properties;
+    } else if (Array.isArray(schema) && schema[0]?.properties) {
+        properties = schema[0].properties;
+    } else if (schema.properties && typeof schema.properties === 'object') {
+        properties = schema.properties;
+    }
+
+    if (properties && properties[fieldName]) {
+        const fieldDef = properties[fieldName];
+        if (fieldDef.type === 'object' && fieldDef.properties && typeof fieldDef.properties === 'object') {
+            return Object.keys(fieldDef.properties);
+        }
+    }
+
+    return [];
+};
+
+// Field categories for ABB documents
+interface FieldCategories {
+    documentInfo: string[];
+    buyerInfo: string[];
+    sellerInfo: string[];
+    amountInfo: string[];
+    additionalInfo: string[];
+    uncategorized: string[];
+}
+
+// Categorize fields for better organization
+const categorizeFields = (fields: string[]): FieldCategories => {
+    const categories: FieldCategories = {
+        documentInfo: [],
+        buyerInfo: [],
+        sellerInfo: [],
+        amountInfo: [],
+        additionalInfo: [],
+        uncategorized: []
+    };
+
+    // Define field patterns for each category
+    const documentFields = [
+        'docType', 'docTypeCode', 'docName', 'docID', 'token',
+        'issuedDateTime', 'createDateTime', 'deliveryDateTime', 'dueDateTime',
+        'purposeCode', 'purpose',
+        'refDocID', 'refDocIssuedDate', 'refDocTypeCode'
+    ];
+
+    const buyerFields = [
+        'buyerType', 'buyerTaxID', 'buyerCode', 'buyerName', 'buyerBranch',
+        'buyerAddress', 'buyerAddress2', 'buyerPostcode',
+        'buyerEmail', 'buyerTelephone', 'buyerCountryID'
+    ];
+
+    const sellerFields = [
+        'sellerType', 'sellerTaxID', 'sellerName', 'sellerBranch',
+        'sellerAddress', 'sellerAddress2', 'sellerPostcode',
+        'buildNumber', 'buildName', 'soiName', 'village', 'mooNumber', 'streetName',
+        'citySubDivisionID', 'cityID', 'countrySubDivisionID', 'sellerCountryID',
+        'sellerTelephone',
+        'saleCode', 'saleName', 'posID'
+    ];
+
+    const amountFields = [
+        'lineTotalAmount', 'originalSalesInfoAmount', 'differenceSalesInfoAmount',
+        'taxBasisFRE', 'taxBasisVAT0', 'taxBasisVAT7', 'taxCalculateRate7',
+        'topUpDiscount', 'totalBillDiscount', 'totalBillCharge',
+        'totalTaxBasisAmount', 'netTaxTotalAmount', 'grandTotalAmount',
+        'currencyCode'
+    ];
+
+    const additionalFields = [
+        'paymentCondition',
+        'additional1', 'additional2', 'additional3', 'additional4', 'additional5',
+        'additionalDataForPDF',
+        'noteSubject', 'noteContent'
+    ];
+
+    // Categorize each field
+    fields.forEach(field => {
+        if (documentFields.includes(field)) {
+            categories.documentInfo.push(field);
+        } else if (buyerFields.includes(field)) {
+            categories.buyerInfo.push(field);
+        } else if (sellerFields.includes(field)) {
+            categories.sellerInfo.push(field);
+        } else if (amountFields.includes(field)) {
+            categories.amountInfo.push(field);
+        } else if (additionalFields.includes(field)) {
+            categories.additionalInfo.push(field);
+        } else {
+            categories.uncategorized.push(field);
+        }
+    });
+
+    return categories;
+};
+
+// Exact field order for ABB documents (as specified by user)
+const ABB_FIELD_ORDER = [
+    // Document Info
+    'docType',
+    'docTypeCode',
+    'docName',
+    'docID',
+    'issuedDateTime',
+    'purposeCode',
+    'purpose',
+    'refDocID',
+    'refDocIssuedDate',
+    'refDocTypeCode',
+
+    // Amount Info
+    'differenceSalesInfoAmount',
+    'originalSalesInfoAmount',
+    'taxBasisFRE',
+    'taxBasisVAT0',
+    'taxBasisVAT7',
+    'taxCalculateRate7',
+    'totalBillDiscount',
+    'topUpDiscount',
+    'totalBillCharge',
+    'totalTaxBasisAmount',
+    'netTaxTotalAmount',
+    'lineTotalAmount',
+    'grandTotalAmount',
+    'currencyCode',
+    'paymentCondition',
+    'createDateTime',
+
+    // Buyer Info
+    'buyerType',
+    'buyerTaxID',
+    'buyerCode',
+    'buyerName',
+    'buyerBranch',
+    'buyerAddress',
+    'buyerAddress2',
+    'buyerPostcode',
+    'buyerTelephone',
+    'buyerEmail',
+    'buyerCountryID',
+
+    // Seller Info
+    'sellerType',
+    'sellerTaxID',
+    'sellerName',
+    'sellerBranch',
+    'sellerAddress',
+    'sellerAddress2',
+    'sellerPostcode',
+    'buildName',
+    'buildNumber',
+    'village',
+    'soiName',
+    'mooNumber',
+    'streetName',
+    'citySubDivisionID',
+    'cityID',
+    'countrySubDivisionID',
+    'sellerCountryID',
+    'sellerTelephone',
+    'saleCode',
+    'saleName',
+    'posID',
+    'deliveryDateTime',
+    'dueDateTime',
+    'token',
+
+    // Additional Info
+    'additional1',
+    'additional2',
+    'additional3',
+    'additional4',
+    'additional5',
+    'additionalDataForPDF',
+    'noteSubject',
+    'noteContent'
+];
+
+// Fields that should be hidden from UI but included with fixed values in API calls
+// - documentType, documentTypeCode: Fixed values (INV, 380) added in handleSendToABB
+// - token: Auto-loaded from /auth/abb-token, already in scannedData
+const HIDDEN_FIXED_FIELDS = ['documentType', 'documentTypeCode', 'token'];
+
+// Sort fields by exact order specified above, filter for required fields only
+const sortFieldsByCategory = (fields: string[], schema?: any, filterRequired: boolean = false): string[] => {
+    // Create a map for quick lookup
+    const orderMap = new Map<string, number>();
+    ABB_FIELD_ORDER.forEach((field, index) => {
+        orderMap.set(field, index);
+    });
+
+    // Helper to check if field is required (duplicated from component for use here)
+    const isRequired = (fieldName: string): boolean => {
+        if (!schema) return false;
+        let requiredFields: string[] = [];
+        if (Array.isArray(schema) && schema[0]?.items && Array.isArray(schema[0].items.required)) {
+            requiredFields = schema[0].items.required;
+        } else if (schema.items && Array.isArray(schema.items.required)) {
+            requiredFields = schema.items.required;
+        } else if (Array.isArray(schema) && schema[0] && Array.isArray(schema[0].required)) {
+            requiredFields = schema[0].required;
+        } else if (Array.isArray(schema.required)) {
+            requiredFields = schema.required;
+        }
+        return requiredFields.includes(fieldName);
+    };
+
+    console.log('🔍 sortFieldsByCategory Debug:');
+    console.log('  - Input fields:', fields);
+    console.log('  - HIDDEN_FIXED_FIELDS:', HIDDEN_FIXED_FIELDS);
+    console.log('  - filterRequired:', filterRequired);
+
+    // Separate fields into ordered and unordered
+    const orderedFields: string[] = [];
+    const unorderedFields: string[] = [];
+
+    fields.forEach(field => {
+        // Skip hidden fields
+        if (HIDDEN_FIXED_FIELDS.includes(field)) {
+            console.log(`  ✂️ Filtering out hidden field: ${field}`);
+            return;
+        }
+
+        // If filterRequired is true, only include required fields
+        if (filterRequired && !isRequired(field)) {
+            console.log(`  ✂️ Filtering out non-required field: ${field}`);
+            return;
+        }
+
+        if (orderMap.has(field)) {
+            orderedFields.push(field);
+        } else {
+            unorderedFields.push(field);
+        }
+    });
+
+    // Sort ordered fields by their position in ABB_FIELD_ORDER
+    orderedFields.sort((a, b) => {
+        const orderA = orderMap.get(a) ?? Infinity;
+        const orderB = orderMap.get(b) ?? Infinity;
+        return orderA - orderB;
+    });
+
+    const result = [...orderedFields, ...unorderedFields];
+    console.log('  - Result fields:', result);
+
+    // Return ordered fields first, then unordered fields
+    return result;
+};
+
+// Map data to schema structure
+const mapDataToSchema = (data: any, schema: any): ScannedDataItem[] => {
+    if (!schema || !data) {
+        return [];
+    }
+
+    // Initialize mapped data object
+    const mappedData: any = { id: 1 };
+
+    // Extract field names from schema
+    const schemaFieldNames = extractFieldsFromSchema(schema);
+
+    if (schemaFieldNames.length === 0) {
+        // No fields found in schema, fall back to using all data fields
+        Object.keys(data).forEach(key => {
+            mappedData[key] = data[key];
+        });
+        return [mappedData];
+    }
+
+    // Map only fields that are defined in the schema
+    schemaFieldNames.forEach((fieldName: string) => {
+        // Get value from data, use empty string if not found
+        const value = data[fieldName] !== undefined && data[fieldName] !== null
+            ? data[fieldName]
+            : '';
+
+        mappedData[fieldName] = value;
+    });
+
+    // Handle lineItems separately (always include if exists in data)
+    const possibleLineItemKeys = ['lineItems', 'LineItems', 'Items', 'items', 'Lineitems'];
+    for (const key of possibleLineItemKeys) {
+        if (data[key] && Array.isArray(data[key])) {
+            mappedData.lineItems = normalizeArrayField(data[key]);
+            break;
+        }
+    }
+
+    return [mappedData];
+};
+
 const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
-    console.log('🔄 Transforming OCR data to UI format:', ocrData);
-    
     if (!ocrData) {
-        console.log('❌ No OCR data provided, using empty data');
         return [];
     }
 
@@ -139,8 +549,7 @@ const transformOcrDataToUiFormat = (ocrData: any): ScannedDataItem[] => {
     if (lineItems && lineItems.length > 0) {
         transformedData.lineItems = normalizeArrayField(lineItems);
     }
-    
-    console.log('✅ Transformed data:', transformedData);
+
     return [transformedData];
 };
 
@@ -162,15 +571,42 @@ const generateMockScannedData = (template: Document['template']): ScannedDataIte
     return data;
 };
 
-// Helper function to format field labels
-const formatFieldLabel = (key: string): string => {
-  // Convert field keys to readable labels
-  // Examples: vendorName → Vendor Name, total_amount → Total Amount
-  return key
+// Helper function to get field label from schema or format field name
+const getFieldLabel = (fieldName: string, schema: any): string => {
+  // Try to get label from schema first
+  if (schema) {
+    let properties = null;
+
+    // Get properties from different schema structures
+    if (Array.isArray(schema) && schema[0]?.items?.properties) {
+      properties = schema[0].items.properties;
+    } else if (schema.items?.properties) {
+      properties = schema.items.properties;
+    } else if (Array.isArray(schema) && schema[0]?.properties) {
+      properties = schema[0].properties;
+    } else if (schema.properties) {
+      properties = schema.properties;
+    }
+
+    // If we have properties and this field exists, try to get title or description
+    if (properties && properties[fieldName]) {
+      const fieldSchema = properties[fieldName];
+      if (fieldSchema.title) return fieldSchema.title;
+      if (fieldSchema.description) return fieldSchema.description;
+    }
+  }
+
+  // Fallback: Format the field name
+  return fieldName
     .replace(/_/g, ' ')           // Replace underscores with spaces
     .replace(/([A-Z])/g, ' $1')   // Add space before capital letters
     .replace(/^./, str => str.toUpperCase()) // Capitalize first letter
     .trim();
+};
+
+// Keep old function for backward compatibility (just calls new function)
+const formatFieldLabel = (key: string): string => {
+  return getFieldLabel(key, null);
 };
 
 // Helper function to format values for display
@@ -196,9 +632,6 @@ const formatDisplayValue = (value: any): string => {
       
       // For arrays of objects (like Items from API)
       if (value.length > 0 && typeof value[0] === 'object') {
-        // Debug: log the structure
-        console.log('Array of objects detected:', value);
-        console.log('First item keys:', Object.keys(value[0]));
         
         // Try to extract meaningful information from each object
         const itemDescriptions = value.map((item, index) => {
@@ -422,7 +855,7 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
   );
 };
 
-const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string; inTable?: boolean }> = ({ value, onChange, fieldId, inTable = false }) => {
+const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string; inTable?: boolean; hasError?: boolean; fieldName?: string }> = ({ value, onChange, fieldId, inTable = false, hasError = false, fieldName }) => {
   const [isEditing, setIsEditing] = useState(false);
 
   // Helper to convert value to editable string
@@ -467,7 +900,24 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
      value[0].hasOwnProperty('ชื่อสินค้า') || value[0].hasOwnProperty('SAMPLE') ||
      value[0].hasOwnProperty('รายการ') || value[0].hasOwnProperty('Item') ||
      value[0].hasOwnProperty('item'));
-  const formattedValue = formatDisplayValue(value) || (typeof value === 'string' ? value : String(value || ''));
+
+  const formattedValue = (() => {
+    const formatted = formatDisplayValue(value);
+    if (formatted) return formatted;
+
+    // If formatDisplayValue returned empty string, check value type
+    if (typeof value === 'string') return value;
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'object') {
+      // For objects that couldn't be formatted, show JSON representation
+      try {
+        return JSON.stringify(value, null, 2);
+      } catch {
+        return '[ข้อมูลซับซ้อน]';
+      }
+    }
+    return String(value);
+  })();
 
   useEffect(() => {
     // Only update currentValue when value changes AND user is not editing
@@ -561,10 +1011,11 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
   return (
     <div
       onClick={() => !isProductArray && setIsEditing(true)}
-      className={`w-full ${inTable ? 'p-0' : 'p-1'} ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors`}
+      className={`w-full ${inTable ? 'p-0' : 'p-1'} ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors ${hasError ? 'border-2 border-red-500 bg-red-50 rounded' : ''}`}
       title={!isProductArray ? "คลิกเพื่อแก้ไข" : ""}
+      data-field-name={fieldName}
     >
-      {displayValue || <span className="text-gray-400">คลิกเพื่อเพิ่มข้อมูล</span>}
+      {displayValue || <span className={hasError ? "text-red-500" : "text-gray-400"}>{hasError ? "⚠️ กรุณากรอกข้อมูล" : "คลิกเพื่อเพิ่มข้อมูล"}</span>}
     </div>
   );
 };
@@ -576,9 +1027,38 @@ const ScannedDataForm: React.FC<{
     t: (key: string) => string;
     isLoading?: boolean;
     isLocked?: boolean;
-}> = ({ data, onDataChange, t, isLoading, isLocked }) => {
+    schema?: any;
+    validationErrors?: Set<string>;
+}> = ({ data, onDataChange, t, isLoading, isLocked, schema, validationErrors = new Set() }) => {
     const [arrayFieldColumnInputs, setArrayFieldColumnInputs] = useState<Record<string, string>>({});
     const [arrayFieldErrors, setArrayFieldErrors] = useState<Record<string, string>>({});
+
+    // Helper to check if field is required
+    const isFieldRequired = (fieldName: string): boolean => {
+        if (!schema) return false;
+
+        // Get required array from different schema structures
+        let requiredFields: string[] = [];
+
+        // JSON Schema array with nested items: [{ items: { required: [...] } }]
+        if (Array.isArray(schema) && schema[0]?.items && Array.isArray(schema[0].items.required)) {
+            requiredFields = schema[0].items.required;
+        }
+        // JSON Schema with items: { items: { required: [...] } }
+        else if (schema.items && Array.isArray(schema.items.required)) {
+            requiredFields = schema.items.required;
+        }
+        // JSON Schema array format: [{ required: [...] }]
+        else if (Array.isArray(schema) && schema[0] && Array.isArray(schema[0].required)) {
+            requiredFields = schema[0].required;
+        }
+        // Direct format: { required: [...] }
+        else if (Array.isArray(schema.required)) {
+            requiredFields = schema.required;
+        }
+
+        return requiredFields.includes(fieldName);
+    };
     const canEditArrays = !isLocked;
     if (isLoading) {
         return (
@@ -611,21 +1091,216 @@ const ScannedDataForm: React.FC<{
     // Simple rendering without categorization
     if (data.length === 1) {
         const item = data[0];
-        // Get all fields except id, lineItems, and numeric keys (like "0")
-        const mainFields = Object.keys(item).filter(key => 
-            key !== 'id' && 
-            key !== 'lineItems' &&
-            !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
-        );
+
+        // Get fields from schema if available, otherwise fallback to data keys
+        let allFields: string[] = [];
+        if (schema) {
+            // Use only fields from schema - strict mode
+            allFields = extractFieldsFromSchema(schema);
+            console.log('✅ Using fields from schema (strict mode):', allFields);
+        } else {
+            // Fallback to data keys only when no schema exists
+            allFields = Object.keys(item).filter(key =>
+                key !== 'id' &&
+                !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
+            );
+            console.log('⚠️ No schema, using fields from data:', allFields);
+        }
+
+        // Separate array fields from regular fields
+        // Use schema to determine field types if available, otherwise check data
+        const mainFields = allFields.filter(key => {
+            if (schema) {
+                return !isArrayFieldInSchema(key, schema);
+            }
+            return !Array.isArray(item[key]);
+        });
+
+        // Sort main fields by category for better organization
+        // Filter to show only required fields in UI
+        const sortedMainFields = sortFieldsByCategory(mainFields, schema, true);
+
+        // Get array fields from schema or data
+        const arrayFields = allFields.filter(key => {
+            if (schema) {
+                return isArrayFieldInSchema(key, schema);
+            }
+            return Array.isArray(item[key]);
+        });
         const lineItems = item.lineItems || [];
+
+        // Debug log
+        console.log('🔍 ScannedDataForm Debug:');
+        console.log('  - Schema:', schema);
+        console.log('  - All fields:', allFields);
+        console.log('  - Main fields:', mainFields);
+        console.log('  - Sorted main fields:', sortedMainFields);
+        console.log('  - Array fields:', arrayFields);
+        console.log('  - Data item:', item);
 
         const renderField = (fieldName: string, parentPath: string = '') => {
             const fieldValue = item[fieldName];
 
-            // Check if this field is an array of objects (like product items)
+            // Check if this field is an array of objects (like Items)
             if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
-                // This is an array field - render it as a table in its own section
-                return null; // Skip it here, will render separately
+                // Render array field as a table inline
+                const headers = Object.keys(fieldValue[0]).filter(key => key !== 'id');
+                const fieldKey = `${item.id}-${fieldName}`;
+                const fieldError = arrayFieldErrors[fieldKey];
+                const hasIdField = Object.prototype.hasOwnProperty.call(fieldValue[0], 'id');
+
+                const handleAddRow = () => {
+                    const newRow: Record<string, any> = {};
+                    if (hasIdField) {
+                        newRow.id = Date.now();
+                    }
+                    headers.forEach(header => {
+                        newRow[header] = '';
+                    });
+                    const updatedArray = [...fieldValue, newRow];
+                    onDataChange(item.id, fieldName, updatedArray);
+                    setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
+                };
+
+                const handleRemoveRow = (rowIndex: number) => {
+                    const updatedArray = fieldValue.filter((_, idx) => idx !== rowIndex);
+                    onDataChange(item.id, fieldName, updatedArray);
+                };
+
+                return (
+                    <div key={`array-field-${fieldName}`} className="mb-4">
+                        <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
+                            <h3 className="text-base font-semibold text-gray-800 mb-1 pb-1 border-b border-gray-200">
+                                {getFieldLabel(fieldName, schema)}
+                                {isFieldRequired(fieldName) && <span className="text-red-500 ml-1">*</span>}
+                            </h3>
+                        </div>
+                        {fieldError && (
+                            <p className="mb-2 text-sm text-red-600">{fieldError}</p>
+                        )}
+                        <div className="overflow-hidden rounded-lg border border-gray-300">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm min-w-[800px]">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
+                                                #
+                                            </th>
+                                            {headers.map(header => (
+                                                <th key={header} className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                    {header}
+                                                </th>
+                                            ))}
+                                            {canEditArrays && (
+                                                <th className="px-2 py-1.5 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
+                                                    จัดการ
+                                                </th>
+                                            )}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="bg-white divide-y divide-gray-200">
+                                        {fieldValue.map((rowItem, idx) => (
+                                            <tr key={idx} className="hover:bg-gray-50">
+                                                <td className="px-2 py-1.5 text-gray-500 font-medium">
+                                                    {idx + 1}
+                                                </td>
+                                                {headers.map(header => {
+                                                    // Check if this field is defined as an object in the schema
+                                                    const isObjectField = isObjectFieldInSchema(header, schema);
+                                                    const objectProperties = isObjectField ? getObjectFieldProperties(header, schema) : [];
+                                                    const currentValue = rowItem[header];
+
+                                                    // If schema defines it as object but data is string/primitive, initialize as object
+                                                    if (isObjectField && objectProperties.length > 0) {
+                                                        // Ensure value is an object
+                                                        const objectValue = typeof currentValue === 'object' && currentValue !== null
+                                                            ? currentValue
+                                                            : objectProperties.reduce((acc, prop) => ({ ...acc, [prop]: '' }), {});
+
+                                                        return (
+                                                            <td key={`${idx}-${header}`} className="px-2 py-1.5 align-top">
+                                                                <div className="space-y-1.5 min-w-[200px]">
+                                                                    {objectProperties.map(prop => {
+                                                                        const propValue = objectValue[prop] ?? '';
+                                                                        return (
+                                                                            <div key={`${idx}-${header}-${prop}`} className="flex flex-col gap-0.5">
+                                                                                <label className="text-xs text-gray-500 font-medium">
+                                                                                    {prop}
+                                                                                </label>
+                                                                                <div className="bg-white border border-gray-200 rounded">
+                                                                                    <EditableField
+                                                                                        fieldId={`array-${fieldName}-${idx}-${header}-${prop}`}
+                                                                                        value={propValue}
+                                                                                        onChange={(newValue) => {
+                                                                                            const updatedArray = [...fieldValue];
+                                                                                            const updatedObject = { ...objectValue, [prop]: newValue };
+                                                                                            updatedArray[idx] = { ...updatedArray[idx], [header]: updatedObject };
+                                                                                            onDataChange(item.id, fieldName, updatedArray);
+                                                                                        }}
+                                                                                        inTable={true}
+                                                                                    />
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </td>
+                                                        );
+                                                    }
+
+                                                    // Regular field rendering (not an object)
+                                                    return (
+                                                        <td key={`${idx}-${header}`} className="px-2 py-1.5">
+                                                            <EditableField
+                                                                fieldId={`array-${fieldName}-${idx}-${header}`}
+                                                                value={currentValue}
+                                                                onChange={(newValue) => {
+                                                                    const updatedArray = [...fieldValue];
+                                                                    updatedArray[idx] = { ...updatedArray[idx], [header]: newValue };
+                                                                    onDataChange(item.id, fieldName, updatedArray);
+                                                                }}
+                                                                inTable={true}
+                                                            />
+                                                        </td>
+                                                    );
+                                                })}
+                                                {canEditArrays && (
+                                                    <td className="px-2 py-1.5 text-center">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveRow(idx)}
+                                                            className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                        >
+                                                            <TrashIcon className="w-4 h-4" />
+                                                            <span className="sr-only">ลบแถว</span>
+                                                        </button>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        {canEditArrays && (
+                            <div className="mt-3 flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={handleAddRow}
+                                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                >
+                                    <PlusIcon />
+                                    <span>เพิ่มแถว</span>
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                );
+            }
+
+            // Skip array fields that are not objects (empty arrays, etc)
+            if (Array.isArray(fieldValue)) {
+                return null;
             }
 
             // Check if this is a nested object (like Buyer, Seller, Payment, etc.)
@@ -641,7 +1316,8 @@ const ScannedDataForm: React.FC<{
                     return (
                         <div key={`nested-${item.id}-${fieldName}`} className="mb-4">
                             <h3 className="text-base font-semibold text-gray-800 mb-2 pb-1 border-b border-gray-200">
-                                {formatFieldLabel(fieldName)}
+                                {getFieldLabel(fieldName, schema)}
+                                {isFieldRequired(fieldName) && <span className="text-red-500 ml-1">*</span>}
                             </h3>
                             <div className="pl-4 space-y-3">
                                 {nestedKeys.map(nestedKey => {
@@ -651,7 +1327,8 @@ const ScannedDataForm: React.FC<{
                                     return (
                                         <div key={`nested-field-${item.id}-${fullPath}`}>
                                             <label className="block text-sm font-medium text-gray-600 mb-1">
-                                                {formatFieldLabel(nestedKey)}
+                                                {getFieldLabel(nestedKey, schema)}
+                                                {isFieldRequired(nestedKey) && <span className="text-red-500 ml-1">*</span>}
                                             </label>
                                             <div className="bg-gray-50 border border-gray-200 rounded-md focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
                                                 <EditableField
@@ -678,7 +1355,8 @@ const ScannedDataForm: React.FC<{
             return (
                 <div key={`field-${item.id}-${fieldName}`} className="mb-3">
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                        {formatFieldLabel(fieldName)}
+                        {getFieldLabel(fieldName, schema)}
+                        {isFieldRequired(fieldName) && <span className="text-red-500 ml-1">*</span>}
                     </label>
                     <div className="bg-gray-50 border border-gray-200 rounded-md focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
                         <EditableField
@@ -748,297 +1426,11 @@ const ScannedDataForm: React.FC<{
             <div className="space-y-3">
                 {/* Main Fields Section - No wrapper card, parent already has one */}
                 <div className="grid grid-cols-1">
-                    {mainFields.map(field => renderField(field))}
+                    {sortedMainFields.map(field => renderField(field))}
                 </div>
 
-                {/* Array fields as tables */}
-                {mainFields.map(fieldName => {
-                    const fieldValue = item[fieldName];
-                    if (Array.isArray(fieldValue) && fieldValue.length > 0 && typeof fieldValue[0] === 'object') {
-                        const headers = Object.keys(fieldValue[0]).filter(key => key !== 'id');
-                        const fieldKey = `${item.id}-${fieldName}`;
-                        const newColumnName = arrayFieldColumnInputs[fieldKey] ?? '';
-                        const fieldError = arrayFieldErrors[fieldKey];
-                        const hasIdField = Object.prototype.hasOwnProperty.call(fieldValue[0], 'id');
-
-                        const handleAddRow = () => {
-                            const newRow: Record<string, any> = {};
-                            if (hasIdField) {
-                                newRow.id = Date.now();
-                            }
-                            headers.forEach(header => {
-                                newRow[header] = '';
-                            });
-                            const updatedArray = [...fieldValue, newRow];
-                            onDataChange(item.id, fieldName, updatedArray);
-                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
-                        };
-
-                        const handleRemoveRow = (rowIndex: number) => {
-                            const updatedArray = fieldValue.filter((_, idx) => idx !== rowIndex);
-                            onDataChange(item.id, fieldName, updatedArray);
-                        };
-
-                        const handleAddColumn = () => {
-                            const trimmedName = newColumnName.trim();
-                            if (!trimmedName) {
-                                setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: 'กรุณาระบุชื่อคอลัมน์' }));
-                                return;
-                            }
-                            if (headers.some(header => header.toLowerCase() === trimmedName.toLowerCase())) {
-                                setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: 'มีคอลัมน์ชื่อนี้อยู่แล้ว' }));
-                                return;
-                            }
-                            const updatedArray = fieldValue.map(row => ({
-                                ...row,
-                                [trimmedName]: ''
-                            }));
-                            onDataChange(item.id, fieldName, updatedArray);
-                            setArrayFieldColumnInputs(prev => ({ ...prev, [fieldKey]: '' }));
-                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
-                        };
-
-                        return (
-                            <div key={`array-field-${fieldName}`} className="pt-2">
-                                <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
-                                    <h3 className="text-base font-medium text-gray-700">{formatFieldLabel(fieldName)}</h3>
-                                    {canEditArrays && (
-                                        <div className="flex flex-col gap-2 md:flex-row md:items-center">
-                                            <button
-                                                type="button"
-                                                onClick={handleAddRow}
-                                                className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-                                            >
-                                                <PlusIcon />
-                                                <span>เพิ่มแถว</span>
-                                            </button>
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="text"
-                                                    value={newColumnName}
-                                                    onChange={(e) => {
-                                                        const value = e.target.value;
-                                                        setArrayFieldColumnInputs(prev => ({ ...prev, [fieldKey]: value }));
-                                                        if (fieldError) {
-                                                            setArrayFieldErrors(prev => ({ ...prev, [fieldKey]: '' }));
-                                                        }
-                                                    }}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            handleAddColumn();
-                                                        }
-                                                    }}
-                                                    placeholder="ชื่อคอลัมน์ใหม่"
-                                                    className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={handleAddColumn}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
-                                                >
-                                                    <PlusIcon />
-                                                    <span>เพิ่มคอลัมน์</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                                {fieldError && (
-                                    <p className="mb-2 text-sm text-red-600">{fieldError}</p>
-                                )}
-                                <div className="overflow-hidden rounded-lg border border-gray-300">
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm min-w-[800px]">
-                                            <thead className="bg-gray-50">
-                                                <tr>
-                                                    <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                        #
-                                                    </th>
-                                                    {headers.map(header => (
-                                                        <th key={header} className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                            {header}
-                                                        </th>
-                                                    ))}
-                                                    {canEditArrays && (
-                                                        <th className="px-2 py-1.5 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
-                                                            จัดการ
-                                                        </th>
-                                                    )}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="bg-white divide-y divide-gray-200">
-                                                {fieldValue.map((rowItem, idx) => (
-                                                    <tr key={idx} className="hover:bg-gray-50">
-                                                        <td className="px-2 py-1.5 text-gray-500 font-medium">
-                                                            {idx + 1}
-                                                        </td>
-                                                        {headers.map(header => (
-                                                            <td key={`${idx}-${header}`} className="px-2 py-1.5">
-                                                                <EditableField
-                                                                    fieldId={`array-${fieldName}-${idx}-${header}`}
-                                                                    value={rowItem[header]}
-                                                                    onChange={(newValue) => {
-                                                                        const updatedArray = [...fieldValue];
-                                                                        updatedArray[idx] = { ...updatedArray[idx], [header]: newValue };
-                                                                        onDataChange(item.id, fieldName, updatedArray);
-                                                                    }}
-                                                                    inTable={true}
-                                                                />
-                                                            </td>
-                                                        ))}
-                                                        {canEditArrays && (
-                                                            <td className="px-2 py-1.5 text-center">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleRemoveRow(idx)}
-                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
-                                                                >
-                                                                    <TrashIcon className="w-4 h-4" />
-                                                                    <span className="sr-only">ลบแถว</span>
-                                                                </button>
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    }
-                    return null;
-                })}
-
-                {/* Line Items Table */}
-                {hasLineItemsField && (
-                    <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200">
-                        <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
-                            <h3 className="text-lg font-semibold text-gray-900">Items ({lineItems.length} items)</h3>
-                            {canEditArrays && (
-                                <div className="flex flex-col gap-2 md:flex-row md:items-center">
-                                    <button
-                                        type="button"
-                                        onClick={handleAddLineItemRow}
-                                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-                                    >
-                                        <PlusIcon />
-                                        <span>เพิ่มแถว</span>
-                                    </button>
-                                    <div className="flex items-center gap-2">
-                                        <input
-                                            type="text"
-                                            value={newLineItemColumnName}
-                                            onChange={(e) => {
-                                                const value = e.target.value;
-                                                setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: value }));
-                                                if (lineItemError) {
-                                                    setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
-                                                }
-                                            }}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    handleAddLineItemColumn();
-                                                }
-                                            }}
-                                            placeholder="ชื่อคอลัมน์ใหม่"
-                                            className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={handleAddLineItemColumn}
-                                            className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
-                                        >
-                                            <PlusIcon />
-                                            <span>เพิ่มคอลัมน์</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                        {lineItemError && (
-                            <p className="mb-2 text-sm text-red-600">{lineItemError}</p>
-                        )}
-                        {lineItems.length === 0 ? (
-                            <div className="border border-dashed border-gray-300 rounded-lg px-4 py-6 text-center text-sm text-gray-500">
-                                ยังไม่มีรายการสินค้า กรุณาเพิ่มแถวหรือคอลัมน์
-                            </div>
-                        ) : (
-                            <div className="overflow-hidden rounded-lg border border-gray-200">
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-sm min-w-[800px]">
-                                        <thead className="bg-gray-50">
-                                            <tr>
-                                                <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                    #
-                                                </th>
-                                                {lineItemHeaders
-                                                    .filter(header => header.toLowerCase() !== 'confidence')
-                                                    .map(header => (
-                                                        <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                            {header}
-                                                        </th>
-                                                    ))}
-                                                {canEditArrays && (
-                                                    <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
-                                                        จัดการ
-                                                    </th>
-                                                )}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="bg-white divide-y divide-gray-200">
-                                            {lineItems.map((lineItem, idx) => {
-                                                const confidenceLevel = String(lineItem.confidence || '').toLowerCase();
-                                                const confidenceClass = confidenceLevel === 'medium'
-                                                    ? 'bg-yellow-50'
-                                                    : confidenceLevel === 'low'
-                                                        ? 'bg-red-50'
-                                                        : '';
-
-                                                return (
-                                                    <tr
-                                                        key={lineItem.id || idx}
-                                                        className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}
-                                                    >
-                                                        <td className="px-2 py-2 text-gray-500 font-medium">
-                                                            {idx + 1}
-                                                        </td>
-                                                        {lineItemHeaders.map(header => (
-                                                            header.toLowerCase() === 'confidence' ? null : (
-                                                                <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
-                                                                    <EditableField
-                                                                        fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                                        value={lineItem[header]}
-                                                                        onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
-                                                                        inTable={true}
-                                                                    />
-                                                                </td>
-                                                            )
-                                                        ))}
-                                                        {canEditArrays && (
-                                                            <td className="px-2 py-2 text-center">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleRemoveLineItemRow(idx)}
-                                                                    className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
-                                                                >
-                                                                    <TrashIcon className="w-4 h-4" />
-                                                                    <span className="sr-only">ลบแถว</span>
-                                                                </button>
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
+                {/* Array Fields Section (Tables like Items) */}
+                {arrayFields.map(field => renderField(field))}
             </div>
         );
     }
@@ -1047,11 +1439,38 @@ const ScannedDataForm: React.FC<{
     return (
         <div className="space-y-8">
             {data.map((item, index) => {
-                const mainFields = Object.keys(item).filter(key => 
-                    key !== 'id' && 
-                    key !== 'lineItems' &&
-                    !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
-                );
+                // Get fields from schema if available, otherwise fallback to data keys
+                let allFields: string[] = [];
+                if (schema) {
+                    // Use only fields from schema - strict mode
+                    allFields = extractFieldsFromSchema(schema);
+                } else {
+                    // Fallback to data keys only when no schema exists
+                    allFields = Object.keys(item).filter(key =>
+                        key !== 'id' &&
+                        !(/^\d+$/.test(key)) // Skip numeric field names like "0", "1", etc.
+                    );
+                }
+
+                // Separate array fields from regular fields using schema
+                const mainFields = allFields.filter(key => {
+                    if (schema) {
+                        return !isArrayFieldInSchema(key, schema);
+                    }
+                    return !Array.isArray(item[key]);
+                });
+
+                // Sort main fields by category for better organization
+                // Filter to show only required fields in UI
+                const sortedMainFields = sortFieldsByCategory(mainFields, schema, true);
+
+                const arrayFields = allFields.filter(key => {
+                    if (schema) {
+                        return isArrayFieldInSchema(key, schema);
+                    }
+                    return Array.isArray(item[key]);
+                });
+
                 const lineItems = item.lineItems || [];
                 const hasLineItemsField = Array.isArray(item.lineItems);
                 const lineItemHeaders = lineItems.length > 0 ? Object.keys(lineItems[0]).filter(key => key !== 'id') : [];
@@ -1115,150 +1534,111 @@ const ScannedDataForm: React.FC<{
                         {/* Main Fields */}
                         <div className="p-6 bg-white">
                             <div className="grid grid-cols-1 gap-y-4">
-                                {mainFields.map(field => (
+                                {sortedMainFields.map(field => (
                                     <div key={`field-${item.id}-${field}`}>
                                         <label className="block text-sm font-medium text-gray-600 mb-1.5">
                                             {field}
+                                            {isFieldRequired(field) && <span className="text-red-500 ml-1">*</span>}
                                         </label>
-                                        <div className="bg-gray-50 border border-gray-200 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
+                                        <div className={`bg-gray-50 border border-gray-200 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors ${validationErrors.has(field) ? 'border-red-500' : ''}`}>
                                             <EditableField
                                                 key={`editable-${item.id}-${field}`}
                                                 fieldId={`${item.id}-${field}`}
                                                 value={item[field]}
                                                 onChange={(newValue) => onDataChange(item.id, field, newValue)}
+                                                hasError={validationErrors.has(field)}
+                                                fieldName={field}
                                             />
                                         </div>
                                     </div>
                                 ))}
                             </div>
-                        </div>
 
-                        {/* Line Items Table */}
-                        {hasLineItemsField && (
-                            <div className="border-t border-gray-200">
-                                <div className="px-6 py-4 bg-gray-50 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                                    <h5 className="font-semibold text-gray-700">Line Items ({lineItems.length})</h5>
-                                    {canEditArrays && (
-                                        <div className="flex flex-col gap-2 md:flex-row md:items-center">
-                                            <button
-                                                type="button"
-                                                onClick={handleAddLineItemRow}
-                                                className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-                                            >
-                                                <PlusIcon />
-                                                <span>เพิ่มแถว</span>
-                                            </button>
-                                            <div className="flex items-center gap-2">
-                                                <input
-                                                    type="text"
-                                                    value={newLineItemColumnName}
-                                                    onChange={(e) => {
-                                                        const value = e.target.value;
-                                                        setArrayFieldColumnInputs(prev => ({ ...prev, [lineItemsFieldKey]: value }));
-                                                        if (lineItemError) {
-                                                            setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
-                                                        }
-                                                    }}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                            e.preventDefault();
-                                                            handleAddLineItemColumn();
-                                                        }
-                                                    }}
-                                                    placeholder="ชื่อคอลัมน์ใหม่"
-                                                    className="w-40 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={handleAddLineItemColumn}
-                                                    className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
-                                                >
-                                                    <PlusIcon />
-                                                    <span>เพิ่มคอลัมน์</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                                {lineItemError && (
-                                    <p className="px-6 text-sm text-red-600">{lineItemError}</p>
-                                )}
-                                {lineItems.length === 0 ? (
-                                    <div className="m-6 border border-dashed border-gray-300 rounded-lg px-4 py-6 text-center text-sm text-gray-500">
-                                        ยังไม่มีรายการสินค้า กรุณาเพิ่มแถวหรือคอลัมน์
-                                    </div>
-                                ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm min-w-[800px]">
-                                            <thead className="bg-white">
-                                                <tr>
-                                                    <th className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                        #
-                                                    </th>
-                                                    {lineItemHeaders
-                                                        .filter(header => header.toLowerCase() !== 'confidence')
-                                                        .map(header => (
-                                                            <th key={header} className="px-2 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
-                                                                {header}
-                                                            </th>
-                                                        ))}
-                                                    {canEditArrays && (
-                                                        <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
-                                                            จัดการ
-                                                        </th>
-                                                    )}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="bg-white divide-y divide-gray-200">
-                                                {lineItems.map((lineItem, idx) => {
-                                                    const confidenceLevel = String(lineItem.confidence || lineItem.Confidence || '').toLowerCase();
-                                                    const confidenceClass = confidenceLevel === 'medium'
-                                                        ? 'bg-yellow-50'
-                                                        : confidenceLevel === 'low'
-                                                            ? 'bg-red-50'
-                                                            : '';
+                            {/* Array Fields Section (Tables like lineItems, Items) */}
+                            {arrayFields.map(arrayFieldName => {
+                                const arrayFieldValue = item[arrayFieldName];
+                                if (!Array.isArray(arrayFieldValue) || arrayFieldValue.length === 0) {
+                                    return null; // Skip empty arrays
+                                }
 
-                                                    return (
-                                                        <tr
-                                                            key={lineItem.id || idx}
-                                                            className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}
-                                                        >
-                                                            <td className="px-2 py-2 text-gray-500 font-medium">
-                                                                {idx + 1}
-                                                            </td>
-                                                            {lineItemHeaders.map(header => (
-                                                                header.toLowerCase() === 'confidence' ? null : (
-                                                                    <td key={`${lineItem.id || idx}-${header}`} className="px-2 py-2">
+                                const headers = Object.keys(arrayFieldValue[0]).filter(key => key !== 'id');
+                                const fieldKey = `${item.id}-${arrayFieldName}`;
+                                const hasIdField = Object.prototype.hasOwnProperty.call(arrayFieldValue[0], 'id');
+
+                                return (
+                                    <div key={fieldKey} className="mt-6">
+                                        <h5 className="text-md font-semibold text-gray-700 mb-3">{arrayFieldName}</h5>
+                                        <div className="border border-gray-200 rounded-lg overflow-hidden">
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full text-sm">
+                                                    <thead className="bg-gray-50">
+                                                        <tr>
+                                                            <th className="px-3 py-2 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">#</th>
+                                                            {headers.map(header => (
+                                                                <th key={header} className="px-3 py-2 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                                                                    {header}
+                                                                </th>
+                                                            ))}
+                                                            <th className="px-3 py-2 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider w-20">ลบ</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="bg-white divide-y divide-gray-200">
+                                                        {arrayFieldValue.map((row, rowIndex) => (
+                                                            <tr key={rowIndex} className="hover:bg-gray-50">
+                                                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-500">{rowIndex + 1}</td>
+                                                                {headers.map(header => (
+                                                                    <td key={header} className="px-3 py-2">
                                                                         <EditableField
-                                                                            fieldId={`line-${lineItem.id || idx}-${header}`}
-                                                                            value={lineItem[header]}
-                                                                            onChange={(newValue) => onDataChange(item.id, header, newValue, lineItem.id ?? idx)}
+                                                                            value={row[header]}
+                                                                            onChange={(newValue) => {
+                                                                                const updatedArray = [...arrayFieldValue];
+                                                                                updatedArray[rowIndex] = { ...row, [header]: newValue };
+                                                                                onDataChange(item.id, arrayFieldName, updatedArray);
+                                                                            }}
                                                                             inTable={true}
                                                                         />
                                                                     </td>
-                                                                )
-                                                            ))}
-                                                            {canEditArrays && (
-                                                                <td className="px-2 py-2 text-center">
+                                                                ))}
+                                                                <td className="px-3 py-2 text-center">
                                                                     <button
-                                                                        type="button"
-                                                                        onClick={() => handleRemoveLineItemRow(idx)}
-                                                                        className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                                        onClick={() => {
+                                                                            const updatedArray = arrayFieldValue.filter((_, idx) => idx !== rowIndex);
+                                                                            onDataChange(item.id, arrayFieldName, updatedArray);
+                                                                        }}
+                                                                        className="text-red-600 hover:text-red-800 transition-colors p-1 hover:bg-red-50 rounded"
                                                                     >
                                                                         <TrashIcon className="w-4 h-4" />
-                                                                        <span className="sr-only">ลบแถว</span>
                                                                     </button>
                                                                 </td>
-                                                            )}
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex justify-end">
+                                                <button
+                                                    onClick={() => {
+                                                        const newRow: Record<string, any> = {};
+                                                        if (hasIdField || arrayFieldValue.length === 0) {
+                                                            newRow.id = Date.now();
+                                                        }
+                                                        headers.forEach(header => {
+                                                            newRow[header] = '';
+                                                        });
+                                                        const updatedArray = [...arrayFieldValue, newRow];
+                                                        onDataChange(item.id, arrayFieldName, updatedArray);
+                                                    }}
+                                                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                                                >
+                                                    <PlusIcon className="w-4 h-4" />
+                                                    เพิ่มแถว
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
-                                )}
-                            </div>
-                        )}
+                                );
+                            })}
+                        </div>
                     </div>
                 );
             })}
@@ -1395,6 +1775,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [hasSuccessfulSend, setHasSuccessfulSend] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isDocumentLocked, setIsDocumentLocked] = useState(false);
+  const [projectSchema, setProjectSchema] = useState<any>(null);
+  const [validationErrors, setValidationErrors] = useState<Set<string>>(new Set());
+  const [abbToken, setAbbToken] = useState<string | null>(null);
   // Debug user object
   // Check if user logged in via external token (not just sellerId existence)
   const hasExternalToken = !!localStorage.getItem('externalToken');
@@ -1408,29 +1791,42 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   console.log('==============================');
   
   const isExternalUser = hasExternalToken;
-  
+
+  // Ref to track last loaded document ID to prevent duplicate fetches
+  const lastLoadedDocIdRef = useRef<string | null>(null);
+
   useEffect(() => {
+    // Prevent duplicate API calls for the same document
+    if (lastLoadedDocIdRef.current === initialDocument.documentId) {
+      console.log('⚠️ Skipping duplicate OCR fetch for documentId:', initialDocument.documentId);
+      return;
+    }
+
     // Load OCR results from API
     const loadOcrResults = async () => {
+      console.log('🔄 Loading OCR results for documentId:', initialDocument.documentId);
+      lastLoadedDocIdRef.current = initialDocument.documentId;
       setIsLoadingOcrData(true);
       try {
         const response = await apiService.getDocumentOcrResults(initialDocument.documentId);
-        console.log('OCR Results Response:', response);
-        console.log('OCR Response Type:', typeof response);
-        console.log('Is Array?', Array.isArray(response));
-        
+
         if (response) {
-          console.log('📥 Raw OCR Response:', response);
-          
           // Check if response has success:false (error case)
           if (response.success === false) {
-            console.log('❌ OCR API returned error:', response.message);
             setScannedData([]);
+            setProjectSchema(null);
             return;
           }
-          
+
+          // Store schema from response
+          if (response.schema) {
+            setProjectSchema(response.schema);
+          } else {
+            setProjectSchema(null);
+          }
+
           let rawOcrData = null;
-          
+
           // Extract the actual OCR data from various response formats
           if (response.data && response.data.data !== undefined) {
             // Handle nested data.data structure while preserving metadata
@@ -1446,23 +1842,42 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           } else if (typeof response === 'object' && !response.success) {
             rawOcrData = response;
           }
-          
-          console.log('📋 Extracted raw OCR data:', rawOcrData);
-          
+
           if (rawOcrData) {
-            // Use the new transformation function
-            const transformedData = transformOcrDataToUiFormat(rawOcrData);
-            console.log('🔄 Transformed data for UI:', transformedData);
+            let transformedData;
+
+            // Check if we have schema with extractable fields
+            const hasValidSchema = response.schema && (
+              Array.isArray(response.schema) ||
+              Array.isArray(response.schema?.fields) ||
+              response.schema?.properties ||
+              (typeof response.schema === 'object' && Object.keys(response.schema).length > 0)
+            );
+
+            // If we have schema, use it to map data
+            if (hasValidSchema) {
+              transformedData = mapDataToSchema(rawOcrData, response.schema);
+
+              // If mapping resulted in only id field (failed), fallback to old method
+              const mappedKeys = Object.keys(transformedData[0] || {});
+
+              if (mappedKeys.length <= 1) {
+                transformedData = transformOcrDataToUiFormat(rawOcrData);
+              }
+            } else {
+              // Fallback to old transformation
+              transformedData = transformOcrDataToUiFormat(rawOcrData);
+            }
+
             setScannedData(transformedData);
           } else {
             // No OCR data available
-            console.log('No OCR data found in response');
             setScannedData([]);
           }
         } else {
           // No response data
-          console.log('No OCR data found in response');
           setScannedData([]);
+          setProjectSchema(null);
         }
       } catch (error) {
         console.error('Failed to load OCR results:', error);
@@ -1475,7 +1890,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         setIsLoadingOcrData(false);
       }
     };
-    
+
     loadOcrResults();
   }, [initialDocument.documentId]);
 
@@ -1492,7 +1907,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   useEffect(() => {
     onSetDirty(isDirty);
   }, [isDirty, onSetDirty]);
-  
+
   useEffect(() => {
     // Cleanup timer on component unmount
     return () => {
@@ -1501,6 +1916,53 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
     };
   }, []);
+
+  // Track if ABB token has been loaded to prevent duplicate calls
+  const abbTokenLoadedRef = useRef(false);
+
+  // Load ABB token for external users and auto-fill token field
+  useEffect(() => {
+    const loadAbbToken = async () => {
+      // Skip if not external user or already loaded
+      if (!isExternalUser || abbTokenLoadedRef.current) return;
+
+      // Skip if no scanned data yet
+      if (scannedData.length === 0) return;
+
+      try {
+        console.log('🔐 Loading ABB token for external user...');
+        abbTokenLoadedRef.current = true; // Mark as loaded to prevent duplicate calls
+
+        const abbAuth = await apiService.getABBToken();
+        const token = abbAuth.token;
+
+        if (token) {
+          console.log('✅ ABB token loaded:', token.substring(0, 50) + '...');
+          setAbbToken(token);
+
+          // Auto-fill token field in scannedData
+          setScannedData(prevData => {
+            if (prevData.length > 0) {
+              const updatedData = [...prevData];
+              if (updatedData[0]) {
+                updatedData[0] = {
+                  ...updatedData[0],
+                  token: token
+                };
+              }
+              return updatedData;
+            }
+            return prevData;
+          });
+        }
+      } catch (error) {
+        console.error('❌ Failed to load ABB token:', error);
+        abbTokenLoadedRef.current = false; // Reset on error to allow retry
+      }
+    };
+
+    loadAbbToken();
+  }, [isExternalUser, scannedData.length]);
 
   // Memoize callback to prevent re-render
   const handleStartEditName = useCallback(() => {
@@ -1635,9 +2097,49 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('🚀 START: handleSendToABB');
       console.log('=====================================');
       console.log('📄 Original OCR Data:', JSON.stringify(extractedData, null, 2));
-      
+
+      // Transform vrtSection in lineItems to object format for ABB
+      const transformedData = JSON.parse(JSON.stringify(extractedData)); // Deep clone
+
+      if (transformedData.lineItems && Array.isArray(transformedData.lineItems)) {
+        transformedData.lineItems = transformedData.lineItems.map((item: any) => {
+          // If vrtSection is a string, convert to object format
+          if (item.vrtSection && typeof item.vrtSection === 'string') {
+            const vrtString = item.vrtSection;
+            item.vrtSection = {
+              unitPriceIncTax: item.netLineIncludingTax || null,
+              unitDiscount: null,
+              unitDiscountIncTax: null,
+              netUnitPrice: null,
+              unitTaxCal: null,
+              priceAmount: null,
+              priceAmountIncTax: null,
+              discountAmountIncTax: null,
+              brand: "CHANEL",
+              category: vrtString, // Use the original string value as category
+              categoryCode: "C06",
+              descriptionTh: "เครื่องสำอาง",
+              descriptionEn: item.productionName || ""
+            };
+          }
+          // If vrtSection is already an object, ensure unitPriceIncTax is set
+          else if (item.vrtSection && typeof item.vrtSection === 'object') {
+            item.vrtSection.unitPriceIncTax = item.netLineIncludingTax || item.vrtSection.unitPriceIncTax || null;
+          }
+
+          return item;
+        });
+      }
+
+      // Add fixed values for hidden fields
+      transformedData.documentType = 'INV';
+      transformedData.documentTypeCode = '380';
+      console.log('✅ Added fixed values: documentType=INV, documentTypeCode=380');
+
+      console.log('📄 Transformed Data (with vrtSection as object):', JSON.stringify(transformedData, null, 2));
+
       // Convert data to base64
-      const dataString = JSON.stringify(extractedData);
+      const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
       console.log('📦 Base64 Conversion:');
       console.log('  - Original size:', dataString.length, 'characters');
@@ -1671,6 +2173,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('\n=====================================');
       console.log('📤 STEP 2: Send to ConDoc Backend');
       console.log('=====================================');
+      console.log('🔍 Initial Document Object:', initialDocument);
       console.log('📋 Payload Details:');
       console.log('  - Document ID:', initialDocument.documentId);
       console.log('  - Project ID:', initialDocument.projectId);
@@ -1682,11 +2185,23 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('  - Extension:', 'json-csv');
       console.log('  - Seller ID:', user.sellerId || 'NONE');
       console.log('  - Token:', externalToken ? 'YES' : 'NO');
-      
+
       if (!externalToken) {
         throw new Error('Failed to get ABB authentication token');
       }
-      
+
+      // Validate required fields
+      if (!initialDocument.projectId) {
+        console.error('❌ ERROR: projectId is missing!');
+        console.error('Initial Document:', initialDocument);
+        throw new Error('Project ID is missing from document');
+      }
+
+      if (!initialDocument.documentId) {
+        console.error('❌ ERROR: documentId is missing!');
+        throw new Error('Document ID is missing');
+      }
+
       const payload = {
         documentId: initialDocument.documentId,
         projectId: initialDocument.projectId,
@@ -1856,9 +2371,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('🔒 Locking document after successful ABB submission');
         setHasSuccessfulSend(true);
         setIsDocumentLocked(true);
-        
+
         // Show success message
         alert('บันทึกและส่งข้อมูลสำเร็จ\n\nเอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว');
+
+        // Navigate back to documents list
+        console.log('🔙 Navigating back to documents list');
+        onBack();
       } else {
         console.log('\n⚠️ No documents found in status response, skipping ABB Tracking step');
       }
@@ -1901,12 +2420,21 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('Document is locked, changes not allowed');
       return;
     }
-    
+
     if (!isDirty) {
       setIsDirty(true);
     }
     setSaveStatus('idle');
-    
+
+    // Clear validation error for this field if it has value now
+    if (validationErrors.has(field) && newValue !== undefined && newValue !== null && newValue !== '') {
+      setValidationErrors(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(field);
+        return newSet;
+      });
+    }
+
     // Update local state immediately for responsiveness
     setScannedData(prevData =>
       prevData.map(item => {
@@ -1957,7 +2485,98 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           alert('กรุณากรอก Doc Code และ Server Key ให้ครบถ้วน');
           return;
       }
-      
+
+      // Validate required fields from schema
+      // Get required fields from schema (support different schema structures)
+      let requiredFields: string[] = [];
+      console.log('📋 Project Schema:', projectSchema);
+
+      if (projectSchema) {
+          // Try different schema structures
+          if (Array.isArray(projectSchema) && projectSchema[0]?.items && Array.isArray(projectSchema[0].items.required)) {
+              requiredFields = projectSchema[0].items.required;
+              console.log('✓ Found required fields in projectSchema[0].items.required');
+          } else if (projectSchema.items && Array.isArray(projectSchema.items.required)) {
+              requiredFields = projectSchema.items.required;
+              console.log('✓ Found required fields in projectSchema.items.required');
+          } else if (Array.isArray(projectSchema) && projectSchema[0] && Array.isArray(projectSchema[0].required)) {
+              requiredFields = projectSchema[0].required;
+              console.log('✓ Found required fields in projectSchema[0].required');
+          } else if (Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required');
+          } else if (projectSchema.type === 'object' && Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required (object type)');
+          } else {
+              console.log('⚠️ Could not find required fields in schema structure');
+              console.log('Schema keys:', Object.keys(projectSchema));
+          }
+      } else {
+          console.log('⚠️ No project schema available');
+      }
+
+      console.log('📝 Required Fields:', requiredFields);
+
+      if (requiredFields.length > 0) {
+          const missingFields = [];
+          const missingFieldsSet = new Set<string>();
+          const dataToCheck = scannedData[0] || {};
+
+          console.log('🔍 Checking required fields...');
+          console.log('Data to check:', dataToCheck);
+
+          for (const requiredField of requiredFields) {
+              const value = dataToCheck[requiredField];
+
+              console.log(`  - Field "${requiredField}":`, value, `(type: ${typeof value})`);
+
+              // Check if field is missing or empty
+              if (value === undefined || value === null || value === '') {
+                  console.log(`    ❌ Missing or empty`);
+                  missingFields.push(requiredField);
+                  missingFieldsSet.add(requiredField);
+              } else {
+                  console.log(`    ✓ Has value`);
+              }
+          }
+
+          console.log('📊 Validation Result:');
+          console.log('  - Missing fields:', missingFields);
+
+          if (missingFields.length > 0) {
+              console.log('⚠️ Validation failed - showing alert');
+
+              // Update validation errors state to highlight fields
+              setValidationErrors(missingFieldsSet);
+
+              // Get field labels for better readability
+              const missingFieldLabels = missingFields.map(field => getFieldLabel(field, projectSchema));
+
+              console.log('  - Field labels:', missingFieldLabels);
+
+              // Show alert with field labels
+              alert(`กรุณากรอกข้อมูลให้ครบถ้วน:\n\nฟิลด์ที่จำเป็นต้องกรอก:\n${missingFieldLabels.map((label, idx) => `• ${label}`).join('\n')}`);
+
+              // Scroll to first error field
+              const firstErrorField = document.querySelector(`[data-field-name="${missingFields[0]}"]`);
+              if (firstErrorField) {
+                  console.log('  - Scrolling to first error field');
+                  firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } else {
+                  console.log('  - Could not find first error field element');
+              }
+
+              return;
+          } else {
+              console.log('✓ All required fields are filled');
+              // Clear validation errors if all fields are filled
+              setValidationErrors(new Set());
+          }
+      } else {
+          console.log('ℹ️ No required fields to validate');
+      }
+
       console.log('✅ Validation passed, starting save process...');
       setSaveStatus('saving');
       
@@ -1985,22 +2604,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           if (isExternalUser) {
               console.log('🌐 External user detected, initiating ABB submission...');
               await handleSendToABB(dataToSave);
-              
-              // Mark as successfully sent and lock document
-              console.log('🔒 Locking document after successful ABB submission');
-              setHasSuccessfulSend(true);
-              setIsDocumentLocked(true);
-              
-              // Show success message and redirect
-              console.log('✅ All processes completed successfully!');
-              alert('บันทึกและส่งข้อมูลสำเร็จ ระบบได้ล็อคเอกสารเรียบร้อยแล้ว');
-              
-              // Go back to project page
-              console.log('🔙 Redirecting to project page in 1 second...');
-              setTimeout(() => {
-                  onBack();
-              }, 1000);
-              
+
+              // handleSendToABB already handles locking and redirect
+              // No need to do anything else here
               return; // Exit early for external users
           }
           
@@ -2042,7 +2648,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         workspaceId={workspaceId}
         t={t}
       />
-      <main className="flex-1 w-full">
+      <main className="w-full pb-24">
         <div className="p-3 md:p-5 space-y-3 max-w-4xl mx-auto">
           {/* Section 1: Filename + Navigation */}
           <div className="bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-100 mb-3">
@@ -2095,44 +2701,6 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </div>
           </div>
 
-          {/* External Integration Fields for sellerId users */}
-          {isExternalUser && (
-            <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-semibold">ข้อมูลเพิ่มเติม</h3>
-              {isDocumentLocked && (
-                <span className="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-medium">
-                  🔒 เอกสารถูกล็อค
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Doc Code</label>
-                <input
-                  type="text"
-                  value={docCode}
-                  onChange={(e) => setDocCode(e.target.value)}
-                  disabled={hasSuccessfulSend || isDocumentLocked}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-                  placeholder="กรอก Doc Code"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Server Key</label>
-                <input
-                  type="text"
-                  value={serverKey}
-                  onChange={(e) => setServerKey(e.target.value)}
-                  disabled={hasSuccessfulSend || isDocumentLocked}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-                  placeholder="กรอก Server Key"
-                />
-              </div>
-            </div>
-            </div>
-          )}
-
           {/* Section 2: AI Result (no title, no copy button) */}
           <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 mb-3">
             <ScannedDataForm
@@ -2141,6 +2709,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               t={t}
               isLoading={isLoadingOcrData}
               isLocked={isDocumentLocked}
+              schema={projectSchema}
+              validationErrors={validationErrors}
             />
           </div>
 
@@ -2173,7 +2743,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           </button>
           <button
             onClick={handleSave}
-            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || (!isExternalUser && !isDirty)}
+            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked}
             className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
           >
             {saveStatus === 'saving' ? (

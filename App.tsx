@@ -2,6 +2,7 @@
 
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import Login from './components/Login';
 import HomePage from './components/pages/HomePage';
 import { ProjectIcon } from './components/icons/ProjectIcon';
@@ -22,10 +23,60 @@ interface NavigationConfirmationModalProps {
 }
 
 const NavigationConfirmationModal: React.FC<NavigationConfirmationModalProps> = ({ isOpen, onConfirm, onCancel, t }) => {
+    useEffect(() => {
+        if (isOpen) {
+            // Prevent body scroll and save current scroll position
+            const scrollY = window.scrollY;
+            const scrollX = window.scrollX;
+
+            // Lock both html and body to prevent all scrolling
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.position = 'fixed';
+            document.body.style.top = `-${scrollY}px`;
+            document.body.style.left = `-${scrollX}px`;
+            document.body.style.width = '100%';
+            document.body.style.height = '100%';
+            document.body.style.overflow = 'hidden';
+
+            // Prevent touch move for mobile devices
+            const preventTouch = (e: TouchEvent) => {
+                e.preventDefault();
+            };
+            document.body.addEventListener('touchmove', preventTouch, { passive: false });
+
+            return () => {
+                // Restore all scroll settings
+                document.documentElement.style.overflow = '';
+                document.body.style.position = '';
+                document.body.style.top = '';
+                document.body.style.left = '';
+                document.body.style.width = '';
+                document.body.style.height = '';
+                document.body.style.overflow = '';
+                document.body.removeEventListener('touchmove', preventTouch);
+                window.scrollTo(scrollX, scrollY);
+            };
+        }
+    }, [isOpen]);
+
     if (!isOpen) return null;
-    return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]">
-            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem] mx-4">
+
+    const modalContent = (
+        <div
+            className="bg-black/60 flex items-center justify-center p-4"
+            style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: '100vw',
+                height: '100vh',
+                margin: 0,
+                zIndex: 9999
+            }}
+        >
+            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem]">
                 <h2 className="text-2xl font-bold text-gray-900">{t('modals.discardChanges.title')}</h2>
                 <p className="text-base text-gray-600 my-4">{t('modals.discardChanges.message')}</p>
                 <div className="flex justify-end gap-3">
@@ -39,6 +90,8 @@ const NavigationConfirmationModal: React.FC<NavigationConfirmationModalProps> = 
             </div>
         </div>
     );
+
+    return createPortal(modalContent, document.body);
 };
 
 interface ConfirmationModalProps {
@@ -52,10 +105,61 @@ interface ConfirmationModalProps {
 }
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, message, confirmButtonText, cancelButtonText }) => {
+    useEffect(() => {
+        if (isOpen) {
+            // Prevent body scroll and save current scroll position
+            const scrollY = window.scrollY;
+            const scrollX = window.scrollX;
+
+            // Lock both html and body to prevent all scrolling
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.position = 'fixed';
+            document.body.style.top = `-${scrollY}px`;
+            document.body.style.left = `-${scrollX}px`;
+            document.body.style.width = '100%';
+            document.body.style.height = '100%';
+            document.body.style.overflow = 'hidden';
+
+            // Prevent touch move for mobile devices
+            const preventTouch = (e: TouchEvent) => {
+                e.preventDefault();
+            };
+            document.body.addEventListener('touchmove', preventTouch, { passive: false });
+
+            return () => {
+                // Restore all scroll settings
+                document.documentElement.style.overflow = '';
+                document.body.style.position = '';
+                document.body.style.top = '';
+                document.body.style.left = '';
+                document.body.style.width = '';
+                document.body.style.height = '';
+                document.body.style.overflow = '';
+                document.body.removeEventListener('touchmove', preventTouch);
+                window.scrollTo(scrollX, scrollY);
+            };
+        }
+    }, [isOpen]);
+
     if (!isOpen) return null;
-    return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999]" onClick={onClose}>
-            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem] mx-4" onClick={e => e.stopPropagation()}>
+
+    const modalContent = (
+        <div
+            className="bg-black/60 flex items-center justify-center p-4"
+            style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: '100vw',
+                height: '100vh',
+                margin: 0,
+                zIndex: 9999
+            }}
+            onClick={onClose}
+        >
+            <div className="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-[26rem]" onClick={e => e.stopPropagation()}>
                 <div className="flex justify-between items-start mb-4">
                     <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition-colors">
@@ -74,6 +178,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
             </div>
         </div>
     );
+
+    return createPortal(modalContent, document.body);
 };
 
 
