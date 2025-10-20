@@ -13,6 +13,8 @@ interface GoogleUser {
   name: string;
   picture: string;
   sellerId?: string;
+  gwUser?: string;
+  gwPass?: string;
 }
 
 interface AuthResponse {

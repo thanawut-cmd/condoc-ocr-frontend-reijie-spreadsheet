@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, Dispatch, SetStateAction } from 'react';
 import { Project, User, Document, Template, EnrichedDocument, ScannedBatch } from '../../App';
 import MainHeader from '../Header';
 import FileUpload from '../home/FileUpload';
@@ -8,6 +8,7 @@ import ReadyToScanModal from '../modals/ReadyToScanModal';
 import RecentDocuments from '../home/RecentDocuments';
 import CameraCapture from '../CameraCapture';
 import { apiService } from '../../lib/api';
+import AppFooter from '../AppFooter';
 
 interface HomePageProps {
   user: User;
@@ -25,15 +26,23 @@ interface HomePageProps {
   onDeleteBatchDirect?: (batch: ScannedBatch) => Promise<void>; // Direct delete for bulk ops
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
-  newlyAddedDocsInfo: { docNames: string[], projectId: string } | null;
+  newlyAddedDocsInfo: { docIds: string[], projectId: string } | null;
   newlyAddedBatchInfo: { batchId: string, projectId: string } | null;
   credits?: number;
   onRefreshCredits?: () => void;
   documentsRefreshTrigger?: number;
   onLogoClick?: () => void;
-  onShowToast?: (message: string, type?: 'success' | 'processing') => void;
+  onShowToast?: (message: string, type?: 'success' | 'processing' | 'deleted') => void;
   onLoadDocuments: (projectId: string, userName: string, projectName: string) => Promise<Document[]>;
   cachedDocuments?: Document[];
+  onAddMockDocument?: (docId: string, filename: string, jobId: string) => void;
+  viewedDocs?: Set<string>;
+  sessionNewDocs?: Set<string>;
+  sessionNewBatches?: Set<string>;
+  sessionProcessedDocs?: Set<string>;
+  onUpdateSessionNewDocs?: Dispatch<SetStateAction<Set<string>>>;
+  onUpdateSessionProcessedDocs?: Dispatch<SetStateAction<Set<string>>>;
+  sessionTrashedDocs?: Set<string>;
 }
 
 // Helper to parse "DD/MM/YYYY - HH:mm" strings back into Date objects for sorting
@@ -71,6 +80,14 @@ const HomePage: React.FC<HomePageProps> = ({
   onShowToast,
   onLoadDocuments,
   cachedDocuments,
+  onAddMockDocument: _onAddMockDocument,
+  viewedDocs: _viewedDocs,
+  sessionNewDocs: externalSessionNewDocs,
+  sessionNewBatches: externalSessionNewBatches,
+  sessionProcessedDocs: _externalSessionProcessedDocs,
+  onUpdateSessionNewDocs,
+  onUpdateSessionProcessedDocs: _onUpdateSessionProcessedDocs,
+  sessionTrashedDocs: _sessionTrashedDocs,
 }) => {
   console.log('[HomePage] Render - cachedDocuments:', cachedDocuments?.length, 'items');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -79,14 +96,44 @@ const HomePage: React.FC<HomePageProps> = ({
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [uploadSource, setUploadSource] = useState<'camera' | 'file' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [sessionNewDocs, setSessionNewDocs] = useState<Set<string>>(new Set());
-  const [sessionNewBatches, setSessionNewBatches] = useState<Set<string>>(new Set());
+  const [localSessionNewDocs, setLocalSessionNewDocs] = useState<Set<string>>(
+    externalSessionNewDocs ? new Set(externalSessionNewDocs) : new Set()
+  );
+  const [localSessionNewBatches, setLocalSessionNewBatches] = useState<Set<string>>(
+    externalSessionNewBatches ? new Set(externalSessionNewBatches) : new Set()
+  );
   const [projectDocuments, setProjectDocuments] = useState<Document[]>(cachedDocuments || []);
   const [documentsLoading, setDocumentsLoading] = useState<boolean>(!cachedDocuments || cachedDocuments.length === 0);
   const [pollingTimeoutId, setPollingTimeoutId] = useState<NodeJS.Timeout | null>(null);
   const [pollingAttempts, setPollingAttempts] = useState<number>(0);
   const [lastPollTime, setLastPollTime] = useState<number>(0);
   const [isMobile, setIsMobile] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (externalSessionNewDocs) {
+      setLocalSessionNewDocs(new Set(externalSessionNewDocs));
+    }
+  }, [externalSessionNewDocs]);
+
+  useEffect(() => {
+    if (externalSessionNewBatches) {
+      setLocalSessionNewBatches(new Set(externalSessionNewBatches));
+    }
+  }, [externalSessionNewBatches]);
+
+  const sessionNewDocs = externalSessionNewDocs ?? localSessionNewDocs;
+  const sessionNewBatches = externalSessionNewBatches ?? localSessionNewBatches;
+
+  const updateSessionNewDocs = (updater: (prev: Set<string>) => Set<string>) => {
+    setLocalSessionNewDocs(prev => updater(new Set(prev)));
+    if (onUpdateSessionNewDocs) {
+      onUpdateSessionNewDocs(prev => updater(new Set(prev)));
+    }
+  };
+
+  const updateSessionNewBatches = (updater: (prev: Set<string>) => Set<string>) => {
+    setLocalSessionNewBatches(prev => updater(new Set(prev)));
+  };
 
   // Check if mobile
   useEffect(() => {
@@ -100,21 +147,21 @@ const HomePage: React.FC<HomePageProps> = ({
 
   useEffect(() => {
     if (newlyAddedDocsInfo && newlyAddedDocsInfo.projectId === project.id) {
-        setSessionNewDocs(prev => {
-            const newSet = new Set(prev);
-            newlyAddedDocsInfo.docNames.forEach(name => newSet.add(name));
-            return newSet;
-        });
+      updateSessionNewDocs(prev => {
+        const newSet = new Set(prev);
+        newlyAddedDocsInfo.docIds.forEach(id => newSet.add(id));
+        return newSet;
+      });
     }
   }, [newlyAddedDocsInfo, project.id]);
 
   useEffect(() => {
     if (newlyAddedBatchInfo && newlyAddedBatchInfo.projectId === project.id) {
-        setSessionNewBatches(prev => {
-            const newSet = new Set(prev);
-            newSet.add(newlyAddedBatchInfo.batchId);
-            return newSet;
-        });
+      updateSessionNewBatches(prev => {
+        const newSet = new Set(prev);
+        newSet.add(newlyAddedBatchInfo.batchId);
+        return newSet;
+      });
     }
   }, [newlyAddedBatchInfo, project.id]);
 
@@ -356,29 +403,30 @@ const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <>
-      <div className="min-h-screen bg-[#F2F2F7] relative">
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileSelect}
-          className="hidden"
-          multiple
-          accept="image/*,application/pdf,.heic"
-        />
-        {/* Fixed Header - Use sticky positioning for better iframe support */}
-        <div className="sticky top-0 left-0 right-0 z-50">
-        <MainHeader
-          title={project.name}
-          subtitle={workspace?.name || project.name}
-          onBack={onBack}
-          user={user}
-          onLogout={onLogout}
-          credits={credits}
-          workspaceId={workspaceId}
-          t={t}
-          onLogoClick={onLogoClick}
-        />
-      </div>
+      <div className="min-h-screen bg-[#F2F2F7] relative flex flex-col">
+        <div className="flex-1 flex flex-col">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileSelect}
+            className="hidden"
+            multiple
+            accept="image/*,application/pdf,.heic"
+          />
+          {/* Fixed Header - Use sticky positioning for better iframe support */}
+          <div className="sticky top-0 left-0 right-0 z-50">
+          <MainHeader
+            title={project.name}
+            subtitle={workspace?.name || project.name}
+            onBack={onBack}
+            user={user}
+            onLogout={onLogout}
+            credits={credits}
+            workspaceId={workspaceId}
+            t={t}
+            onLogoClick={onLogoClick}
+          />
+        </div>
       
       {/* Fixed Upload Section - Mobile only */}
       <div className="md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7]">
@@ -438,6 +486,8 @@ const HomePage: React.FC<HomePageProps> = ({
           />
         </div>
       </main>
+      </div>
+      <AppFooter />
       </div>
 
       {/* Modals rendered outside relative container */}

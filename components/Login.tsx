@@ -6,6 +6,7 @@ import { EyeIcon } from './icons/EyeIcon';
 import { MicrosoftIcon } from './icons/MicrosoftIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { apiService } from '../lib/api';
+import AppFooter from './AppFooter';
 
 interface LoginProps {
   onLogin: () => void;
@@ -82,8 +83,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-sans">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 w-full">
+        <div className="w-full max-w-md">
         <div className="mb-8 flex justify-center">
           <img 
             src="/ConDoc-Logo.png" 
@@ -172,7 +174,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, t }) => {
             </form>
           </div>
         </div>
+        </div>
       </div>
+      <AppFooter />
     </div>
   );
 };
