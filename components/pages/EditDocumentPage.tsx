@@ -2334,12 +2334,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     return String(data);
   };
 
-  const handleSendToABB = async (extractedData: any) => {
+  const handleSendToABB = async (extractedData: any, jobId: string | null = null) => {
     try {
       console.log('=====================================');
       console.log('🚀 START: handleSendToABB');
       console.log('=====================================');
       console.log('📄 Raw OCR Data:', JSON.stringify(extractedData, null, 2));
+      console.log('🆔 JobId (will be used as token):', jobId);
 
       // Clean data to match schema format exactly
       // Remove duplicate keys (Title Case, snake_case variations) and keep only camelCase schema keys
@@ -2538,6 +2539,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('=====================================');
       console.log('📄 Final JSON before Base64 encoding:');
       console.log(JSON.stringify(transformedData, null, 2));
+
+      // Use jobId as token for ABB tracking (instead of token from OCR data)
+      const tokenFromJobId = jobId || null;
+      console.log('🔑 Using jobId as token:', tokenFromJobId ? tokenFromJobId.substring(0, 20) + '...' : 'NO TOKEN');
 
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
@@ -2749,11 +2754,11 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         // Use documentIssueDate directly without any format conversion
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
 
-        // Get original external token from localStorage (sent to /auth/external-token during login)
-        const originalToken = localStorage.getItem('externalToken');
+        // Use jobId as token for ABB tracking (instead of token from OCR data)
+        const trackingToken = tokenFromJobId || localStorage.getItem('externalToken');
 
-        if (!originalToken) {
-          throw new Error('External token not found. Please login again.');
+        if (!trackingToken) {
+          throw new Error('JobId/Token not found. Please check OCR results.');
         }
 
         const trackingPayload = {
@@ -2761,7 +2766,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           abbNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
           abbDate: abbDate, // Use documentIssueDate directly from status response
-          token: originalToken // Use original external token (same as sent to /auth/external-token)
+          token: trackingToken // Use jobId as token
         };
 
         console.log('📤 Tracking Request:');
@@ -2770,7 +2775,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('  - ABB No:', trackingPayload.abbNo);
         console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
         console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
-        console.log('  - Token (Original External Token):', originalToken ? originalToken.substring(0, 20) + '...' : 'NO TOKEN');
+        console.log('  - Token (jobId):', trackingToken ? trackingToken.substring(0, 20) + '...' : 'NO TOKEN');
         console.log('\n📦 Tracking Payload:');
         console.log(JSON.stringify({ ...trackingPayload, token: trackingPayload.token?.substring(0, 20) + '...' }, null, 2));
         
@@ -3059,11 +3064,20 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               // Get OCR result directly from document instead of using edited scannedData
               // This ensures we send the original OCR format that matches the schema
               let ocrResultData = null;
+              let ocrJobId = null;
 
               try {
                   console.log('📥 Fetching OCR result from document...');
                   const ocrResponse = await apiService.getOcrResults(initialDocument.documentId);
                   console.log('✅ OCR Result fetched (raw response):', ocrResponse);
+
+                  // Extract jobId from response
+                  if (ocrResponse.data && ocrResponse.data.jobId) {
+                      ocrJobId = ocrResponse.data.jobId;
+                  } else if (ocrResponse.jobId) {
+                      ocrJobId = ocrResponse.jobId;
+                  }
+                  console.log('🆔 Extracted jobId:', ocrJobId);
 
                   // Extract actual OCR data
                   if (ocrResponse.data && ocrResponse.data.data !== undefined) {
@@ -3109,7 +3123,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                   ocrResultData = dataToSave;
               }
 
-              await handleSendToABB(ocrResultData || dataToSave);
+              await handleSendToABB(ocrResultData || dataToSave, ocrJobId);
 
               // handleSendToABB already handles locking and redirect
               // No need to do anything else here
@@ -3240,14 +3254,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       </main>
       <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
         <div className="max-w-4xl mx-auto flex gap-3">
-          <button
-            onClick={downloadCSV}
-            className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
-            title="ดาวน์โหลด CSV"
-          >
-            <DownloadIcon className="w-5 h-5" />
-            <span>ดาวน์โหลด</span>
-          </button>
+          {/* Hide download button for external users */}
+          {!isExternalUser && (
+            <button
+              onClick={downloadCSV}
+              className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
+              title="ดาวน์โหลด CSV"
+            >
+              <DownloadIcon className="w-5 h-5" />
+              <span>ดาวน์โหลด</span>
+            </button>
+          )}
           <button
             onClick={handleSave}
             disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked}
