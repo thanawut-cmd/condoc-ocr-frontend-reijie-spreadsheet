@@ -747,7 +747,7 @@ const DocumentsPage: React.FC<DocumentsPageProps> = ({ onNavigate, setIsProcessi
                 <td className="px-4 py-2 border-b border-gray-200">
                     <div className={`flex items-center justify-end gap-1 ${isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                         <ActionButton icon={<EditIcon />} label="แก้ไข" onClick={(e) => { e.stopPropagation(); handleEdit(doc); }} />
-                        <ActionButton icon={<DownloadIcon />} label="ดาวน์โหลด" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />
+                        {!localStorage.getItem('externalToken') && <ActionButton icon={<DownloadIcon />} label="ดาวน์โหลด" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />}
                         <ActionButton icon={<TrashIcon />} label="ลบ" onClick={(e) => { e.stopPropagation(); handleDelete(doc); }} />
                     </div>
                 </td>
@@ -847,7 +847,7 @@ const DocumentsPage: React.FC<DocumentsPageProps> = ({ onNavigate, setIsProcessi
                     </div>
                     <div className="border-t p-2 flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <ActionButton icon={<EditIcon />} label="แก้ไข" onClick={(e) => { e.stopPropagation(); handleEdit(doc); }} />
-                        <ActionButton icon={<DownloadIcon />} label="ดาวน์โหลด" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />
+                        {!localStorage.getItem('externalToken') && <ActionButton icon={<DownloadIcon />} label="ดาวน์โหลด" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />}
                         <ActionButton icon={<TrashIcon />} label="ลบ" onClick={(e) => { e.stopPropagation(); handleDelete(doc); }} />
                     </div>
                 </div>

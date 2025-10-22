@@ -429,7 +429,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
                                         <td className="p-4 text-gray-600 whitespace-nowrap text-base">{doc.scanDate}</td>
                                         <td className="p-4 text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                <ActionButton icon={<DownloadIcon />} label="Download" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />
+                                                {!localStorage.getItem('externalToken') && <ActionButton icon={<DownloadIcon />} label="Download" onClick={(e) => { e.stopPropagation(); handleDownload(doc); }} />}
                                                 <ActionButton icon={<TrashIcon />} label="Delete" onClick={(e) => { e.stopPropagation(); handleDelete(doc); }} />
                                             </div>
                                         </td>

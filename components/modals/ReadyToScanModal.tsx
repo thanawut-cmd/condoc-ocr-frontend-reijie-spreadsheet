@@ -377,16 +377,16 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
                 <PlusIcon />
                 {addMoreButtonText}
             </button>
-            <button 
+            <button
                 onClick={handleConfirm}
                 disabled={files.length === 0 || isCalculatingCredits || isProcessing}
                 className="w-full bg-black text-white font-semibold py-3 px-4 rounded-lg hover:bg-gray-800 transition-colors text-base disabled:bg-gray-400"
             >
-                {isProcessing ? 
+                {isProcessing ?
                   'กำลังประมวลผล...' :
-                  isCalculatingCredits ? 
-                  'กำลังคำนวณ...' : 
-                  t('fileUpload.aiScanner', { count: totalCredits })
+                  isCalculatingCredits ?
+                  'กำลังคำนวณ...' :
+                  'ดำเนินการ'
                 }
             </button>
         </div>

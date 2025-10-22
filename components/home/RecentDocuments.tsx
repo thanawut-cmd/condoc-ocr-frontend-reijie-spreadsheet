@@ -152,10 +152,12 @@ const ScannedBatchCard: React.FC<{
                         <button ref={buttonRef} onClick={handleMenuToggle} className="text-gray-500 rounded-full hover:bg-gray-200">
                             <MoreVerticalIcon />
                         </button>
-                        {isMenuOpen && (
-                            <div ref={menuRef} 
-                                className="absolute top-0 right-0 mt-2 w-56 overflow-hidden" 
-                                style={{ 
+                        {isMenuOpen && buttonRef.current && ReactDOM.createPortal(
+                            <div ref={menuRef}
+                                className="fixed w-56 overflow-hidden"
+                                style={{
+                                    top: `${buttonRef.current.getBoundingClientRect().bottom + 8}px`,
+                                    left: `${buttonRef.current.getBoundingClientRect().right - 224}px`,
                                     zIndex: 999999,
                                     opacity: 1,
                                     backgroundColor: '#ffffff',
@@ -167,9 +169,9 @@ const ScannedBatchCard: React.FC<{
                                     isolation: 'isolate'
                                 }}>
                                 <ul style={{ backgroundColor: '#ffffff' }}>
-                                    {batch.status === 'processed' && (
+                                    {batch.status === 'processed' && !localStorage.getItem('externalToken') && (
                                         <li>
-                                            <button onClick={handleDownload} 
+                                            <button onClick={handleDownload}
                                                 className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
                                                 style={{ color: '#374151', backgroundColor: 'transparent' }}
                                                 onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f3f4f6'}
@@ -190,7 +192,8 @@ const ScannedBatchCard: React.FC<{
                                         </button>
                                     </li>
                                 </ul>
-                            </div>
+                            </div>,
+                            document.body
                         )}
                     </div>
                 )}
@@ -556,8 +559,8 @@ const DocumentCard: React.FC<{
                     <div ref={menuRef}
                         className="fixed w-56 overflow-hidden"
                         style={{
-                            top: buttonRef.current.getBoundingClientRect().bottom + 8,
-                            left: buttonRef.current.getBoundingClientRect().right - 224, // 224px = w-56
+                            top: `${buttonRef.current.getBoundingClientRect().bottom + 8}px`,
+                            left: `${buttonRef.current.getBoundingClientRect().right - 224}px`,
                             zIndex: 999999,
                             opacity: 1,
                             backgroundColor: '#ffffff',
@@ -569,7 +572,7 @@ const DocumentCard: React.FC<{
                             isolation: 'isolate'
                         }}>
                         <ul style={{ backgroundColor: '#ffffff' }}>
-                            {(!doc.ocrStatus || doc.ocrStatus === 'succeeded') && (
+                            {(!doc.ocrStatus || doc.ocrStatus === 'succeeded') && !localStorage.getItem('externalToken') && (
                                 <li>
                                     <button onClick={handleDownload}
                                         className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors"
@@ -963,14 +966,16 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                                 </span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <button
-                                    onClick={handleBulkDownload}
-                                    disabled={selectedItems.size === 0}
-                                    className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-1.5 hover:scale-105 active:scale-95"
-                                >
-                                    <DownloadIcon />
-                                    ดาวน์โหลด
-                                </button>
+                                {!localStorage.getItem('externalToken') && (
+                                    <button
+                                        onClick={handleBulkDownload}
+                                        disabled={selectedItems.size === 0}
+                                        className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-1.5 hover:scale-105 active:scale-95"
+                                    >
+                                        <DownloadIcon />
+                                        ดาวน์โหลด
+                                    </button>
+                                )}
                                 <button
                                     onClick={handleBulkDelete}
                                     disabled={selectedItems.size === 0}
