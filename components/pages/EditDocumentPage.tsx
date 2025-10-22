@@ -2490,7 +2490,11 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       // Add fixed values for hidden fields
       transformedData.documentType = 'INV';
       transformedData.documentTypeCode = '380';
-      console.log('✅ Added fixed values: documentType=INV, documentTypeCode=380');
+
+      // Fix sellerTaxID to hardcoded value
+      transformedData.sellerTaxID = '0107557000101';
+
+      console.log('✅ Added fixed values: documentType=INV, documentTypeCode=380, sellerTaxID=0107557000101');
 
       console.log('📄 Transformed Data (with vrtSection as object):', JSON.stringify(transformedData, null, 2));
 
@@ -2533,16 +2537,23 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('⚠️ No project schema available for comparison');
       }
 
+      // Use jobId as token (instead of JWT token from OCR data)
+      const tokenFromJobId = jobId || null;
+
+      // Replace token field in transformedData with jobId
+      if (tokenFromJobId) {
+        transformedData.token = tokenFromJobId;
+        console.log('✅ Replaced token field with jobId:', tokenFromJobId.substring(0, 20) + '...');
+      } else {
+        console.warn('⚠️ No jobId available, token field will remain unchanged');
+      }
+
       // Convert data to base64
       console.log('\n=====================================');
       console.log('📦 JSON TO BASE64 CONVERSION');
       console.log('=====================================');
       console.log('📄 Final JSON before Base64 encoding:');
       console.log(JSON.stringify(transformedData, null, 2));
-
-      // Use jobId as token for ABB tracking (instead of token from OCR data)
-      const tokenFromJobId = jobId || null;
-      console.log('🔑 Using jobId as token:', tokenFromJobId ? tokenFromJobId.substring(0, 20) + '...' : 'NO TOKEN');
 
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
