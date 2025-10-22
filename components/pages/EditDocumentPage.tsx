@@ -2339,11 +2339,123 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('=====================================');
       console.log('🚀 START: handleSendToABB');
       console.log('=====================================');
-      console.log('📄 Original OCR Data:', JSON.stringify(extractedData, null, 2));
+      console.log('📄 Raw OCR Data:', JSON.stringify(extractedData, null, 2));
+
+      // Clean data to match schema format exactly
+      // Remove duplicate keys (Title Case, snake_case variations) and keep only camelCase schema keys
+      let transformedData = JSON.parse(JSON.stringify(extractedData)); // Deep clone
+
+      if (projectSchema) {
+        console.log('\n🧹 Cleaning data to match schema...');
+
+        // Get valid schema keys
+        let schemaProperties: any = null;
+        if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties) {
+          schemaProperties = projectSchema[0].items.properties;
+        } else if (projectSchema.items?.properties) {
+          schemaProperties = projectSchema.items.properties;
+        } else if (projectSchema.properties) {
+          schemaProperties = projectSchema.properties;
+        }
+
+        if (schemaProperties) {
+          const validKeys = Object.keys(schemaProperties);
+          console.log('📋 Valid schema keys:', validKeys);
+
+          // Filter data to keep only valid schema keys
+          const cleanedData: any = {};
+          for (const key of validKeys) {
+            if (key in transformedData) {
+              cleanedData[key] = transformedData[key];
+            }
+          }
+
+          // Also check for nested lineItems cleanup
+          if (cleanedData.lineItems && Array.isArray(cleanedData.lineItems)) {
+            const lineItemsSchema = schemaProperties.lineItems?.items?.properties;
+            if (lineItemsSchema) {
+              const validLineItemKeys = Object.keys(lineItemsSchema);
+              cleanedData.lineItems = cleanedData.lineItems.map((item: any) => {
+                const cleanedItem: any = {};
+                for (const key of validLineItemKeys) {
+                  if (key in item) {
+                    cleanedItem[key] = item[key];
+                  }
+                }
+                return cleanedItem;
+              });
+            }
+          }
+
+          // Fix array fields that are empty strings and create default structure
+          for (const [key, schemaDef] of Object.entries(schemaProperties)) {
+            const fieldSchema = schemaDef as any;
+
+            // Special handling for additionalDataForPDF - create structure with empty values
+            if (key === 'additionalDataForPDF' && (cleanedData[key] === '' || !cleanedData[key])) {
+              console.log(`🔧 Creating default structure for additionalDataForPDF`);
+
+              // Get the schema structure for array items
+              const itemsSchema = fieldSchema.items?.properties;
+              if (itemsSchema) {
+                const defaultItem: any = {};
+
+                // Create all required keys with empty values
+                for (const [itemKey, itemDef] of Object.entries(itemsSchema)) {
+                  const itemSchema = itemDef as any;
+
+                  // Determine default value based on type
+                  if (itemKey === 'cardList') {
+                    defaultItem[itemKey] = []; // Empty array for nested array
+                  } else if (itemSchema.type === 'array' || (Array.isArray(itemSchema.type) && itemSchema.type.includes('array'))) {
+                    defaultItem[itemKey] = [];
+                  } else if (itemSchema.type === 'string' || (Array.isArray(itemSchema.type) && itemSchema.type.includes('string'))) {
+                    defaultItem[itemKey] = '';
+                  } else if (itemSchema.type === 'number' || (Array.isArray(itemSchema.type) && itemSchema.type.includes('number'))) {
+                    defaultItem[itemKey] = null;
+                  } else {
+                    defaultItem[itemKey] = null;
+                  }
+                }
+
+                // Set fixed columnFooter
+                defaultItem.columnFooter = 'ABB-No|ABB-Issue-Date|DepositNote (Ex-VAT)|LessDepositNote (In-VAT)';
+
+                // Build valueFooter from actual data
+                const docID = cleanedData.docID || '';
+                const issuedDateTime = cleanedData.issuedDateTime || '';
+                const depositNote = '-'; // No data, set to "-"
+                const lessDepositNote = '-'; // No data, set to "-"
+
+                defaultItem.valueFooter = `${docID}|${issuedDateTime}|${depositNote}|${lessDepositNote}`;
+
+                console.log(`📋 Generated valueFooter: ${defaultItem.valueFooter}`);
+
+                cleanedData[key] = [defaultItem]; // Array with one default item
+                console.log(`✅ Created structure:`, JSON.stringify(cleanedData[key], null, 2));
+              } else {
+                cleanedData[key] = [];
+              }
+            }
+            // For other array fields, just convert empty string to empty array
+            else if (fieldSchema.type === 'array' && cleanedData[key] === '') {
+              console.log(`🔧 Converting empty string to array for field: ${key}`);
+              cleanedData[key] = [];
+            }
+            // If it's a union type that includes array (e.g., ["array", "null"])
+            else if (Array.isArray(fieldSchema.type) && fieldSchema.type.includes('array') && cleanedData[key] === '') {
+              console.log(`🔧 Converting empty string to array for field: ${key} (union type)`);
+              cleanedData[key] = [];
+            }
+          }
+
+          transformedData = cleanedData;
+          console.log('✅ Cleaned data:', JSON.stringify(transformedData, null, 2));
+          console.log('📊 Keys count: Before =', Object.keys(extractedData).length, ', After =', Object.keys(transformedData).length);
+        }
+      }
 
       // Transform vrtSection in lineItems to object format for ABB
-      const transformedData = JSON.parse(JSON.stringify(extractedData)); // Deep clone
-
       if (transformedData.lineItems && Array.isArray(transformedData.lineItems)) {
         transformedData.lineItems = transformedData.lineItems.map((item: any) => {
           // If vrtSection is a string, convert to object format
@@ -2381,13 +2493,62 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
       console.log('📄 Transformed Data (with vrtSection as object):', JSON.stringify(transformedData, null, 2));
 
+      // Log schema for comparison
+      console.log('\n=====================================');
+      console.log('📋 SCHEMA COMPARISON');
+      console.log('=====================================');
+      if (projectSchema) {
+        console.log('🔍 Project Schema:');
+        console.log(JSON.stringify(projectSchema, null, 2));
+
+        // Extract schema keys for comparison
+        let schemaKeys: string[] = [];
+        if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties) {
+          schemaKeys = Object.keys(projectSchema[0].items.properties);
+        } else if (projectSchema.items?.properties) {
+          schemaKeys = Object.keys(projectSchema.items.properties);
+        } else if (projectSchema.properties) {
+          schemaKeys = Object.keys(projectSchema.properties);
+        }
+
+        console.log('\n🔑 Schema Keys:', schemaKeys);
+        console.log('🔑 Data Keys:', Object.keys(transformedData));
+
+        // Check missing or extra keys
+        const missingKeys = schemaKeys.filter(key => !(key in transformedData));
+        const extraKeys = Object.keys(transformedData).filter(key => !schemaKeys.includes(key));
+
+        if (missingKeys.length > 0) {
+          console.log('⚠️ Missing keys in data (defined in schema):', missingKeys);
+        }
+        if (extraKeys.length > 0) {
+          console.log('ℹ️ Extra keys in data (not in schema):', extraKeys);
+        }
+
+        if (missingKeys.length === 0 && extraKeys.length === 0) {
+          console.log('✅ Data structure matches schema perfectly');
+        }
+      } else {
+        console.log('⚠️ No project schema available for comparison');
+      }
+
       // Convert data to base64
+      console.log('\n=====================================');
+      console.log('📦 JSON TO BASE64 CONVERSION');
+      console.log('=====================================');
+      console.log('📄 Final JSON before Base64 encoding:');
+      console.log(JSON.stringify(transformedData, null, 2));
+
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
-      console.log('📦 Base64 Conversion:');
-      console.log('  - Original size:', dataString.length, 'characters');
+
+      console.log('\n📊 Conversion Stats:');
+      console.log('  - Original JSON size:', dataString.length, 'characters');
       console.log('  - Base64 size:', base64Data.length, 'characters');
-      console.log('  - Base64 preview:', base64Data.substring(0, 100) + '...');
+      console.log('  - Compression ratio:', (base64Data.length / dataString.length * 100).toFixed(2) + '%');
+      console.log('\n📝 Base64 preview (first 200 chars):');
+      console.log(base64Data.substring(0, 200) + '...');
+      console.log('=====================================\n');
       
       // Authenticate with ABB API to get fresh token
       console.log('\n=====================================');
@@ -2843,17 +3004,44 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
       console.log('✅ Validation passed, starting save process...');
       setSaveStatus('saving');
-      
+
       try {
+          // Function to clean placeholder values before saving
+          const cleanPlaceholderValues = (data: any): any => {
+              if (Array.isArray(data)) {
+                  return data.map(item => cleanPlaceholderValues(item));
+              }
+
+              if (typeof data === 'object' && data !== null) {
+                  const cleaned: any = {};
+                  for (const [key, value] of Object.entries(data)) {
+                      // Replace "คลิกเพื่อเพิ่มข้อมูล" with empty string
+                      if (value === 'คลิกเพื่อเพิ่มข้อมูล') {
+                          cleaned[key] = '';
+                      } else if (typeof value === 'object') {
+                          cleaned[key] = cleanPlaceholderValues(value);
+                      } else {
+                          cleaned[key] = value;
+                      }
+                  }
+                  return cleaned;
+              }
+
+              return data;
+          };
+
           // Transform the scanned data back to the format expected by the API
           // Remove the 'id' field that was added for UI purposes
-          const dataToSave = scannedData.length === 1 
+          let dataToSave = scannedData.length === 1
               ? (() => {
                   const { id, ...rest } = scannedData[0];
                   return rest;
               })()
               : scannedData.map(({ id, ...rest }) => rest);
-          
+
+          // Clean placeholder values before saving
+          dataToSave = cleanPlaceholderValues(dataToSave);
+
           console.log('📝 Data to save (cleaned):', JSON.stringify(dataToSave, null, 2));
           
           // Save to backend
@@ -2867,7 +3055,61 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           // For external users, send data to ABB
           if (isExternalUser) {
               console.log('🌐 External user detected, initiating ABB submission...');
-              await handleSendToABB(dataToSave);
+
+              // Get OCR result directly from document instead of using edited scannedData
+              // This ensures we send the original OCR format that matches the schema
+              let ocrResultData = null;
+
+              try {
+                  console.log('📥 Fetching OCR result from document...');
+                  const ocrResponse = await apiService.getOcrResults(initialDocument.documentId);
+                  console.log('✅ OCR Result fetched (raw response):', ocrResponse);
+
+                  // Extract actual OCR data
+                  if (ocrResponse.data && ocrResponse.data.data !== undefined) {
+                      ocrResultData = ocrResponse.data.data;
+                  } else if (ocrResponse.data) {
+                      ocrResultData = ocrResponse.data;
+                  } else if (ocrResponse.extractedData) {
+                      ocrResultData = ocrResponse.extractedData;
+                  } else if (typeof ocrResponse === 'object' && !ocrResponse.success) {
+                      ocrResultData = ocrResponse;
+                  }
+
+                  console.log('\n📄 OCR Result Data (extracted):');
+                  console.log(JSON.stringify(ocrResultData, null, 2));
+
+                  // Verify schema structure
+                  if (projectSchema) {
+                      console.log('\n🔍 Schema Structure Analysis:');
+                      console.log('📋 Project Schema:', JSON.stringify(projectSchema, null, 2));
+
+                      // Check if lineItems should be an array
+                      let lineItemsSchema = null;
+                      if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties?.lineItems) {
+                          lineItemsSchema = projectSchema[0].items.properties.lineItems;
+                      } else if (projectSchema.items?.properties?.lineItems) {
+                          lineItemsSchema = projectSchema.items.properties.lineItems;
+                      } else if (projectSchema.properties?.lineItems) {
+                          lineItemsSchema = projectSchema.properties.lineItems;
+                      }
+
+                      if (lineItemsSchema) {
+                          console.log('📦 LineItems Schema:', JSON.stringify(lineItemsSchema, null, 2));
+                          console.log('📦 LineItems Type in Schema:', lineItemsSchema.type);
+                          console.log('📦 LineItems in Data:', Array.isArray(ocrResultData?.lineItems) ? 'Array' : typeof ocrResultData?.lineItems);
+
+                          if (lineItemsSchema.type === 'array' && !Array.isArray(ocrResultData?.lineItems)) {
+                              console.log('⚠️ WARNING: Schema expects lineItems to be Array, but data has:', typeof ocrResultData?.lineItems);
+                          }
+                      }
+                  }
+              } catch (error) {
+                  console.error('❌ Failed to fetch OCR result, falling back to edited data');
+                  ocrResultData = dataToSave;
+              }
+
+              await handleSendToABB(ocrResultData || dataToSave);
 
               // handleSendToABB already handles locking and redirect
               // No need to do anything else here
