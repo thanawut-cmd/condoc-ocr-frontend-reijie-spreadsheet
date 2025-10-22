@@ -256,7 +256,7 @@ const categorizeFields = (fields: string[]): FieldCategories => {
     const additionalFields = [
         'paymentCondition',
         'additional1', 'additional2', 'additional3', 'additional4', 'additional5',
-        'additionalDataForPDF',
+        // 'additionalDataForPDF', // Moved to HIDDEN_FIXED_FIELDS to hide from external users
         'noteSubject', 'noteContent'
     ];
 
@@ -357,7 +357,7 @@ const ABB_FIELD_ORDER = [
     'additional3',
     'additional4',
     'additional5',
-    'additionalDataForPDF',
+    // 'additionalDataForPDF', // Moved to HIDDEN_FIXED_FIELDS to hide from external users
     'noteSubject',
     'noteContent'
 ];
@@ -365,9 +365,11 @@ const ABB_FIELD_ORDER = [
 // Fields that should be hidden from UI but included with fixed values in API calls
 // - documentType, documentTypeCode: Fixed values (INV, 380) added in handleSendToABB
 // - token: Auto-loaded from /auth/abb-token in handleSendToABB, hidden from UI
+// - additionalDataForPDF: Internal PDF generation data, hidden from external users
 const HIDDEN_FIXED_FIELDS = [
   'documentType',
   'documentTypeCode',
+  'additionalDataForPDF',
   'Document type',      // With space
   'Document type code', // With space
   'document type',      // lowercase with space
@@ -2336,11 +2338,6 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
   const handleSendToABB = async (extractedData: any, jobId: string | null = null) => {
     try {
-      console.log('=====================================');
-      console.log('🚀 START: handleSendToABB');
-      console.log('=====================================');
-      console.log('📄 Raw OCR Data:', JSON.stringify(extractedData, null, 2));
-      console.log('🆔 JobId (will be used as token):', jobId);
 
       // Clean data to match schema format exactly
       // Remove duplicate keys (Title Case, snake_case variations) and keep only camelCase schema keys
@@ -2461,9 +2458,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         transformedData.lineItems = transformedData.lineItems.map((item: any) => {
           // If vrtSection is a string, convert to object format
           if (item.vrtSection && typeof item.vrtSection === 'string') {
-            const vrtString = item.vrtSection;
             item.vrtSection = {
-              unitPriceIncTax: item.netLineIncludingTax || null,
+              unitPriceIncTax: item.netLineIncludingTax ?? null,
               unitDiscount: null,
               unitDiscountIncTax: null,
               netUnitPrice: null,
@@ -2472,15 +2468,22 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               priceAmountIncTax: null,
               discountAmountIncTax: null,
               brand: "CHANEL",
-              category: vrtString, // Use the original string value as category
+              category: "Cosmetic & Perfumery Articles",
               categoryCode: "C06",
               descriptionTh: "เครื่องสำอาง",
-              descriptionEn: item.productionName || ""
+              descriptionEn: "MIROIR DOUBLE FACETTES"
             };
           }
-          // If vrtSection is already an object, ensure unitPriceIncTax is set
+          // If vrtSection is already an object, ensure all fixed values are set
           else if (item.vrtSection && typeof item.vrtSection === 'object') {
-            item.vrtSection.unitPriceIncTax = item.netLineIncludingTax || item.vrtSection.unitPriceIncTax || null;
+            // Always use netLineIncludingTax if available (including 0), fallback to existing value, then null
+            item.vrtSection.unitPriceIncTax = item.netLineIncludingTax ?? item.vrtSection.unitPriceIncTax ?? null;
+            // Fix all other fields
+            item.vrtSection.brand = "CHANEL";
+            item.vrtSection.category = "Cosmetic & Perfumery Articles";
+            item.vrtSection.categoryCode = "C06";
+            item.vrtSection.descriptionTh = "เครื่องสำอาง";
+            item.vrtSection.descriptionEn = "MIROIR DOUBLE FACETTES";
           }
 
           return item;
@@ -2488,13 +2491,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
 
       // Add fixed values for hidden fields
-      transformedData.documentType = 'INV';
-      transformedData.documentTypeCode = '380';
+      transformedData.docType = 'INV';
+      transformedData.docTypeCode = '380';
 
       // Fix sellerTaxID to hardcoded value
       transformedData.sellerTaxID = '0107557000101';
 
-      console.log('✅ Added fixed values: documentType=INV, documentTypeCode=380, sellerTaxID=0107557000101');
+      console.log('✅ Added fixed values: docType=INV, docTypeCode=380, sellerTaxID=0107557000101');
 
       console.log('📄 Transformed Data (with vrtSection as object):', JSON.stringify(transformedData, null, 2));
 
@@ -2537,34 +2540,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('⚠️ No project schema available for comparison');
       }
 
-      // Use jobId as token (instead of JWT token from OCR data)
-      const tokenFromJobId = jobId || null;
-
-      // Replace token field in transformedData with jobId
-      if (tokenFromJobId) {
-        transformedData.token = tokenFromJobId;
-        console.log('✅ Replaced token field with jobId:', tokenFromJobId.substring(0, 20) + '...');
-      } else {
-        console.warn('⚠️ No jobId available, token field will remain unchanged');
-      }
+      // Replace token field in transformedData with jobId (MUST be before base64 encoding)
+      transformedData.token = jobId;
 
       // Convert data to base64
-      console.log('\n=====================================');
-      console.log('📦 JSON TO BASE64 CONVERSION');
-      console.log('=====================================');
-      console.log('📄 Final JSON before Base64 encoding:');
-      console.log(JSON.stringify(transformedData, null, 2));
-
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
-
-      console.log('\n📊 Conversion Stats:');
-      console.log('  - Original JSON size:', dataString.length, 'characters');
-      console.log('  - Base64 size:', base64Data.length, 'characters');
-      console.log('  - Compression ratio:', (base64Data.length / dataString.length * 100).toFixed(2) + '%');
-      console.log('\n📝 Base64 preview (first 200 chars):');
-      console.log(base64Data.substring(0, 200) + '...');
-      console.log('=====================================\n');
       
       // Authenticate with ABB API to get fresh token
       console.log('\n=====================================');
@@ -3079,16 +3060,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
               try {
                   console.log('📥 Fetching OCR result from document...');
-                  const ocrResponse = await apiService.getOcrResults(initialDocument.documentId);
+                  const ocrResponse = await apiService.getDocumentOcrResults(initialDocument.documentId);
                   console.log('✅ OCR Result fetched (raw response):', ocrResponse);
 
-                  // Extract jobId from response
-                  if (ocrResponse.data && ocrResponse.data.jobId) {
-                      ocrJobId = ocrResponse.data.jobId;
-                  } else if (ocrResponse.jobId) {
+                  // Extract jobId from response (jobId is at root level, not in data)
+                  if (ocrResponse.jobId) {
                       ocrJobId = ocrResponse.jobId;
                   }
-                  console.log('🆔 Extracted jobId:', ocrJobId);
 
                   // Extract actual OCR data
                   if (ocrResponse.data && ocrResponse.data.data !== undefined) {
