@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import ReactDOM from 'react-dom';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { TrashIcon } from '../icons/TrashIcon';
@@ -16,6 +17,237 @@ import { apiService } from '../../lib/api';
 import AppFooter from '../AppFooter';
 
 type EnrichedDocument = AppEnrichedDocument;
+
+// Responsive Confirmation Component
+interface ConfirmAnchorProps {
+  anchorEl: HTMLElement | null;
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}
+
+const ConfirmAnchor: React.FC<ConfirmAnchorProps> = ({ anchorEl, open, onClose, onConfirm }) => {
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Lock scroll when modal is open (including parent window if in iframe)
+  useEffect(() => {
+    if (open) {
+      // Prevent body scroll in current window
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+
+      // If inside iframe, notify parent window to lock scroll
+      if (window.self !== window.top) {
+        try {
+          window.parent.postMessage({ type: 'LOCK_SCROLL' }, '*');
+        } catch (e) {
+          console.warn('Could not send scroll lock message to parent:', e);
+        }
+      }
+
+      return () => {
+        // Restore scroll when modal closes
+        document.body.style.overflow = originalOverflow;
+
+        // If inside iframe, notify parent window to unlock scroll
+        if (window.self !== window.top) {
+          try {
+            window.parent.postMessage({ type: 'UNLOCK_SCROLL' }, '*');
+          } catch (e) {
+            console.warn('Could not send scroll unlock message to parent:', e);
+          }
+        }
+      };
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !anchorEl || isMobile) return;
+
+    const updatePosition = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      const modalW = 360;
+      const modalH = 220; // Approximate height
+      const gap = 8;
+      const pad = 12;
+
+      // Try to place below the button
+      let top = rect.bottom + gap;
+      let left = rect.left + rect.width / 2 - modalW / 2;
+
+      // Flip to above if not enough space below
+      if (top + modalH > window.innerHeight - pad) {
+        top = rect.top - gap - modalH;
+        // If still not enough space above, clamp to top
+        if (top < pad) {
+          top = pad;
+        }
+      }
+
+      // Clamp horizontal position
+      left = Math.max(pad, Math.min(window.innerWidth - modalW - pad, left));
+
+      setPosition({ top, left });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, anchorEl, isMobile]);
+
+  if (!open) return null;
+
+  // Mobile: Bottom Sheet
+  if (isMobile) {
+    return ReactDOM.createPortal(
+      <>
+        {/* Backdrop */}
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 transition-opacity"
+          onClick={onClose}
+        />
+
+        {/* Bottom Sheet */}
+        <div
+          className="fixed bottom-0 left-0 right-0 bg-white rounded-t-3xl shadow-2xl z-50 transform transition-transform duration-300 ease-out"
+          style={{ maxHeight: '90vh' }}
+        >
+          {/* Handle bar */}
+          <div className="flex justify-center pt-3 pb-2">
+            <div className="w-12 h-1 bg-gray-300 rounded-full" />
+          </div>
+
+          {/* Content */}
+          <div className="px-6 pb-6">
+            {/* Header */}
+            <div className="flex items-center gap-3 mb-4 mt-2">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-gray-900">ยืนยันการส่งข้อมูล</h3>
+            </div>
+
+            {/* Message */}
+            <p className="text-gray-700 text-base leading-relaxed mb-3">
+              คุณต้องการบันทึกและส่งข้อมูลไปยัง ABB ใช่หรือไม่?
+            </p>
+
+            {/* Warning */}
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-6">
+              <p className="text-sm text-yellow-800">
+                <span className="font-semibold">⚠️ คำเตือน:</span> เมื่อส่งข้อมูลแล้ว เอกสารจะถูกล็อคและไม่สามารถแก้ไขได้อีก
+              </p>
+            </div>
+
+            {/* Buttons */}
+            <div className="flex flex-col gap-3">
+              <button
+                onClick={onConfirm}
+                className="w-full px-4 py-3 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors font-medium text-base flex items-center justify-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                ยืนยันการส่ง
+              </button>
+              <button
+                onClick={onClose}
+                className="w-full px-4 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium text-base"
+              >
+                ยกเลิก
+              </button>
+            </div>
+          </div>
+        </div>
+      </>,
+      document.body
+    );
+  }
+
+  // Desktop: Anchored Popover
+  return ReactDOM.createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black bg-opacity-30 z-50"
+        onClick={onClose}
+      />
+
+      {/* Popover */}
+      <div
+        className="fixed z-50 bg-white rounded-xl shadow-2xl"
+        style={{
+          top: position?.top ?? 0,
+          left: position?.left ?? 0,
+          width: 360,
+          maxWidth: 'calc(100vw - 24px)',
+        }}
+      >
+        <div className="p-5">
+          {/* Header */}
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+              <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">ยืนยันการส่งข้อมูล</h3>
+          </div>
+
+          {/* Message */}
+          <p className="text-gray-700 text-sm leading-relaxed mb-3">
+            คุณต้องการบันทึกและส่งข้อมูลไปยัง ABB ใช่หรือไม่?
+          </p>
+
+          {/* Warning */}
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2.5 mb-4">
+            <p className="text-xs text-yellow-800">
+              <span className="font-semibold">⚠️ คำเตือน:</span> เมื่อส่งข้อมูลแล้ว เอกสารจะถูกล็อคและไม่สามารถแก้ไขได้อีก
+            </p>
+          </div>
+
+          {/* Buttons */}
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              className="flex-1 px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium text-sm"
+            >
+              ยกเลิก
+            </button>
+            <button
+              onClick={onConfirm}
+              className="flex-1 px-3 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors font-medium text-sm flex items-center justify-center gap-1.5"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              ยืนยันการส่ง
+            </button>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
 
 interface EditDocumentPageProps {
   document: EnrichedDocument;
@@ -2016,6 +2248,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [projectSchema, setProjectSchema] = useState<any>(null);
   const [validationErrors, setValidationErrors] = useState<Set<string>>(new Set());
   const [abbToken, setAbbToken] = useState<string | null>(null);
+  const [abbConfirmAnchor, setAbbConfirmAnchor] = useState<HTMLElement | null>(null);
+
+  // Check if document was already submitted to ABB
+  React.useEffect(() => {
+    const abbSubmittedAt = (initialDocument as any).abbSubmittedAt;
+    if (abbSubmittedAt) {
+      console.log('📋 Document was already submitted to ABB at:', abbSubmittedAt);
+      console.log('🔒 Locking document (read-only mode)');
+      setIsDocumentLocked(true);
+      setHasSuccessfulSend(true);
+    }
+  }, [initialDocument]);
+
   // Debug user object
   // Check if user logged in via external token (not just sellerId existence)
   const hasExternalToken = !!localStorage.getItem('externalToken');
@@ -2986,7 +3231,21 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('\n📥 FULL RESPONSE DATA:');
         console.log(JSON.stringify(trackingResponse, null, 2));
         console.log('═══════════════════════════════════════════════════════════════\n\n');
-        
+
+        // Update document ABB status in database
+        console.log('💾 Updating document ABB status in database...');
+        try {
+          await apiService.updateDocumentABBStatus(
+            initialDocument.projectId,
+            initialDocument.documentId,
+            firstDocument.trackingId
+          );
+          console.log('✅ Document ABB status updated successfully');
+        } catch (updateError) {
+          console.error('❌ Failed to update document ABB status:', updateError);
+          // Don't block the user flow, just log the error
+        }
+
         // Lock document after successful tracking
         console.log('🔒 Locking document after successful ABB submission');
         setHasSuccessfulSend(true);
@@ -3100,18 +3359,25 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('  - Doc Code:', docCode);
       console.log('  - Server Key:', serverKey ? 'SET' : 'NOT SET');
       console.log('  - User Seller ID:', user.sellerId);
-      
+
       // Check if external user already sent successfully (just show alert, don't block)
       if (isExternalUser && hasSuccessfulSend) {
           console.log('⚠️ Document already sent, blocking duplicate submission');
           alert('ข้อมูลถูกส่งไปแล้ว ไม่สามารถส่งซ้ำได้');
           return;
       }
-      
+
       // Validation for external users
       if (isExternalUser && (!docCode.trim() || !serverKey.trim())) {
           console.log('⚠️ Missing required fields for external user');
           alert('กรุณากรอก Doc Code และ Server Key ให้ครบถ้วน');
+          return;
+      }
+
+      // For external users, proceed to confirmation (will be triggered from button)
+      // This function is now only for non-external users
+      if (isExternalUser) {
+          console.log('⚠️ This path should not be reached for external users');
           return;
       }
 
@@ -3365,6 +3631,244 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
   };
 
+  // Handler for confirming ABB submission (after modal confirmation)
+  const handleConfirmABBSubmission = async () => {
+      console.log('\n✅ ============ ABB SUBMISSION CONFIRMED ============');
+
+      // Close the modal
+      setShowABBConfirmModal(false);
+
+      // Validate required fields from schema
+      // Get required fields from schema (support different schema structures)
+      let requiredFields: string[] = [];
+      console.log('📋 Project Schema:', projectSchema);
+
+      if (projectSchema) {
+          // Try different schema structures
+          if (Array.isArray(projectSchema) && projectSchema[0]?.items && Array.isArray(projectSchema[0].items.required)) {
+              requiredFields = projectSchema[0].items.required;
+              console.log('✓ Found required fields in projectSchema[0].items.required');
+          } else if (projectSchema.items && Array.isArray(projectSchema.items.required)) {
+              requiredFields = projectSchema.items.required;
+              console.log('✓ Found required fields in projectSchema.items.required');
+          } else if (Array.isArray(projectSchema) && projectSchema[0] && Array.isArray(projectSchema[0].required)) {
+              requiredFields = projectSchema[0].required;
+              console.log('✓ Found required fields in projectSchema[0].required');
+          } else if (Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required');
+          } else if (projectSchema.type === 'object' && Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required (object type)');
+          } else {
+              console.log('⚠️ Could not find required fields in schema structure');
+              console.log('Schema keys:', Object.keys(projectSchema));
+          }
+      } else {
+          console.log('⚠️ No project schema available');
+      }
+
+      console.log('📝 Required Fields:', requiredFields);
+
+      if (requiredFields.length > 0) {
+          const missingFields = [];
+          const missingFieldsSet = new Set<string>();
+          const dataToCheck = scannedData[0] || {};
+
+          console.log('🔍 Checking required fields...');
+          console.log('Data to check:', dataToCheck);
+
+          // Filter out hidden fields (token, documentType, etc.) from validation
+          // These fields are auto-filled or have fixed values
+          const fieldsToValidate = requiredFields.filter(field => {
+              const shouldHide = shouldHideField(field);
+              if (shouldHide) {
+                  console.log(`  - Field "${field}": SKIPPED (hidden field, auto-filled)`);
+              }
+              return !shouldHide;
+          });
+
+          console.log('📋 Fields to validate (after filtering hidden fields):', fieldsToValidate);
+
+          for (const requiredField of fieldsToValidate) {
+              const value = dataToCheck[requiredField];
+
+              console.log(`  - Field "${requiredField}":`, value, `(type: ${typeof value})`);
+
+              // Check if field is missing or empty
+              if (value === undefined || value === null || value === '') {
+                  console.log(`    ❌ Missing or empty`);
+                  missingFields.push(requiredField);
+                  missingFieldsSet.add(requiredField);
+              } else {
+                  console.log(`    ✓ Has value`);
+              }
+          }
+
+          console.log('📊 Validation Result:');
+          console.log('  - Missing fields:', missingFields);
+
+          if (missingFields.length > 0) {
+              console.log('⚠️ Validation failed - showing alert');
+
+              // Update validation errors state to highlight fields
+              setValidationErrors(missingFieldsSet);
+
+              // Get field labels for better readability
+              const missingFieldLabels = missingFields.map(field => getFieldLabel(field, projectSchema));
+
+              console.log('  - Field labels:', missingFieldLabels);
+
+              // Show alert with field labels
+              alert(`กรุณากรอกข้อมูลให้ครบถ้วน:\n\nฟิลด์ที่จำเป็นต้องกรอก:\n${missingFieldLabels.map((label, idx) => `• ${label}`).join('\n')}`);
+
+              // Scroll to first error field
+              const firstErrorField = document.querySelector(`[data-field-name="${missingFields[0]}"]`);
+              if (firstErrorField) {
+                  console.log('  - Scrolling to first error field');
+                  firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } else {
+                  console.log('  - Could not find first error field element');
+              }
+
+              return;
+          } else {
+              console.log('✓ All required fields are filled');
+              // Clear validation errors if all fields are filled
+              setValidationErrors(new Set());
+          }
+      } else {
+          console.log('ℹ️ No required fields to validate');
+      }
+
+      console.log('✅ Validation passed, starting save process...');
+      setSaveStatus('saving');
+
+      try {
+          // Function to clean placeholder values before saving
+          const cleanPlaceholderValues = (data: any): any => {
+              if (Array.isArray(data)) {
+                  return data.map(item => cleanPlaceholderValues(item));
+              }
+
+              if (typeof data === 'object' && data !== null) {
+                  const cleaned: any = {};
+                  for (const [key, value] of Object.entries(data)) {
+                      // Replace "คลิกเพื่อเพิ่มข้อมูล" with empty string
+                      if (value === 'คลิกเพื่อเพิ่มข้อมูล') {
+                          cleaned[key] = '';
+                      } else if (typeof value === 'object') {
+                          cleaned[key] = cleanPlaceholderValues(value);
+                      } else {
+                          cleaned[key] = value;
+                      }
+                  }
+                  return cleaned;
+              }
+
+              return data;
+          };
+
+          // Transform the scanned data back to the format expected by the API
+          // Remove the 'id' field that was added for UI purposes
+          let dataToSave = scannedData.length === 1
+              ? (() => {
+                  const { id, ...rest } = scannedData[0];
+                  return rest;
+              })()
+              : scannedData.map(({ id, ...rest }) => rest);
+
+          // Clean placeholder values before saving
+          dataToSave = cleanPlaceholderValues(dataToSave);
+
+          console.log('📝 Data to save (cleaned):', JSON.stringify(dataToSave, null, 2));
+
+          // Save to backend
+          console.log('💾 Saving OCR results to backend...');
+          if (!initialDocument.documentId) {
+            throw new Error('ไม่พบรหัสเอกสารสำหรับบันทึก');
+          }
+          await apiService.updateDocumentOcrResults(initialDocument.documentId, dataToSave);
+          console.log('✅ OCR results saved successfully');
+
+          // Send data to ABB
+          console.log('🌐 Initiating ABB submission...');
+
+          // Get OCR result directly from document instead of using edited scannedData
+          // This ensures we send the original OCR format that matches the schema
+          let ocrResultData = null;
+          let ocrJobId = null;
+
+          try {
+              console.log('📥 Fetching OCR result from document...');
+              const ocrResponse = await apiService.getDocumentOcrResults(initialDocument.documentId);
+              console.log('✅ OCR Result fetched (raw response):', ocrResponse);
+
+              // Extract jobId from response (jobId is at root level, not in data)
+              if (ocrResponse.jobId) {
+                  ocrJobId = ocrResponse.jobId;
+              }
+
+              // Extract actual OCR data
+              if (ocrResponse.data && ocrResponse.data.data !== undefined) {
+                  ocrResultData = ocrResponse.data.data;
+              } else if (ocrResponse.data) {
+                  ocrResultData = ocrResponse.data;
+              } else if (ocrResponse.extractedData) {
+                  ocrResultData = ocrResponse.extractedData;
+              } else if (typeof ocrResponse === 'object' && !ocrResponse.success) {
+                  ocrResultData = ocrResponse;
+              }
+
+              console.log('\n📄 OCR Result Data (extracted):');
+              console.log(JSON.stringify(ocrResultData, null, 2));
+
+              // Verify schema structure
+              if (projectSchema) {
+                  console.log('\n🔍 Schema Structure Analysis:');
+                  console.log('📋 Project Schema:', JSON.stringify(projectSchema, null, 2));
+
+                  // Check if lineItems should be an array
+                  let lineItemsSchema = null;
+                  if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties?.lineItems) {
+                      lineItemsSchema = projectSchema[0].items.properties.lineItems;
+                  } else if (projectSchema.items?.properties?.lineItems) {
+                      lineItemsSchema = projectSchema.items.properties.lineItems;
+                  } else if (projectSchema.properties?.lineItems) {
+                      lineItemsSchema = projectSchema.properties.lineItems;
+                  }
+
+                  if (lineItemsSchema) {
+                      console.log('📦 LineItems Schema:', JSON.stringify(lineItemsSchema, null, 2));
+                      console.log('📦 LineItems Type in Schema:', lineItemsSchema.type);
+                      console.log('📦 LineItems in Data:', Array.isArray(ocrResultData?.lineItems) ? 'Array' : typeof ocrResultData?.lineItems);
+
+                      if (lineItemsSchema.type === 'array' && !Array.isArray(ocrResultData?.lineItems)) {
+                          console.log('⚠️ WARNING: Schema expects lineItems to be Array, but data has:', typeof ocrResultData?.lineItems);
+                      }
+                  }
+              }
+          } catch (error) {
+              console.error('❌ Failed to fetch OCR result, falling back to edited data');
+              ocrResultData = dataToSave;
+          }
+
+          await handleSendToABB(ocrResultData || dataToSave, ocrJobId);
+
+          // handleSendToABB already handles locking and redirect
+          // No need to do anything else here
+      } catch (error) {
+          console.error('Failed to save OCR results:', error);
+          setSaveStatus('idle');
+
+          // Reset hasSuccessfulSend to allow retry
+          setHasSuccessfulSend(false);
+
+          alert('ไม่สามารถส่งข้อมูลได้ กรุณาลองใหม่อีกครั้ง');
+          // Don't redirect on failure, let user retry
+      }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
       <MainHeader
@@ -3429,6 +3933,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </div>
           </div>
 
+          {/* ABB Submitted Badge */}
+          {isDocumentLocked && (initialDocument as any).abbSubmittedAt && (
+            <div className="bg-green-50 border border-green-200 p-3 rounded-lg mb-3 flex items-center gap-2">
+              <span className="text-green-600 font-semibold">✅ ส่ง ABB เรียบร้อยแล้ว</span>
+              <span className="text-green-500 text-sm">
+                ({new Date((initialDocument as any).abbSubmittedAt).toLocaleString('th-TH')})
+              </span>
+            </div>
+          )}
+
           {/* Section 2: AI Result (no title, no copy button) */}
           <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 mb-3">
             <ScannedDataForm
@@ -3474,7 +3988,15 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </button>
           )}
           <button
-            onClick={handleSave}
+            onClick={(e) => {
+              if (isExternalUser) {
+                // For external users, show anchored confirmation
+                setAbbConfirmAnchor(e.currentTarget);
+              } else {
+                // For regular users, save directly
+                handleSave();
+              }
+            }}
             disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked}
             className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
           >
@@ -3494,6 +4016,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         </div>
       </footer>
       <AppFooter />
+
+      {/* ABB Confirmation - Responsive (Bottom Sheet on Mobile, Anchored Popover on Desktop) */}
+      <ConfirmAnchor
+        anchorEl={abbConfirmAnchor}
+        open={!!abbConfirmAnchor}
+        onClose={() => setAbbConfirmAnchor(null)}
+        onConfirm={() => {
+          setAbbConfirmAnchor(null);
+          handleConfirmABBSubmission();
+        }}
+      />
     </div>
   );
 };

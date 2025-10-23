@@ -419,6 +419,13 @@ class ApiService {
     return response.data;
   }
 
+  async updateDocumentABBStatus(projectId: string, documentId: string, abbTrackingId: string): Promise<any> {
+    const response = await this.client.patch(`/projects/${projectId}/documents/${documentId}/abb-status`, {
+      abbTrackingId
+    });
+    return response.data;
+  }
+
   async bulkDeleteDocuments(projectId: string, documentIds: string[]): Promise<any> {
     const response = await this.client.post(`/projects/${projectId}/documents/bulk-delete`, {
       documentIds
