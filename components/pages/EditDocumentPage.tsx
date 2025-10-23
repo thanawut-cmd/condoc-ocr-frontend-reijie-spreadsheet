@@ -2336,6 +2336,72 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     return String(data);
   };
 
+  // Helper function to convert value to match schema type
+  const convertToSchemaType = (value: any, schemaDef: any, fieldName?: string): any => {
+    // If value is null or undefined, keep as is
+    if (value === null || value === undefined) {
+      return value;
+    }
+
+    // Special cleanup for vatType field - remove % symbol
+    if (fieldName === 'vatType' && typeof value === 'string') {
+      value = value.replace(/%/g, '').trim();
+    }
+
+    // Get schema type (can be array like ["string", "null"] or single string)
+    const schemaTypes = Array.isArray(schemaDef.type) ? schemaDef.type : [schemaDef.type];
+
+    // If null is allowed and value is empty string, convert to null
+    if (schemaTypes.includes('null') && value === '') {
+      return null;
+    }
+
+    // Convert based on primary type (first non-null type)
+    const primaryType = schemaTypes.find((t: string) => t !== 'null');
+
+    switch (primaryType) {
+      case 'number':
+      case 'integer':
+        // If already a number, return as is
+        if (typeof value === 'number') return value;
+        // If empty string, return null
+        if (value === '' || value === null || value === undefined) return null;
+        // Parse number
+        const num = Number(value);
+        return isNaN(num) ? null : num;
+
+      case 'boolean':
+        // If already boolean, return as is
+        if (typeof value === 'boolean') return value;
+        // Convert string to boolean
+        if (value === 'true' || value === '1' || value === 1) return true;
+        if (value === 'false' || value === '0' || value === 0) return false;
+        return null;
+
+      case 'string':
+        // Convert to string
+        return String(value);
+
+      case 'array':
+        // If already array, return as is
+        if (Array.isArray(value)) return value;
+        // If empty string, return empty array
+        if (value === '') return [];
+        // Otherwise wrap in array
+        return [value];
+
+      case 'object':
+        // If already object, return as is
+        if (typeof value === 'object' && value !== null) return value;
+        // Otherwise return null
+        return null;
+
+      default:
+        // Unknown type, return as is
+        return value;
+    }
+  };
+
   const handleSendToABB = async (extractedData: any, jobId: string | null = null) => {
     try {
 
@@ -2543,6 +2609,72 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       // Replace token field in transformedData with jobId (MUST be before base64 encoding)
       transformedData.token = jobId;
 
+      // Convert types to match schema before encoding
+      if (projectSchema) {
+        let schemaProperties: any = null;
+        if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties) {
+          schemaProperties = projectSchema[0].items.properties;
+        } else if (projectSchema.items?.properties) {
+          schemaProperties = projectSchema.items.properties;
+        } else if (projectSchema.properties) {
+          schemaProperties = projectSchema.properties;
+        }
+
+        if (schemaProperties) {
+          console.log('🔄 Converting types to match schema...');
+
+          // Convert top-level fields
+          for (const [key, value] of Object.entries(transformedData)) {
+            if (key === 'lineItems' || key === 'additionalDataForPDF') continue; // Handle separately
+
+            const schemaDef = schemaProperties[key] as any;
+            if (schemaDef) {
+              transformedData[key] = convertToSchemaType(value, schemaDef, key);
+            }
+          }
+
+          // Convert lineItems array
+          if (transformedData.lineItems && Array.isArray(transformedData.lineItems)) {
+            const lineItemsSchema = schemaProperties.lineItems?.items?.properties;
+            if (lineItemsSchema) {
+              transformedData.lineItems = transformedData.lineItems.map((item: any) => {
+                const convertedItem: any = {};
+                for (const [key, value] of Object.entries(item)) {
+                  const itemSchemaDef = lineItemsSchema[key] as any;
+                  if (itemSchemaDef) {
+                    // Handle nested vrtSection
+                    if (key === 'vrtSection' && typeof value === 'object' && value !== null) {
+                      const vrtSchema = itemSchemaDef.properties;
+                      if (vrtSchema) {
+                        const convertedVrt: any = {};
+                        for (const [vrtKey, vrtValue] of Object.entries(value)) {
+                          const vrtSchemaDef = vrtSchema[vrtKey] as any;
+                          if (vrtSchemaDef) {
+                            convertedVrt[vrtKey] = convertToSchemaType(vrtValue, vrtSchemaDef, vrtKey);
+                          } else {
+                            convertedVrt[vrtKey] = vrtValue;
+                          }
+                        }
+                        convertedItem[key] = convertedVrt;
+                      } else {
+                        convertedItem[key] = value;
+                      }
+                    } else {
+                      convertedItem[key] = convertToSchemaType(value, itemSchemaDef, key);
+                    }
+                  } else {
+                    convertedItem[key] = value;
+                  }
+                }
+                return convertedItem;
+              });
+            }
+          }
+
+          console.log('✅ Types converted to match schema');
+        }
+      }
+
       // Convert data to base64
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
@@ -2666,7 +2798,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
       
       console.log('✅ Upload successful, proceeding to status check...');
-      
+
       // Extract docID from upload response
       let uploadedDocID = '';
       if (response && response.response && response.response.data) {
@@ -2676,7 +2808,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         uploadedDocID = response.response.docID;
         console.log('📋 Extracted docID from upload response:', uploadedDocID);
       }
-      
+
+      // Wait 2 seconds before checking ABB status
+      console.log('\n⏳ Waiting 2 seconds before checking ABB status...');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      console.log('✅ Wait complete, proceeding to check status');
+
       // Step 3: Check ABB Status
       console.log('\n=====================================');
       console.log('🔍 STEP 3: Check ABB Status');
@@ -2703,39 +2840,100 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       };
       console.log('\n📦 Status Check Payload:');
       console.log(JSON.stringify(statusPayload, null, 2));
-      
+
       let statusResponse;
-      try {
-        statusResponse = await apiService.checkABBStatus(statusPayload);
-        
-        console.log('📥 Status Check Response:');
-        console.log('  - Has Tracking ID:', statusResponse && statusResponse.trackingId ? 'YES' : 'NO');
-        console.log('  - Full Response:', statusResponse);
-      } catch (statusError: any) {
-        console.log('\n=====================================');
-        console.log('⚠️ ABB Status Check Failed!');
-        console.log('=====================================');
-        
-        if (statusError.response?.data?.code === '404') {
-          console.log('📝 Document not found in ABB system');
-          alert('ไม่พบเอกสารในระบบ ABB\n\nกรุณาตรวจสอบเลขที่เอกสารและวันที่ให้ถูกต้อง');
-        } else {
-          console.log('📝 Status check error:', statusError.response?.data?.message || statusError.message);
-          alert(`ไม่สามารถตรวจสอบสถานะเอกสารได้\n\n${statusError.response?.data?.message || statusError.message}`);
+      const MAX_RETRIES = 3;
+      const RETRY_DELAY = 3000; // 3 seconds between retries
+
+      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          console.log(`\n🔄 Status Check Attempt ${attempt}/${MAX_RETRIES}`);
+          statusResponse = await apiService.checkABBStatus(statusPayload);
+
+          console.log('📥 Status Check Response:');
+          console.log('  - Raw Response:', JSON.stringify(statusResponse, null, 2));
+          console.log('  - Has data:', !!statusResponse?.data);
+          console.log('  - Has documents:', !!statusResponse?.data?.documents);
+          console.log('  - Documents length:', statusResponse?.data?.documents?.length || 0);
+          console.log('  - Has Tracking ID:', statusResponse && statusResponse.trackingId ? 'YES' : 'NO');
+
+          // Success - break out of retry loop
+          console.log('✅ Status check successful');
+          break;
+
+        } catch (statusError: any) {
+          const is404 = statusError.response?.status === 404 || statusError.response?.data?.code === '404';
+
+          console.log('\n=====================================');
+          console.log(`⚠️ ABB Status Check Failed (Attempt ${attempt}/${MAX_RETRIES})`);
+          console.log('=====================================');
+          console.log('Error status:', statusError.response?.status);
+          console.log('Error code:', statusError.response?.data?.code);
+
+          if (is404 && attempt < MAX_RETRIES) {
+            console.log('📝 Document not found (404) - Will retry...');
+            console.log(`⏳ Waiting ${RETRY_DELAY / 1000} seconds before retry ${attempt + 1}...`);
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+            continue; // Try again
+          } else if (is404 && attempt === MAX_RETRIES) {
+            console.log('📝 Document not found after all retries');
+            alert('ไม่พบเอกสารในระบบ ABB หลังจากลองหลายครั้ง\n\nกรุณาตรวจสอบเลขที่เอกสารและวันที่ให้ถูกต้อง');
+            console.log('🛑 Stopping process due to status check failure');
+            return;
+          } else {
+            console.log('📝 Status check error:', statusError.response?.data?.message || statusError.message);
+            alert(`ไม่สามารถตรวจสอบสถานะเอกสารได้\n\n${statusError.response?.data?.message || statusError.message}`);
+            console.log('🛑 Stopping process due to status check failure');
+            return;
+          }
         }
-        
-        console.log('🛑 Stopping process due to status check failure');
-        return;
       }
       
       // Step 4: Add ABB Tracking
-      if (statusResponse && statusResponse.data && statusResponse.data.documents && statusResponse.data.documents.length > 0) {
-        console.log('\n=====================================');
-        console.log('📝 STEP 4: Add ABB Tracking');
-        console.log('=====================================');
-        
-        // Get the first document's trackingId
-        const firstDocument = statusResponse.data.documents[0];
+      console.log('\n=====================================');
+      console.log('📝 STEP 4: Add ABB Tracking - Checking Response');
+      console.log('=====================================');
+      console.log('Full statusResponse structure:', JSON.stringify(statusResponse, null, 2));
+
+      // Check multiple possible response structures
+      const hasDocuments = (
+        (statusResponse?.data?.documents && statusResponse.data.documents.length > 0) ||
+        (statusResponse?.documents && statusResponse.documents.length > 0) ||
+        (Array.isArray(statusResponse?.data) && statusResponse.data.length > 0) ||
+        (statusResponse?.data?.trackingId) || // Sometimes response has trackingId directly
+        (statusResponse?.trackingId) // Or at root level
+      );
+
+      console.log('Condition check - hasDocuments:', hasDocuments);
+
+      if (hasDocuments) {
+        console.log('✅ Condition passed - Proceeding with ABB Tracking');
+
+        // Get the first document's trackingId from various possible structures
+        let firstDocument;
+        if (statusResponse?.data?.documents && statusResponse.data.documents.length > 0) {
+          firstDocument = statusResponse.data.documents[0];
+          console.log('📋 Found documents in: statusResponse.data.documents');
+        } else if (statusResponse?.documents && statusResponse.documents.length > 0) {
+          firstDocument = statusResponse.documents[0];
+          console.log('📋 Found documents in: statusResponse.documents');
+        } else if (Array.isArray(statusResponse?.data) && statusResponse.data.length > 0) {
+          firstDocument = statusResponse.data[0];
+          console.log('📋 Found documents in: statusResponse.data (array)');
+        } else if (statusResponse?.data?.trackingId) {
+          firstDocument = statusResponse.data;
+          console.log('📋 Using statusResponse.data directly (has trackingId)');
+        } else if (statusResponse?.trackingId) {
+          firstDocument = statusResponse;
+          console.log('📋 Using statusResponse directly (has trackingId)');
+        }
+
+        if (!firstDocument) {
+          console.error('❌ Could not extract document data from response');
+          console.log('Skipping ABB Tracking step');
+          return;
+        }
+
         console.log('📄 Using first document from response:');
         console.log('  - Tracking ID:', firstDocument.trackingId);
         console.log('  - Document Number:', firstDocument.documentNumber);
@@ -2747,10 +2945,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
 
         // Use jobId as token for ABB tracking (instead of token from OCR data)
-        const trackingToken = tokenFromJobId || localStorage.getItem('externalToken');
+        const trackingToken = jobId || localStorage.getItem('externalToken');
+
+        console.log('🔑 Token Debug:');
+        console.log('  - jobId parameter:', jobId);
+        console.log('  - externalToken from localStorage:', localStorage.getItem('externalToken') ? 'YES' : 'NO');
+        console.log('  - Final trackingToken:', trackingToken || 'NONE');
 
         if (!trackingToken) {
-          throw new Error('JobId/Token not found. Please check OCR results.');
+          console.error('❌ ERROR: No trackingToken available!');
+          console.error('   jobId:', jobId);
+          console.error('   externalToken:', localStorage.getItem('externalToken'));
+          alert('ไม่พบ Token สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
+          return; // Skip add-tracking step instead of throwing error
         }
 
         const trackingPayload = {
@@ -2758,7 +2965,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           abbNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
           abbDate: abbDate, // Use documentIssueDate directly from status response
-          token: trackingToken // Use jobId as token
+          abbToken: trackingToken // Use jobId as abbToken
         };
 
         console.log('📤 Tracking Request:');
@@ -2767,9 +2974,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('  - ABB No:', trackingPayload.abbNo);
         console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
         console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
-        console.log('  - Token (jobId):', trackingToken ? trackingToken.substring(0, 20) + '...' : 'NO TOKEN');
+        console.log('  - ABB Token (jobId):', trackingToken ? trackingToken.substring(0, 20) + '...' : 'NO TOKEN');
         console.log('\n📦 Tracking Payload:');
-        console.log(JSON.stringify({ ...trackingPayload, token: trackingPayload.token?.substring(0, 20) + '...' }, null, 2));
+        console.log(JSON.stringify({ ...trackingPayload, abbToken: trackingPayload.abbToken?.substring(0, 20) + '...' }, null, 2));
         
         const trackingResponse = await apiService.addABBTracking(trackingPayload);
         
@@ -2789,7 +2996,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('🔙 Navigating back to documents list');
         onBack();
       } else {
-        console.log('\n⚠️ No documents found in status response, skipping ABB Tracking step');
+        console.log('\n=====================================');
+        console.log('⚠️ STEP 4 SKIPPED: Condition not met');
+        console.log('=====================================');
+        console.log('Condition check results:');
+        console.log('  - statusResponse exists:', !!statusResponse);
+        console.log('  - statusResponse.data exists:', !!statusResponse?.data);
+        console.log('  - statusResponse.data.documents exists:', !!statusResponse?.data?.documents);
+        console.log('  - statusResponse.data.documents is array:', Array.isArray(statusResponse?.data?.documents));
+        console.log('  - statusResponse.data.documents.length:', statusResponse?.data?.documents?.length || 0);
+        console.log('Full statusResponse:', JSON.stringify(statusResponse, null, 2));
       }
       
       console.log('\n=====================================');

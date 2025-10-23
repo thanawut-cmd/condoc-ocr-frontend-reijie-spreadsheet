@@ -81,8 +81,8 @@ User → WorkspaceUser → Workspace → Project → Document → OCRJob
 ### Authentication Flows
 1. **OAuth**: Google/Microsoft authentication with JWT tokens
 2. **Email/Password**: Direct authentication for users
-3. **External Token**: iframe integration with external systems
-4. **ABB Integration**: Thai e-Tax system verification
+3. **External Token**: iframe integration with external systems (URL param `?token=xxx`)
+4. **ABB Integration**: Thai e-Tax system document submission workflow
 
 ### Frontend Architecture
 
@@ -187,6 +187,46 @@ VITE_FRAME_ANCESTORS=*                    # CSP frame ancestors for iframe embed
 7. **Result Storage**: Extracted data saved to database
 8. **Webhook Delivery**: HMAC-signed webhook sent on completion
 9. **Status Polling**: Frontend polls for job completion (3-second intervals)
+
+## ABB Integration Workflow
+
+The ABB (Automated Business Box) integration enables submitting Thai tax documents to the e-Tax system. This workflow is triggered when external users click "บันทึกและส่งออก ABB" (Save and Export to ABB).
+
+**Key Implementation Details:**
+
+1. **Token Management**:
+   - Frontend sends `abbToken` (jobId from OCR results)
+   - Backend receives `abbToken` and forwards as `token` to ibox-seller API
+   - Important: Use `jobId` parameter (not `tokenFromJobId` which doesn't exist)
+
+2. **Data Transformation** (in `EditDocumentPage.tsx`):
+   - Replace JWT token with jobId in transformed data
+   - Convert all field types to match JSON schema (string→number, etc.)
+   - Clean `vatType` field (remove % symbol before conversion)
+   - Set hardcoded values for vrtSection fields:
+     - `brand`: "CHANEL"
+     - `category`: "Cosmetic & Perfumery Articles"
+     - `categoryCode`: "C06"
+     - `descriptionTh`: "เครื่องสำอาง"
+     - `descriptionEn`: "MIROIR DOUBLE FACETTES"
+   - Fix field names: `docType`, `docTypeCode` (not `documentType`)
+
+3. **ABB Submission Steps**:
+   - **STEP 1**: ABB Authentication - Get fresh token from ABB API
+   - **STEP 2**: Send to External - Upload base64-encoded document to ABB
+   - **STEP 3**: Check ABB Status - Wait 2 seconds, then check status with retry logic (max 3 attempts, 3s delay for 404)
+   - **STEP 4**: Add ABB Tracking - Only if `statusResponse.data.documents` exists and has items
+
+4. **Backend Endpoints** (in `src/abb/abb.controller.ts`):
+   - `POST /abb/check-status`: Proxy to ABB status check API
+   - `POST /abb/add-tracking`: Proxy to ibox-seller tracking API
+   - Both endpoints accept `abbToken` parameter (changed from `token` for clarity)
+
+5. **Critical Debugging Points**:
+   - Verify `jobId` is passed to `handleSendToABB()` function
+   - Check `hasDocuments` condition passes (looks for `statusResponse.data.documents`)
+   - Ensure type conversion completes before base64 encoding
+   - Monitor console logs for step-by-step execution flow
 
 ## API Documentation
 
@@ -378,3 +418,12 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 ### Large File Uploads
 - **Problem**: Files >50MB fail to upload
 - **Solution**: Automatic chunked upload implementation in `lib/api.ts`
+
+### ABB Integration Common Issues
+- **Problem**: `/abb/add-tracking` not called after check-status succeeds
+- **Root Cause**: Missing or undefined `jobId` parameter in `handleSendToABB()` function call
+- **Solution**: Ensure `ocrJobId` is extracted from API response and passed as second parameter
+- **Problem**: Type mismatch errors in ABB submission
+- **Solution**: Use `convertToSchemaType()` function to convert all values before base64 encoding
+- **Problem**: Wrong field names in payload (documentType vs docType)
+- **Solution**: Use exact field names from schema: `docType`, `docTypeCode`, `abbToken`
