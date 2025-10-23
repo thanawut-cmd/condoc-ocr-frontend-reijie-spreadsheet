@@ -2944,19 +2944,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         // Use documentIssueDate directly without any format conversion
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
 
-        // Use jobId as token for ABB tracking (instead of token from OCR data)
-        const trackingToken = jobId || localStorage.getItem('externalToken');
+        // Use externalToken (same as used in /auth/external-token)
+        const trackingToken = localStorage.getItem('externalToken');
 
         console.log('🔑 Token Debug:');
-        console.log('  - jobId parameter:', jobId);
-        console.log('  - externalToken from localStorage:', localStorage.getItem('externalToken') ? 'YES' : 'NO');
-        console.log('  - Final trackingToken:', trackingToken || 'NONE');
+        console.log('  - externalToken from localStorage:', trackingToken || 'NONE');
+        console.log('  - This is the same token used in /auth/external-token');
 
         if (!trackingToken) {
-          console.error('❌ ERROR: No trackingToken available!');
-          console.error('   jobId:', jobId);
-          console.error('   externalToken:', localStorage.getItem('externalToken'));
-          alert('ไม่พบ Token สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
+          console.error('❌ ERROR: No externalToken available!');
+          console.error('   localStorage.externalToken:', localStorage.getItem('externalToken'));
+          alert('ไม่พบ External Token สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
           return; // Skip add-tracking step instead of throwing error
         }
 
@@ -2968,21 +2966,26 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           abbToken: trackingToken // Use jobId as abbToken
         };
 
-        console.log('📤 Tracking Request:');
-        console.log('  - URL: /abb/add-tracking (via ConDoc backend)');
-        console.log('  - ABB Tracking ID:', trackingPayload.abbTrackingId);
-        console.log('  - ABB No:', trackingPayload.abbNo);
-        console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
-        console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
-        console.log('  - ABB Token (jobId):', trackingToken ? trackingToken.substring(0, 20) + '...' : 'NO TOKEN');
-        console.log('\n📦 Tracking Payload:');
-        console.log(JSON.stringify({ ...trackingPayload, abbToken: trackingPayload.abbToken?.substring(0, 20) + '...' }, null, 2));
-        
+        console.log('\n\n');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('📤 FRONTEND: CALLING /abb/add-tracking');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('\n🌐 REQUEST URL:', `${import.meta.env.VITE_API_BASE_URL}/abb/add-tracking`);
+        console.log('\n📦 FULL PAYLOAD (FRONTEND):');
+        console.log(JSON.stringify(trackingPayload, null, 2));
+        console.log('\n🔐 AUTHORIZATION HEADER:');
+        console.log('  JWT Token from localStorage:', localStorage.getItem('accessToken'));
+        console.log('═══════════════════════════════════════════════════════════════\n');
+
         const trackingResponse = await apiService.addABBTracking(trackingPayload);
-        
-        console.log('📥 Tracking Response:');
-        console.log('  - Status:', trackingResponse.status || 'SUCCESS');
-        console.log('  - Full Response:', trackingResponse);
+
+        console.log('\n\n');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('✅ FRONTEND: RECEIVED RESPONSE FROM /abb/add-tracking');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('\n📥 FULL RESPONSE DATA:');
+        console.log(JSON.stringify(trackingResponse, null, 2));
+        console.log('═══════════════════════════════════════════════════════════════\n\n');
         
         // Lock document after successful tracking
         console.log('🔒 Locking document after successful ABB submission');

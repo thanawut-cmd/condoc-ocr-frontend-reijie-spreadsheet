@@ -195,12 +195,16 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
 **Key Implementation Details:**
 
 1. **Token Management**:
-   - Frontend sends `abbToken` (jobId from OCR results)
-   - Backend receives `abbToken` and forwards as `token` to ibox-seller API
-   - Important: Use `jobId` parameter (not `tokenFromJobId` which doesn't exist)
+   - External user accesses frontend with URL param: `?token=xxx` (externalToken)
+   - AuthContext stores it in localStorage: `localStorage.setItem('externalToken', externalToken)`
+   - Same externalToken is used for THREE purposes:
+     1. POST to `/auth/external-token` API (receives JWT back for ConDoc backend auth)
+     2. Authorization header when calling ibox-seller API: `Bearer {externalToken}`
+     3. Payload `token` field when calling ibox-seller API
+   - **CRITICAL**: Both Authorization header AND payload token use `externalToken` (NOT JWT, NOT jobId)
+   - Frontend retrieves token via: `localStorage.getItem('externalToken')`
 
 2. **Data Transformation** (in `EditDocumentPage.tsx`):
-   - Replace JWT token with jobId in transformed data
    - Convert all field types to match JSON schema (string→number, etc.)
    - Clean `vatType` field (remove % symbol before conversion)
    - Set hardcoded values for vrtSection fields:
@@ -209,7 +213,8 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
      - `categoryCode`: "C06"
      - `descriptionTh`: "เครื่องสำอาง"
      - `descriptionEn`: "MIROIR DOUBLE FACETTES"
-   - Fix field names: `docType`, `docTypeCode` (not `documentType`)
+   - Use correct field names: `docType`, `docTypeCode` (not `documentType`)
+   - Include `jobId` in base64-encoded data for tracking purposes
 
 3. **ABB Submission Steps**:
    - **STEP 1**: ABB Authentication - Get fresh token from ABB API
@@ -220,13 +225,18 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
 4. **Backend Endpoints** (in `src/abb/abb.controller.ts`):
    - `POST /abb/check-status`: Proxy to ABB status check API
    - `POST /abb/add-tracking`: Proxy to ibox-seller tracking API
-   - Both endpoints accept `abbToken` parameter (changed from `token` for clarity)
+   - Both endpoints receive `abbToken` from frontend (which contains `externalToken`)
+   - Backend forwards `abbToken` as:
+     - Authorization header: `Bearer {abbToken}`
+     - Payload field: `token: abbToken`
+   - Comprehensive logging enabled for debugging (request/response/errors)
 
 5. **Critical Debugging Points**:
-   - Verify `jobId` is passed to `handleSendToABB()` function
-   - Check `hasDocuments` condition passes (looks for `statusResponse.data.documents`)
-   - Ensure type conversion completes before base64 encoding
-   - Monitor console logs for step-by-step execution flow
+   - Verify `externalToken` exists in localStorage before calling `/abb/add-tracking`
+   - Check console logs in both browser (F12) and backend terminal
+   - Ensure `hasDocuments` condition passes (looks for `statusResponse.data.documents`)
+   - Verify type conversion completes before base64 encoding
+   - Confirm Authorization header matches payload token value
 
 ## API Documentation
 
@@ -420,10 +430,26 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 - **Solution**: Automatic chunked upload implementation in `lib/api.ts`
 
 ### ABB Integration Common Issues
+
+**Token-Related Issues:**
+- **Problem**: Wrong token used for ibox-seller API authentication
+- **Root Cause**: Confusion between three different tokens (externalToken, JWT, jobId)
+- **Solution**: Use `localStorage.getItem('externalToken')` for BOTH Authorization header and payload token
+- **Problem**: Authorization header mismatch with payload token
+- **Root Cause**: Backend using JWT instead of externalToken
+- **Solution**: Backend must use `body.abbToken` for Authorization header: `Bearer ${body.abbToken}`
+
+**Integration Flow Issues:**
 - **Problem**: `/abb/add-tracking` not called after check-status succeeds
-- **Root Cause**: Missing or undefined `jobId` parameter in `handleSendToABB()` function call
-- **Solution**: Ensure `ocrJobId` is extracted from API response and passed as second parameter
+- **Root Cause**: Missing `externalToken` in localStorage
+- **Solution**: Verify external user logged in via `?token=xxx` URL param
 - **Problem**: Type mismatch errors in ABB submission
 - **Solution**: Use `convertToSchemaType()` function to convert all values before base64 encoding
 - **Problem**: Wrong field names in payload (documentType vs docType)
 - **Solution**: Use exact field names from schema: `docType`, `docTypeCode`, `abbToken`
+
+**Debugging Tips:**
+- Check browser console for "🔑 Token Debug" logs showing externalToken value
+- Check backend logs for "📤 FORWARDING TO IBOX-SELLER API" showing full headers and payload
+- Verify Authorization header and payload token are identical
+- Ensure externalToken is not undefined/null before making API calls
