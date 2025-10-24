@@ -254,7 +254,9 @@ interface EditDocumentPageProps {
   user: User;
   workspaceId?: string;
   onBack: () => void;
+  onForceBack: () => void;
   onSave: (document: Document) => void;
+  onUpdateDocumentMetadata?: (documentId: string, updates: Partial<EnrichedDocument>) => void;
   onSetDirty: (isDirty: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
@@ -624,7 +626,31 @@ const HIDDEN_FIXED_FIELDS = [
   'tokenForReferenceDocument',
   'Token for reference document',
   'token for reference document',
-  'token_for_reference_document'
+  'token_for_reference_document',
+
+  // Seller location codes (fixed values for Bangkok)
+  // Field names from schema:
+  'citySubDivisionID',      // Seller subdistrict code (6 digits)
+  'cityID',                 // Seller district code (4 digits)
+  'countrySubDivisionID',   // Seller province code (2 digits)
+  'sellerCountryID',        // Seller country code (2 chars)
+  // Alternative naming conventions:
+  'Seller subdistrict code (6 digits)',
+  'Seller district code (4 digits)',
+  'Seller province code (2 digits)',
+  'Seller country code (2 chars)',
+  'seller subdistrict code',
+  'seller district code',
+  'seller province code',
+  'seller country code',
+  'seller_subdistrict_code',
+  'seller_district_code',
+  'seller_province_code',
+  'seller_country_code',
+  'city_sub_division_id',
+  'city_id',
+  'country_sub_division_id',
+  'seller_country_id'
 ];
 
 // Default values for ABB fields when OCR doesn't provide them
@@ -666,6 +692,30 @@ const ABB_DEFAULT_VALUES: Record<string, any> = {
   "Buyer country code": "TH",
   "buyer country code": "TH",
   buyer_country_code: "TH",
+
+  // Seller location codes (Bangkok - Pathum Wan)
+  // Field names from schema (camelCase):
+  citySubDivisionID: "100701",      // Seller subdistrict code (6 digits)
+  cityID: "1007",                    // Seller district code (4 digits)
+  countrySubDivisionID: "10",        // Seller province code (2 digits)
+  sellerCountryID: "TH",             // Seller country code (2 chars)
+  // Alternative naming conventions:
+  "Seller subdistrict code (6 digits)": "100701",
+  "Seller district code (4 digits)": "1007",
+  "Seller province code (2 digits)": "10",
+  "Seller country code (2 chars)": "TH",
+  "seller subdistrict code": "100701",
+  "seller district code": "1007",
+  "seller province code": "10",
+  "seller country code": "TH",
+  seller_subdistrict_code: "100701",
+  seller_district_code: "1007",
+  seller_province_code: "10",
+  seller_country_code: "TH",
+  city_sub_division_id: "100701",
+  city_id: "1007",
+  country_sub_division_id: "10",
+  seller_country_id: "TH",
 
   // Seller fields
   sellerType: "TXID",
@@ -712,33 +762,8 @@ const ABB_DEFAULT_VALUES: Record<string, any> = {
   "seller street name": "คลิกเพื่อเพิ่มข้อมูล",
   seller_street_name: "คลิกเพื่อเพิ่มข้อมูล",
 
-  // City subdivision (subdistrict) variations
-  citySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
-  "City Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller subdistrict code (6 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller Subdistrict Code (6 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller subdistrict code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_subdistrict_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  // Country subdivision (district) variations
-  countrySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
-  "Country Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller district code (4 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller District Code (4 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller district code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_district_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  // Province code variations (doesn't seem to exist in data, but keep for compatibility)
-  sellerProvinceCode: "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller Province Code (2 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller province code (2 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller province code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_province_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  sellerCountryID: "TH",
-  "Seller country code (2 chars)": "TH",
-  "seller country code": "TH",
-  seller_country_code: "TH",
+  // NOTE: Seller location codes (subdistrict, district, province, country) are now HIDDEN and FIXED
+  // Fixed values defined above at lines 685-696. DO NOT add placeholder values here as they will override the fixed values.
 
   sellerBranch: "00000",
   "Seller branch": "00000",
@@ -1811,7 +1836,13 @@ const ScannedDataForm: React.FC<{
             // For primitive values or empty objects
             // Skip hidden fields
             if (shouldHideField(fieldName)) {
+                console.log(`🚫 Hiding field: "${fieldName}"`);
                 return null;
+            }
+
+            // Debug: Log field names that are NOT hidden
+            if (fieldName.toLowerCase().includes('seller') && fieldName.toLowerCase().includes('code')) {
+                console.log(`✅ Showing field: "${fieldName}" (not in hidden list)`);
             }
 
             // Get default value if field is empty (for ABB/external users)
@@ -2193,7 +2224,7 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -3208,7 +3239,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           abbNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
           abbDate: abbDate, // Use documentIssueDate directly from status response
-          abbToken: trackingToken // Use jobId as abbToken
+          token: trackingToken // External token for ABB authentication
         };
 
         console.log('\n\n');
@@ -3241,6 +3272,31 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             firstDocument.trackingId
           );
           console.log('✅ Document ABB status updated successfully');
+
+          // Update local document state with abbSubmittedAt to prevent re-submission
+          const abbSubmittedAt = new Date().toISOString();
+          console.log('📝 Updating local document state with abbSubmittedAt:', abbSubmittedAt);
+
+          // Update initialDocument object (passed by reference, so parent will see the change)
+          (initialDocument as any).abbSubmittedAt = abbSubmittedAt;
+          (initialDocument as any).abbTrackingId = firstDocument.trackingId;
+
+          // Update docState as well
+          setDocState({
+            ...docState,
+            abbSubmittedAt: abbSubmittedAt,
+            abbTrackingId: firstDocument.trackingId
+          });
+
+          // Notify parent to update document in cache
+          if (onUpdateDocumentMetadata && initialDocument.documentId) {
+            onUpdateDocumentMetadata(initialDocument.documentId, {
+              abbSubmittedAt: abbSubmittedAt,
+              abbTrackingId: firstDocument.trackingId
+            });
+          }
+
+          console.log('✅ Local document state and parent cache updated with ABB submission info');
         } catch (updateError) {
           console.error('❌ Failed to update document ABB status:', updateError);
           // Don't block the user flow, just log the error
@@ -3251,12 +3307,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         setHasSuccessfulSend(true);
         setIsDocumentLocked(true);
 
+        // Reset isDirty to prevent confirmation modal when navigating back
+        setIsDirty(false);
+        onSetDirty(false); // Also notify parent component immediately
+
         // Show success message
         alert('บันทึกและส่งข้อมูลสำเร็จ\n\nเอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว');
 
-        // Navigate back to documents list
-        console.log('🔙 Navigating back to documents list');
-        onBack();
+        // Navigate back to documents list forcibly (bypass isDirty check)
+        console.log('🔙 Navigating back to documents list (force navigation)');
+        onForceBack();
       } else {
         console.log('\n=====================================');
         console.log('⚠️ STEP 4 SKIPPED: Condition not met');
@@ -3634,9 +3694,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   // Handler for confirming ABB submission (after modal confirmation)
   const handleConfirmABBSubmission = async () => {
       console.log('\n✅ ============ ABB SUBMISSION CONFIRMED ============');
-
-      // Close the modal
-      setShowABBConfirmModal(false);
+      console.log('Starting handleConfirmABBSubmission...');
 
       // Validate required fields from schema
       // Get required fields from schema (support different schema structures)
@@ -3997,7 +4055,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 handleSave();
               }
             }}
-            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked}
+            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || hasSuccessfulSend}
             className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
           >
             {saveStatus === 'saving' ? (
@@ -4005,6 +4063,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 <SpinnerIcon />
                 <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
               </>
+            ) : hasSuccessfulSend ? (
+              '✅ ส่งข้อมูลสำเร็จแล้ว'
             ) : isDocumentLocked ? (
               '🔒 เอกสารถูกล็อค'
             ) : isExternalUser ? (

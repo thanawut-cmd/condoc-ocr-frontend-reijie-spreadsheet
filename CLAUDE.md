@@ -102,10 +102,13 @@ components/
 - No external state management library (Redux, Zustand)
 
 **API Integration:**
-- Centralized API service (`lib/api.ts`) with Axios
-- JWT token management with automatic injection
-- Request/response interceptors for error handling
-- TypeScript interfaces for API responses
+- Centralized API service (`lib/api.ts`) with Axios singleton
+- JWT token management with automatic injection via request interceptors
+- Automatic token refresh on 401 responses with retry mechanism
+- Chunked upload support for files >50MB (Cloudflare timeout workaround)
+- Request retry with exponential backoff (max 3 attempts)
+- Upload progress tracking via `onUploadProgress` callback
+- TypeScript interfaces for all API responses
 
 **Internationalization:**
 - Custom i18n implementation (`lib/i18n.ts`)
@@ -121,8 +124,10 @@ components/
 
 **Routing System:**
 - Custom routing implementation in `App.tsx` (no React Router)
-- Route-based component rendering with state management
-- Protected routes with authentication checks
+- State-based navigation using `editingDocumentInfo`, `viewingDocumentInfo`
+- Navigation with dirty state detection via `isPageDirty`
+- Modal confirmations for unsaved changes
+- Force navigation support via `onForceBack` (bypasses dirty check for successful operations)
 
 ## Core Technologies
 
@@ -402,11 +407,13 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 ## Important File Locations
 
 ### Frontend Core Files
-- **API Service**: `lib/api.ts` - All backend communication
-- **Authentication**: `contexts/AuthContext.tsx` - Auth state management
-- **i18n**: `lib/i18n.ts` - Thai/English translations
-- **Main App**: `App.tsx` - Routing and main component
-- **Styles**: `styles.css` - Global styles (mobile-optimized)
+- **API Service**: `lib/api.ts` (20.9 KB) - All backend communication, chunked uploads, retry logic
+- **Authentication**: `contexts/AuthContext.tsx` (10.2 KB) - Auth state management, OAuth flows
+- **i18n**: `lib/i18n.ts` (24.2 KB) - Thai/English translations (custom implementation)
+- **Main App**: `App.tsx` (57.8 KB) - Routing, navigation, workspace/project state
+- **Edit Document**: `components/pages/EditDocumentPage.tsx` (184.3 KB) - OCR field editing, ABB integration
+- **Documents Page**: `components/pages/DocumentsPage.tsx` (52.0 KB) - Document listing, filtering, batch operations
+- **Styles**: `styles.css` (5.2 KB) - Global styles (mobile-optimized with Tailwind CDN)
 
 ### Configuration Files
 - **Vite Config**: `vite.config.ts` - Build and dev server settings
@@ -415,11 +422,99 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 - **Docker**: `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`
 - **Nginx**: `nginx.conf`, `nginx.dev.conf`, `nginx.hybrid.conf`
 
+## Frontend Architecture Patterns
+
+### Navigation and Dirty State Management
+The app uses a custom navigation system with dirty state detection to prevent data loss:
+
+**Navigation Flow:**
+```typescript
+// App.tsx maintains navigation state
+const [editingDocumentInfo, setEditingDocumentInfo] = useState<EnrichedDocument | null>(null);
+const [isPageDirty, setIsPageDirty] = useState(false);
+
+// Normal navigation (with dirty check)
+const handleNavigateBack = () => {
+  if (isPageDirty) {
+    setNavigationTarget('home'); // Triggers confirmation modal
+  } else {
+    setEditingDocumentInfo(null);
+  }
+};
+
+// Force navigation (bypass dirty check for successful operations like ABB submission)
+const handleForceNavigateBack = () => {
+  setEditingDocumentInfo(null);
+  setIsPageDirty(false);
+};
+```
+
+**When to use `onForceBack`:**
+- After successful API operations (ABB submission, document save)
+- When navigating after system-initiated state changes
+- To prevent confirmation modals for completed operations
+
+**When to use `onBack`:**
+- User-initiated navigation (back button, cancel)
+- Navigation that should check for unsaved changes
+
+### Modal Patterns
+
+**Responsive Modal Design:**
+```typescript
+// Mobile (<768px): Bottom sheet with handle bar
+// Desktop (≥768px): Anchored popover with smart positioning
+
+const ConfirmAnchor: React.FC<ConfirmAnchorProps> = ({ anchorEl, open, onClose, onConfirm }) => {
+  // Mobile detection
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  // Desktop: Anchored positioning with flip logic and boundary clamping
+  // Mobile: Bottom sheet with drag handle
+
+  // Scroll lock (including parent window for iframe)
+  useEffect(() => {
+    if (open) {
+      document.body.style.overflow = 'hidden';
+
+      // Notify parent window if in iframe
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'LOCK_SCROLL' }, '*');
+      }
+    }
+  }, [open]);
+};
+```
+
+**Parent window must listen for scroll lock messages:**
+```javascript
+// In parent page (if embedding in iframe)
+window.addEventListener('message', (event) => {
+  if (event.data.type === 'LOCK_SCROLL') {
+    document.body.style.overflow = 'hidden';
+  } else if (event.data.type === 'UNLOCK_SCROLL') {
+    document.body.style.overflow = '';
+  }
+});
+```
+
+### Session Tracking
+App tracks user activity across navigation:
+```typescript
+// Session state in App.tsx
+const [sessionNewDocs, setSessionNewDocs] = useState<Set<string>>(new Set());
+const [sessionProcessedDocs, setSessionProcessedDocs] = useState<Set<string>>(new Set());
+const [sessionTrashedDocs, setSessionTrashedDocs] = useState<Set<string>>(new Set());
+
+// Used for UI badges and highlighting
+// Persists until user dismisses or navigates away from documents page
+```
+
 ## Known Issues and Solutions
 
 ### Cloudflare Timeout
 - **Problem**: Cloudflare times out long-running OCR requests
-- **Solution**: Implemented async processing with polling mechanism
+- **Solution**: Implemented async processing with polling mechanism (3-second intervals)
 
 ### CORS Issues with iframe Embedding
 - **Problem**: Cross-origin restrictions when embedding in external sites
@@ -427,7 +522,11 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 
 ### Large File Uploads
 - **Problem**: Files >50MB fail to upload
-- **Solution**: Automatic chunked upload implementation in `lib/api.ts`
+- **Solution**: Automatic chunked upload implementation in `lib/api.ts` (50MB chunks)
+
+### React State Update Timing
+- **Problem**: Async setState causes stale state in navigation checks
+- **Solution**: Use `onForceBack` callback to bypass async state checks for critical operations
 
 ### ABB Integration Common Issues
 

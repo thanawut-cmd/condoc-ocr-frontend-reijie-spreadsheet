@@ -226,6 +226,8 @@ export interface Document {
   ocrJobId?: string; // OCR job ID for tracking
   ocrStatus?: 'queued' | 'running' | 'succeeded' | 'failed'; // OCR processing status
   size?: string | number;
+  abbSubmittedAt?: string; // ISO string date when submitted to ABB
+  abbTrackingId?: string; // ABB tracking ID
 }
 
 export interface Template {
@@ -783,6 +785,12 @@ const AppContent: React.FC = () => {
     }
   };
 
+  // Force navigate back without checking isDirty (used after successful ABB submission)
+  const handleForceNavigateBack = () => {
+    setEditingDocumentInfo(null);
+    setIsPageDirty(false);
+  };
+
   // Load and cache project documents
   // Mock data storage for simulating OCR progress
   const mockDocumentsRef = useRef<Map<string, any>>(new Map());
@@ -1152,6 +1160,44 @@ const AppContent: React.FC = () => {
       showToast(t('toasts.docSaved'));
   };
 
+  // Update document metadata in cache (e.g., after ABB submission)
+  const handleUpdateDocumentMetadata = (documentId: string, updates: Partial<EnrichedDocument>) => {
+    const { projectId } = editingDocumentInfo || {};
+    if (!projectId) return;
+
+    console.log('📝 Updating document metadata in cache:', { documentId, updates });
+
+    setWorkspacesState(prev => prev.map(ws => ({
+      ...ws,
+      projects: ws.projects.map(p => {
+        if (p.id === projectId) {
+          const updatedItems = p.items.map(item => {
+            if (item.type === 'document' && item.documentId === documentId) {
+              const updatedDoc = { ...item, ...updates };
+              console.log('✅ Updated document in cache:', updatedDoc);
+              return updatedDoc;
+            }
+            return item;
+          });
+          return { ...p, items: updatedItems };
+        }
+        return p;
+      })
+    })));
+
+    // Also update editingDocumentInfo if it's the same document
+    if (editingDocumentInfo && editingDocumentInfo.documentId === documentId) {
+      setEditingDocumentInfo({ ...editingDocumentInfo, ...updates });
+    }
+
+    // Update documentsForNavigation if present
+    if (documentsForNavigation.length > 0) {
+      setDocumentsForNavigation(prev => prev.map(doc =>
+        doc.documentId === documentId ? { ...doc, ...updates } : doc
+      ));
+    }
+  };
+
   // Direct delete function for bulk operations (no modal)
   const deleteDocumentDirectly = async (doc: EnrichedDocument) => {
     try {
@@ -1397,7 +1443,9 @@ const AppContent: React.FC = () => {
               document={editingDocumentInfo}
               user={user}
               onBack={handleNavigateBack}
+              onForceBack={handleForceNavigateBack}
               onSave={handleSaveDocument}
+              onUpdateDocumentMetadata={handleUpdateDocumentMetadata}
               onSetDirty={setIsPageDirty}
               t={t}
               onLogout={handleLogout}
