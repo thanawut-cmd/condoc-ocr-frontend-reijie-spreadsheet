@@ -25,7 +25,6 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
   const hasExternalToken = !!localStorage.getItem('externalToken');
   
   // Debug: Log user data
-  console.log('=== Header Component Debug ===');
   console.log('User object:', user);
   console.log('User sellerId:', user?.sellerId);
   console.log('Type of sellerId:', typeof user?.sellerId);

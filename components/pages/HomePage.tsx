@@ -89,7 +89,6 @@ const HomePage: React.FC<HomePageProps> = ({
   onUpdateSessionProcessedDocs: _onUpdateSessionProcessedDocs,
   sessionTrashedDocs: _sessionTrashedDocs,
 }) => {
-  console.log('[HomePage] Render - cachedDocuments:', cachedDocuments?.length, 'items');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isReadyToScanModalOpen, setIsReadyToScanModalOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
