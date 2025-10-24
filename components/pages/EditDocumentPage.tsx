@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import ReactDOM from 'react-dom';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { TrashIcon } from '../icons/TrashIcon';
@@ -17,12 +18,245 @@ import AppFooter from '../AppFooter';
 
 type EnrichedDocument = AppEnrichedDocument;
 
+// Responsive Confirmation Component
+interface ConfirmAnchorProps {
+  anchorEl: HTMLElement | null;
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}
+
+const ConfirmAnchor: React.FC<ConfirmAnchorProps> = ({ anchorEl, open, onClose, onConfirm }) => {
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Lock scroll when modal is open (including parent window if in iframe)
+  useEffect(() => {
+    if (open) {
+      // Prevent body scroll in current window
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+
+      // If inside iframe, notify parent window to lock scroll
+      if (window.self !== window.top) {
+        try {
+          window.parent.postMessage({ type: 'LOCK_SCROLL' }, '*');
+        } catch (e) {
+          console.warn('Could not send scroll lock message to parent:', e);
+        }
+      }
+
+      return () => {
+        // Restore scroll when modal closes
+        document.body.style.overflow = originalOverflow;
+
+        // If inside iframe, notify parent window to unlock scroll
+        if (window.self !== window.top) {
+          try {
+            window.parent.postMessage({ type: 'UNLOCK_SCROLL' }, '*');
+          } catch (e) {
+            console.warn('Could not send scroll unlock message to parent:', e);
+          }
+        }
+      };
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !anchorEl || isMobile) return;
+
+    const updatePosition = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      const modalW = 360;
+      const modalH = 220; // Approximate height
+      const gap = 8;
+      const pad = 12;
+
+      // Try to place below the button
+      let top = rect.bottom + gap;
+      let left = rect.left + rect.width / 2 - modalW / 2;
+
+      // Flip to above if not enough space below
+      if (top + modalH > window.innerHeight - pad) {
+        top = rect.top - gap - modalH;
+        // If still not enough space above, clamp to top
+        if (top < pad) {
+          top = pad;
+        }
+      }
+
+      // Clamp horizontal position
+      left = Math.max(pad, Math.min(window.innerWidth - modalW - pad, left));
+
+      setPosition({ top, left });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, anchorEl, isMobile]);
+
+  if (!open) return null;
+
+  // Mobile: Bottom Sheet
+  if (isMobile) {
+    return ReactDOM.createPortal(
+      <>
+        {/* Backdrop */}
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 transition-opacity"
+          onClick={onClose}
+        />
+
+        {/* Bottom Sheet */}
+        <div
+          className="fixed bottom-0 left-0 right-0 bg-white rounded-t-3xl shadow-2xl z-50 transform transition-transform duration-300 ease-out"
+          style={{ maxHeight: '90vh' }}
+        >
+          {/* Handle bar */}
+          <div className="flex justify-center pt-3 pb-2">
+            <div className="w-12 h-1 bg-gray-300 rounded-full" />
+          </div>
+
+          {/* Content */}
+          <div className="px-6 pb-6">
+            {/* Header */}
+            <div className="flex items-center gap-3 mb-4 mt-2">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-gray-900">ยืนยันการส่งข้อมูล</h3>
+            </div>
+
+            {/* Message */}
+            <p className="text-gray-700 text-base leading-relaxed mb-3">
+              คุณต้องการบันทึกและส่งข้อมูลไปยัง ABB ใช่หรือไม่?
+            </p>
+
+            {/* Warning */}
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-6">
+              <p className="text-sm text-yellow-800">
+                <span className="font-semibold">⚠️ คำเตือน:</span> เมื่อส่งข้อมูลแล้ว เอกสารจะถูกล็อคและไม่สามารถแก้ไขได้อีก
+              </p>
+            </div>
+
+            {/* Buttons */}
+            <div className="flex flex-col gap-3">
+              <button
+                onClick={onConfirm}
+                className="w-full px-4 py-3 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors font-medium text-base flex items-center justify-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                ยืนยันการส่ง
+              </button>
+              <button
+                onClick={onClose}
+                className="w-full px-4 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium text-base"
+              >
+                ยกเลิก
+              </button>
+            </div>
+          </div>
+        </div>
+      </>,
+      document.body
+    );
+  }
+
+  // Desktop: Anchored Popover
+  return ReactDOM.createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black bg-opacity-30 z-50"
+        onClick={onClose}
+      />
+
+      {/* Popover */}
+      <div
+        className="fixed z-50 bg-white rounded-xl shadow-2xl"
+        style={{
+          top: position?.top ?? 0,
+          left: position?.left ?? 0,
+          width: 360,
+          maxWidth: 'calc(100vw - 24px)',
+        }}
+      >
+        <div className="p-5">
+          {/* Header */}
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+              <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">ยืนยันการส่งข้อมูล</h3>
+          </div>
+
+          {/* Message */}
+          <p className="text-gray-700 text-sm leading-relaxed mb-3">
+            คุณต้องการบันทึกและส่งข้อมูลไปยัง ABB ใช่หรือไม่?
+          </p>
+
+          {/* Warning */}
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-2.5 mb-4">
+            <p className="text-xs text-yellow-800">
+              <span className="font-semibold">⚠️ คำเตือน:</span> เมื่อส่งข้อมูลแล้ว เอกสารจะถูกล็อคและไม่สามารถแก้ไขได้อีก
+            </p>
+          </div>
+
+          {/* Buttons */}
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              className="flex-1 px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium text-sm"
+            >
+              ยกเลิก
+            </button>
+            <button
+              onClick={onConfirm}
+              className="flex-1 px-3 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors font-medium text-sm flex items-center justify-center gap-1.5"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              ยืนยันการส่ง
+            </button>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
+
 interface EditDocumentPageProps {
   document: EnrichedDocument;
   user: User;
   workspaceId?: string;
   onBack: () => void;
+  onForceBack: () => void;
   onSave: (document: Document) => void;
+  onUpdateDocumentMetadata?: (documentId: string, updates: Partial<EnrichedDocument>) => void;
   onSetDirty: (isDirty: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
@@ -256,7 +490,7 @@ const categorizeFields = (fields: string[]): FieldCategories => {
     const additionalFields = [
         'paymentCondition',
         'additional1', 'additional2', 'additional3', 'additional4', 'additional5',
-        'additionalDataForPDF',
+        // 'additionalDataForPDF', // Moved to HIDDEN_FIXED_FIELDS to hide from external users
         'noteSubject', 'noteContent'
     ];
 
@@ -357,7 +591,7 @@ const ABB_FIELD_ORDER = [
     'additional3',
     'additional4',
     'additional5',
-    'additionalDataForPDF',
+    // 'additionalDataForPDF', // Moved to HIDDEN_FIXED_FIELDS to hide from external users
     'noteSubject',
     'noteContent'
 ];
@@ -365,9 +599,11 @@ const ABB_FIELD_ORDER = [
 // Fields that should be hidden from UI but included with fixed values in API calls
 // - documentType, documentTypeCode: Fixed values (INV, 380) added in handleSendToABB
 // - token: Auto-loaded from /auth/abb-token in handleSendToABB, hidden from UI
+// - additionalDataForPDF: Internal PDF generation data, hidden from external users
 const HIDDEN_FIXED_FIELDS = [
   'documentType',
   'documentTypeCode',
+  'additionalDataForPDF',
   'Document type',      // With space
   'Document type code', // With space
   'document type',      // lowercase with space
@@ -390,7 +626,31 @@ const HIDDEN_FIXED_FIELDS = [
   'tokenForReferenceDocument',
   'Token for reference document',
   'token for reference document',
-  'token_for_reference_document'
+  'token_for_reference_document',
+
+  // Seller location codes (fixed values for Bangkok)
+  // Field names from schema:
+  'citySubDivisionID',      // Seller subdistrict code (6 digits)
+  'cityID',                 // Seller district code (4 digits)
+  'countrySubDivisionID',   // Seller province code (2 digits)
+  'sellerCountryID',        // Seller country code (2 chars)
+  // Alternative naming conventions:
+  'Seller subdistrict code (6 digits)',
+  'Seller district code (4 digits)',
+  'Seller province code (2 digits)',
+  'Seller country code (2 chars)',
+  'seller subdistrict code',
+  'seller district code',
+  'seller province code',
+  'seller country code',
+  'seller_subdistrict_code',
+  'seller_district_code',
+  'seller_province_code',
+  'seller_country_code',
+  'city_sub_division_id',
+  'city_id',
+  'country_sub_division_id',
+  'seller_country_id'
 ];
 
 // Default values for ABB fields when OCR doesn't provide them
@@ -432,6 +692,30 @@ const ABB_DEFAULT_VALUES: Record<string, any> = {
   "Buyer country code": "TH",
   "buyer country code": "TH",
   buyer_country_code: "TH",
+
+  // Seller location codes (Bangkok - Pathum Wan)
+  // Field names from schema (camelCase):
+  citySubDivisionID: "100701",      // Seller subdistrict code (6 digits)
+  cityID: "1007",                    // Seller district code (4 digits)
+  countrySubDivisionID: "10",        // Seller province code (2 digits)
+  sellerCountryID: "TH",             // Seller country code (2 chars)
+  // Alternative naming conventions:
+  "Seller subdistrict code (6 digits)": "100701",
+  "Seller district code (4 digits)": "1007",
+  "Seller province code (2 digits)": "10",
+  "Seller country code (2 chars)": "TH",
+  "seller subdistrict code": "100701",
+  "seller district code": "1007",
+  "seller province code": "10",
+  "seller country code": "TH",
+  seller_subdistrict_code: "100701",
+  seller_district_code: "1007",
+  seller_province_code: "10",
+  seller_country_code: "TH",
+  city_sub_division_id: "100701",
+  city_id: "1007",
+  country_sub_division_id: "10",
+  seller_country_id: "TH",
 
   // Seller fields
   sellerType: "TXID",
@@ -478,33 +762,8 @@ const ABB_DEFAULT_VALUES: Record<string, any> = {
   "seller street name": "คลิกเพื่อเพิ่มข้อมูล",
   seller_street_name: "คลิกเพื่อเพิ่มข้อมูล",
 
-  // City subdivision (subdistrict) variations
-  citySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
-  "City Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller subdistrict code (6 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller Subdistrict Code (6 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller subdistrict code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_subdistrict_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  // Country subdivision (district) variations
-  countrySubDivisionID: "คลิกเพื่อเพิ่มข้อมูล",
-  "Country Sub Division ID": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller district code (4 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller District Code (4 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller district code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_district_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  // Province code variations (doesn't seem to exist in data, but keep for compatibility)
-  sellerProvinceCode: "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller Province Code (2 Digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "Seller province code (2 digits)": "คลิกเพื่อเพิ่มข้อมูล",
-  "seller province code": "คลิกเพื่อเพิ่มข้อมูล",
-  seller_province_code: "คลิกเพื่อเพิ่มข้อมูล",
-
-  sellerCountryID: "TH",
-  "Seller country code (2 chars)": "TH",
-  "seller country code": "TH",
-  seller_country_code: "TH",
+  // NOTE: Seller location codes (subdistrict, district, province, country) are now HIDDEN and FIXED
+  // Fixed values defined above at lines 685-696. DO NOT add placeholder values here as they will override the fixed values.
 
   sellerBranch: "00000",
   "Seller branch": "00000",
@@ -1577,7 +1836,13 @@ const ScannedDataForm: React.FC<{
             // For primitive values or empty objects
             // Skip hidden fields
             if (shouldHideField(fieldName)) {
+                console.log(`🚫 Hiding field: "${fieldName}"`);
                 return null;
+            }
+
+            // Debug: Log field names that are NOT hidden
+            if (fieldName.toLowerCase().includes('seller') && fieldName.toLowerCase().includes('code')) {
+                console.log(`✅ Showing field: "${fieldName}" (not in hidden list)`);
             }
 
             // Get default value if field is empty (for ABB/external users)
@@ -1959,7 +2224,7 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onSave, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -2014,6 +2279,19 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [projectSchema, setProjectSchema] = useState<any>(null);
   const [validationErrors, setValidationErrors] = useState<Set<string>>(new Set());
   const [abbToken, setAbbToken] = useState<string | null>(null);
+  const [abbConfirmAnchor, setAbbConfirmAnchor] = useState<HTMLElement | null>(null);
+
+  // Check if document was already submitted to ABB
+  React.useEffect(() => {
+    const abbSubmittedAt = (initialDocument as any).abbSubmittedAt;
+    if (abbSubmittedAt) {
+      console.log('📋 Document was already submitted to ABB at:', abbSubmittedAt);
+      console.log('🔒 Locking document (read-only mode)');
+      setIsDocumentLocked(true);
+      setHasSuccessfulSend(true);
+    }
+  }, [initialDocument]);
+
   // Debug user object
   // Check if user logged in via external token (not just sellerId existence)
   const hasExternalToken = !!localStorage.getItem('externalToken');
@@ -2334,13 +2612,74 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     return String(data);
   };
 
+  // Helper function to convert value to match schema type
+  const convertToSchemaType = (value: any, schemaDef: any, fieldName?: string): any => {
+    // If value is null or undefined, keep as is
+    if (value === null || value === undefined) {
+      return value;
+    }
+
+    // Special cleanup for vatType field - remove % symbol
+    if (fieldName === 'vatType' && typeof value === 'string') {
+      value = value.replace(/%/g, '').trim();
+    }
+
+    // Get schema type (can be array like ["string", "null"] or single string)
+    const schemaTypes = Array.isArray(schemaDef.type) ? schemaDef.type : [schemaDef.type];
+
+    // If null is allowed and value is empty string, convert to null
+    if (schemaTypes.includes('null') && value === '') {
+      return null;
+    }
+
+    // Convert based on primary type (first non-null type)
+    const primaryType = schemaTypes.find((t: string) => t !== 'null');
+
+    switch (primaryType) {
+      case 'number':
+      case 'integer':
+        // If already a number, return as is
+        if (typeof value === 'number') return value;
+        // If empty string, return null
+        if (value === '' || value === null || value === undefined) return null;
+        // Parse number
+        const num = Number(value);
+        return isNaN(num) ? null : num;
+
+      case 'boolean':
+        // If already boolean, return as is
+        if (typeof value === 'boolean') return value;
+        // Convert string to boolean
+        if (value === 'true' || value === '1' || value === 1) return true;
+        if (value === 'false' || value === '0' || value === 0) return false;
+        return null;
+
+      case 'string':
+        // Convert to string
+        return String(value);
+
+      case 'array':
+        // If already array, return as is
+        if (Array.isArray(value)) return value;
+        // If empty string, return empty array
+        if (value === '') return [];
+        // Otherwise wrap in array
+        return [value];
+
+      case 'object':
+        // If already object, return as is
+        if (typeof value === 'object' && value !== null) return value;
+        // Otherwise return null
+        return null;
+
+      default:
+        // Unknown type, return as is
+        return value;
+    }
+  };
+
   const handleSendToABB = async (extractedData: any, jobId: string | null = null) => {
     try {
-      console.log('=====================================');
-      console.log('🚀 START: handleSendToABB');
-      console.log('=====================================');
-      console.log('📄 Raw OCR Data:', JSON.stringify(extractedData, null, 2));
-      console.log('🆔 JobId (will be used as token):', jobId);
 
       // Clean data to match schema format exactly
       // Remove duplicate keys (Title Case, snake_case variations) and keep only camelCase schema keys
@@ -2461,9 +2800,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         transformedData.lineItems = transformedData.lineItems.map((item: any) => {
           // If vrtSection is a string, convert to object format
           if (item.vrtSection && typeof item.vrtSection === 'string') {
-            const vrtString = item.vrtSection;
             item.vrtSection = {
-              unitPriceIncTax: item.netLineIncludingTax || null,
+              unitPriceIncTax: item.netLineIncludingTax ?? null,
               unitDiscount: null,
               unitDiscountIncTax: null,
               netUnitPrice: null,
@@ -2472,15 +2810,22 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               priceAmountIncTax: null,
               discountAmountIncTax: null,
               brand: "CHANEL",
-              category: vrtString, // Use the original string value as category
+              category: "Cosmetic & Perfumery Articles",
               categoryCode: "C06",
               descriptionTh: "เครื่องสำอาง",
-              descriptionEn: item.productionName || ""
+              descriptionEn: "MIROIR DOUBLE FACETTES"
             };
           }
-          // If vrtSection is already an object, ensure unitPriceIncTax is set
+          // If vrtSection is already an object, ensure all fixed values are set
           else if (item.vrtSection && typeof item.vrtSection === 'object') {
-            item.vrtSection.unitPriceIncTax = item.netLineIncludingTax || item.vrtSection.unitPriceIncTax || null;
+            // Always use netLineIncludingTax if available (including 0), fallback to existing value, then null
+            item.vrtSection.unitPriceIncTax = item.netLineIncludingTax ?? item.vrtSection.unitPriceIncTax ?? null;
+            // Fix all other fields
+            item.vrtSection.brand = "CHANEL";
+            item.vrtSection.category = "Cosmetic & Perfumery Articles";
+            item.vrtSection.categoryCode = "C06";
+            item.vrtSection.descriptionTh = "เครื่องสำอาง";
+            item.vrtSection.descriptionEn = "MIROIR DOUBLE FACETTES";
           }
 
           return item;
@@ -2488,13 +2833,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
 
       // Add fixed values for hidden fields
-      transformedData.documentType = 'INV';
-      transformedData.documentTypeCode = '380';
+      transformedData.docType = 'INV';
+      transformedData.docTypeCode = '380';
 
       // Fix sellerTaxID to hardcoded value
       transformedData.sellerTaxID = '0107557000101';
 
-      console.log('✅ Added fixed values: documentType=INV, documentTypeCode=380, sellerTaxID=0107557000101');
+      console.log('✅ Added fixed values: docType=INV, docTypeCode=380, sellerTaxID=0107557000101');
 
       console.log('📄 Transformed Data (with vrtSection as object):', JSON.stringify(transformedData, null, 2));
 
@@ -2537,34 +2882,78 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         console.log('⚠️ No project schema available for comparison');
       }
 
-      // Use jobId as token (instead of JWT token from OCR data)
-      const tokenFromJobId = jobId || null;
+      // Replace token field in transformedData with jobId (MUST be before base64 encoding)
+      transformedData.token = jobId;
 
-      // Replace token field in transformedData with jobId
-      if (tokenFromJobId) {
-        transformedData.token = tokenFromJobId;
-        console.log('✅ Replaced token field with jobId:', tokenFromJobId.substring(0, 20) + '...');
-      } else {
-        console.warn('⚠️ No jobId available, token field will remain unchanged');
+      // Convert types to match schema before encoding
+      if (projectSchema) {
+        let schemaProperties: any = null;
+        if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties) {
+          schemaProperties = projectSchema[0].items.properties;
+        } else if (projectSchema.items?.properties) {
+          schemaProperties = projectSchema.items.properties;
+        } else if (projectSchema.properties) {
+          schemaProperties = projectSchema.properties;
+        }
+
+        if (schemaProperties) {
+          console.log('🔄 Converting types to match schema...');
+
+          // Convert top-level fields
+          for (const [key, value] of Object.entries(transformedData)) {
+            if (key === 'lineItems' || key === 'additionalDataForPDF') continue; // Handle separately
+
+            const schemaDef = schemaProperties[key] as any;
+            if (schemaDef) {
+              transformedData[key] = convertToSchemaType(value, schemaDef, key);
+            }
+          }
+
+          // Convert lineItems array
+          if (transformedData.lineItems && Array.isArray(transformedData.lineItems)) {
+            const lineItemsSchema = schemaProperties.lineItems?.items?.properties;
+            if (lineItemsSchema) {
+              transformedData.lineItems = transformedData.lineItems.map((item: any) => {
+                const convertedItem: any = {};
+                for (const [key, value] of Object.entries(item)) {
+                  const itemSchemaDef = lineItemsSchema[key] as any;
+                  if (itemSchemaDef) {
+                    // Handle nested vrtSection
+                    if (key === 'vrtSection' && typeof value === 'object' && value !== null) {
+                      const vrtSchema = itemSchemaDef.properties;
+                      if (vrtSchema) {
+                        const convertedVrt: any = {};
+                        for (const [vrtKey, vrtValue] of Object.entries(value)) {
+                          const vrtSchemaDef = vrtSchema[vrtKey] as any;
+                          if (vrtSchemaDef) {
+                            convertedVrt[vrtKey] = convertToSchemaType(vrtValue, vrtSchemaDef, vrtKey);
+                          } else {
+                            convertedVrt[vrtKey] = vrtValue;
+                          }
+                        }
+                        convertedItem[key] = convertedVrt;
+                      } else {
+                        convertedItem[key] = value;
+                      }
+                    } else {
+                      convertedItem[key] = convertToSchemaType(value, itemSchemaDef, key);
+                    }
+                  } else {
+                    convertedItem[key] = value;
+                  }
+                }
+                return convertedItem;
+              });
+            }
+          }
+
+          console.log('✅ Types converted to match schema');
+        }
       }
 
       // Convert data to base64
-      console.log('\n=====================================');
-      console.log('📦 JSON TO BASE64 CONVERSION');
-      console.log('=====================================');
-      console.log('📄 Final JSON before Base64 encoding:');
-      console.log(JSON.stringify(transformedData, null, 2));
-
       const dataString = JSON.stringify(transformedData);
       const base64Data = btoa(unescape(encodeURIComponent(dataString)));
-
-      console.log('\n📊 Conversion Stats:');
-      console.log('  - Original JSON size:', dataString.length, 'characters');
-      console.log('  - Base64 size:', base64Data.length, 'characters');
-      console.log('  - Compression ratio:', (base64Data.length / dataString.length * 100).toFixed(2) + '%');
-      console.log('\n📝 Base64 preview (first 200 chars):');
-      console.log(base64Data.substring(0, 200) + '...');
-      console.log('=====================================\n');
       
       // Authenticate with ABB API to get fresh token
       console.log('\n=====================================');
@@ -2685,7 +3074,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
       
       console.log('✅ Upload successful, proceeding to status check...');
-      
+
       // Extract docID from upload response
       let uploadedDocID = '';
       if (response && response.response && response.response.data) {
@@ -2695,7 +3084,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         uploadedDocID = response.response.docID;
         console.log('📋 Extracted docID from upload response:', uploadedDocID);
       }
-      
+
+      // Wait 2 seconds before checking ABB status
+      console.log('\n⏳ Waiting 2 seconds before checking ABB status...');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      console.log('✅ Wait complete, proceeding to check status');
+
       // Step 3: Check ABB Status
       console.log('\n=====================================');
       console.log('🔍 STEP 3: Check ABB Status');
@@ -2722,39 +3116,100 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       };
       console.log('\n📦 Status Check Payload:');
       console.log(JSON.stringify(statusPayload, null, 2));
-      
+
       let statusResponse;
-      try {
-        statusResponse = await apiService.checkABBStatus(statusPayload);
-        
-        console.log('📥 Status Check Response:');
-        console.log('  - Has Tracking ID:', statusResponse && statusResponse.trackingId ? 'YES' : 'NO');
-        console.log('  - Full Response:', statusResponse);
-      } catch (statusError: any) {
-        console.log('\n=====================================');
-        console.log('⚠️ ABB Status Check Failed!');
-        console.log('=====================================');
-        
-        if (statusError.response?.data?.code === '404') {
-          console.log('📝 Document not found in ABB system');
-          alert('ไม่พบเอกสารในระบบ ABB\n\nกรุณาตรวจสอบเลขที่เอกสารและวันที่ให้ถูกต้อง');
-        } else {
-          console.log('📝 Status check error:', statusError.response?.data?.message || statusError.message);
-          alert(`ไม่สามารถตรวจสอบสถานะเอกสารได้\n\n${statusError.response?.data?.message || statusError.message}`);
+      const MAX_RETRIES = 3;
+      const RETRY_DELAY = 3000; // 3 seconds between retries
+
+      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          console.log(`\n🔄 Status Check Attempt ${attempt}/${MAX_RETRIES}`);
+          statusResponse = await apiService.checkABBStatus(statusPayload);
+
+          console.log('📥 Status Check Response:');
+          console.log('  - Raw Response:', JSON.stringify(statusResponse, null, 2));
+          console.log('  - Has data:', !!statusResponse?.data);
+          console.log('  - Has documents:', !!statusResponse?.data?.documents);
+          console.log('  - Documents length:', statusResponse?.data?.documents?.length || 0);
+          console.log('  - Has Tracking ID:', statusResponse && statusResponse.trackingId ? 'YES' : 'NO');
+
+          // Success - break out of retry loop
+          console.log('✅ Status check successful');
+          break;
+
+        } catch (statusError: any) {
+          const is404 = statusError.response?.status === 404 || statusError.response?.data?.code === '404';
+
+          console.log('\n=====================================');
+          console.log(`⚠️ ABB Status Check Failed (Attempt ${attempt}/${MAX_RETRIES})`);
+          console.log('=====================================');
+          console.log('Error status:', statusError.response?.status);
+          console.log('Error code:', statusError.response?.data?.code);
+
+          if (is404 && attempt < MAX_RETRIES) {
+            console.log('📝 Document not found (404) - Will retry...');
+            console.log(`⏳ Waiting ${RETRY_DELAY / 1000} seconds before retry ${attempt + 1}...`);
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+            continue; // Try again
+          } else if (is404 && attempt === MAX_RETRIES) {
+            console.log('📝 Document not found after all retries');
+            alert('ไม่พบเอกสารในระบบ ABB หลังจากลองหลายครั้ง\n\nกรุณาตรวจสอบเลขที่เอกสารและวันที่ให้ถูกต้อง');
+            console.log('🛑 Stopping process due to status check failure');
+            return;
+          } else {
+            console.log('📝 Status check error:', statusError.response?.data?.message || statusError.message);
+            alert(`ไม่สามารถตรวจสอบสถานะเอกสารได้\n\n${statusError.response?.data?.message || statusError.message}`);
+            console.log('🛑 Stopping process due to status check failure');
+            return;
+          }
         }
-        
-        console.log('🛑 Stopping process due to status check failure');
-        return;
       }
       
       // Step 4: Add ABB Tracking
-      if (statusResponse && statusResponse.data && statusResponse.data.documents && statusResponse.data.documents.length > 0) {
-        console.log('\n=====================================');
-        console.log('📝 STEP 4: Add ABB Tracking');
-        console.log('=====================================');
-        
-        // Get the first document's trackingId
-        const firstDocument = statusResponse.data.documents[0];
+      console.log('\n=====================================');
+      console.log('📝 STEP 4: Add ABB Tracking - Checking Response');
+      console.log('=====================================');
+      console.log('Full statusResponse structure:', JSON.stringify(statusResponse, null, 2));
+
+      // Check multiple possible response structures
+      const hasDocuments = (
+        (statusResponse?.data?.documents && statusResponse.data.documents.length > 0) ||
+        (statusResponse?.documents && statusResponse.documents.length > 0) ||
+        (Array.isArray(statusResponse?.data) && statusResponse.data.length > 0) ||
+        (statusResponse?.data?.trackingId) || // Sometimes response has trackingId directly
+        (statusResponse?.trackingId) // Or at root level
+      );
+
+      console.log('Condition check - hasDocuments:', hasDocuments);
+
+      if (hasDocuments) {
+        console.log('✅ Condition passed - Proceeding with ABB Tracking');
+
+        // Get the first document's trackingId from various possible structures
+        let firstDocument;
+        if (statusResponse?.data?.documents && statusResponse.data.documents.length > 0) {
+          firstDocument = statusResponse.data.documents[0];
+          console.log('📋 Found documents in: statusResponse.data.documents');
+        } else if (statusResponse?.documents && statusResponse.documents.length > 0) {
+          firstDocument = statusResponse.documents[0];
+          console.log('📋 Found documents in: statusResponse.documents');
+        } else if (Array.isArray(statusResponse?.data) && statusResponse.data.length > 0) {
+          firstDocument = statusResponse.data[0];
+          console.log('📋 Found documents in: statusResponse.data (array)');
+        } else if (statusResponse?.data?.trackingId) {
+          firstDocument = statusResponse.data;
+          console.log('📋 Using statusResponse.data directly (has trackingId)');
+        } else if (statusResponse?.trackingId) {
+          firstDocument = statusResponse;
+          console.log('📋 Using statusResponse directly (has trackingId)');
+        }
+
+        if (!firstDocument) {
+          console.error('❌ Could not extract document data from response');
+          console.log('Skipping ABB Tracking step');
+          return;
+        }
+
         console.log('📄 Using first document from response:');
         console.log('  - Tracking ID:', firstDocument.trackingId);
         console.log('  - Document Number:', firstDocument.documentNumber);
@@ -2765,11 +3220,18 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         // Use documentIssueDate directly without any format conversion
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
 
-        // Use jobId as token for ABB tracking (instead of token from OCR data)
-        const trackingToken = tokenFromJobId || localStorage.getItem('externalToken');
+        // Use externalToken (same as used in /auth/external-token)
+        const trackingToken = localStorage.getItem('externalToken');
+
+        console.log('🔑 Token Debug:');
+        console.log('  - externalToken from localStorage:', trackingToken || 'NONE');
+        console.log('  - This is the same token used in /auth/external-token');
 
         if (!trackingToken) {
-          throw new Error('JobId/Token not found. Please check OCR results.');
+          console.error('❌ ERROR: No externalToken available!');
+          console.error('   localStorage.externalToken:', localStorage.getItem('externalToken'));
+          alert('ไม่พบ External Token สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
+          return; // Skip add-tracking step instead of throwing error
         }
 
         const trackingPayload = {
@@ -2777,38 +3239,95 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           abbNo: firstDocument.documentNumber,
           invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
           abbDate: abbDate, // Use documentIssueDate directly from status response
-          token: trackingToken // Use jobId as token
+          token: trackingToken // External token for ABB authentication
         };
 
-        console.log('📤 Tracking Request:');
-        console.log('  - URL: /abb/add-tracking (via ConDoc backend)');
-        console.log('  - ABB Tracking ID:', trackingPayload.abbTrackingId);
-        console.log('  - ABB No:', trackingPayload.abbNo);
-        console.log('  - Invoice Type (documentTypeCode):', trackingPayload.invoiceType);
-        console.log('  - ABB Date (documentIssueDate - no conversion):', trackingPayload.abbDate);
-        console.log('  - Token (jobId):', trackingToken ? trackingToken.substring(0, 20) + '...' : 'NO TOKEN');
-        console.log('\n📦 Tracking Payload:');
-        console.log(JSON.stringify({ ...trackingPayload, token: trackingPayload.token?.substring(0, 20) + '...' }, null, 2));
-        
+        console.log('\n\n');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('📤 FRONTEND: CALLING /abb/add-tracking');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('\n🌐 REQUEST URL:', `${import.meta.env.VITE_API_BASE_URL}/abb/add-tracking`);
+        console.log('\n📦 FULL PAYLOAD (FRONTEND):');
+        console.log(JSON.stringify(trackingPayload, null, 2));
+        console.log('\n🔐 AUTHORIZATION HEADER:');
+        console.log('  JWT Token from localStorage:', localStorage.getItem('accessToken'));
+        console.log('═══════════════════════════════════════════════════════════════\n');
+
         const trackingResponse = await apiService.addABBTracking(trackingPayload);
-        
-        console.log('📥 Tracking Response:');
-        console.log('  - Status:', trackingResponse.status || 'SUCCESS');
-        console.log('  - Full Response:', trackingResponse);
-        
+
+        console.log('\n\n');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('✅ FRONTEND: RECEIVED RESPONSE FROM /abb/add-tracking');
+        console.log('═══════════════════════════════════════════════════════════════');
+        console.log('\n📥 FULL RESPONSE DATA:');
+        console.log(JSON.stringify(trackingResponse, null, 2));
+        console.log('═══════════════════════════════════════════════════════════════\n\n');
+
+        // Update document ABB status in database
+        console.log('💾 Updating document ABB status in database...');
+        try {
+          await apiService.updateDocumentABBStatus(
+            initialDocument.projectId,
+            initialDocument.documentId,
+            firstDocument.trackingId
+          );
+          console.log('✅ Document ABB status updated successfully');
+
+          // Update local document state with abbSubmittedAt to prevent re-submission
+          const abbSubmittedAt = new Date().toISOString();
+          console.log('📝 Updating local document state with abbSubmittedAt:', abbSubmittedAt);
+
+          // Update initialDocument object (passed by reference, so parent will see the change)
+          (initialDocument as any).abbSubmittedAt = abbSubmittedAt;
+          (initialDocument as any).abbTrackingId = firstDocument.trackingId;
+
+          // Update docState as well
+          setDocState({
+            ...docState,
+            abbSubmittedAt: abbSubmittedAt,
+            abbTrackingId: firstDocument.trackingId
+          });
+
+          // Notify parent to update document in cache
+          if (onUpdateDocumentMetadata && initialDocument.documentId) {
+            onUpdateDocumentMetadata(initialDocument.documentId, {
+              abbSubmittedAt: abbSubmittedAt,
+              abbTrackingId: firstDocument.trackingId
+            });
+          }
+
+          console.log('✅ Local document state and parent cache updated with ABB submission info');
+        } catch (updateError) {
+          console.error('❌ Failed to update document ABB status:', updateError);
+          // Don't block the user flow, just log the error
+        }
+
         // Lock document after successful tracking
         console.log('🔒 Locking document after successful ABB submission');
         setHasSuccessfulSend(true);
         setIsDocumentLocked(true);
 
+        // Reset isDirty to prevent confirmation modal when navigating back
+        setIsDirty(false);
+        onSetDirty(false); // Also notify parent component immediately
+
         // Show success message
         alert('บันทึกและส่งข้อมูลสำเร็จ\n\nเอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว');
 
-        // Navigate back to documents list
-        console.log('🔙 Navigating back to documents list');
-        onBack();
+        // Navigate back to documents list forcibly (bypass isDirty check)
+        console.log('🔙 Navigating back to documents list (force navigation)');
+        onForceBack();
       } else {
-        console.log('\n⚠️ No documents found in status response, skipping ABB Tracking step');
+        console.log('\n=====================================');
+        console.log('⚠️ STEP 4 SKIPPED: Condition not met');
+        console.log('=====================================');
+        console.log('Condition check results:');
+        console.log('  - statusResponse exists:', !!statusResponse);
+        console.log('  - statusResponse.data exists:', !!statusResponse?.data);
+        console.log('  - statusResponse.data.documents exists:', !!statusResponse?.data?.documents);
+        console.log('  - statusResponse.data.documents is array:', Array.isArray(statusResponse?.data?.documents));
+        console.log('  - statusResponse.data.documents.length:', statusResponse?.data?.documents?.length || 0);
+        console.log('Full statusResponse:', JSON.stringify(statusResponse, null, 2));
       }
       
       console.log('\n=====================================');
@@ -2900,18 +3419,25 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       console.log('  - Doc Code:', docCode);
       console.log('  - Server Key:', serverKey ? 'SET' : 'NOT SET');
       console.log('  - User Seller ID:', user.sellerId);
-      
+
       // Check if external user already sent successfully (just show alert, don't block)
       if (isExternalUser && hasSuccessfulSend) {
           console.log('⚠️ Document already sent, blocking duplicate submission');
           alert('ข้อมูลถูกส่งไปแล้ว ไม่สามารถส่งซ้ำได้');
           return;
       }
-      
+
       // Validation for external users
       if (isExternalUser && (!docCode.trim() || !serverKey.trim())) {
           console.log('⚠️ Missing required fields for external user');
           alert('กรุณากรอก Doc Code และ Server Key ให้ครบถ้วน');
+          return;
+      }
+
+      // For external users, proceed to confirmation (will be triggered from button)
+      // This function is now only for non-external users
+      if (isExternalUser) {
+          console.log('⚠️ This path should not be reached for external users');
           return;
       }
 
@@ -3079,16 +3605,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
 
               try {
                   console.log('📥 Fetching OCR result from document...');
-                  const ocrResponse = await apiService.getOcrResults(initialDocument.documentId);
+                  const ocrResponse = await apiService.getDocumentOcrResults(initialDocument.documentId);
                   console.log('✅ OCR Result fetched (raw response):', ocrResponse);
 
-                  // Extract jobId from response
-                  if (ocrResponse.data && ocrResponse.data.jobId) {
-                      ocrJobId = ocrResponse.data.jobId;
-                  } else if (ocrResponse.jobId) {
+                  // Extract jobId from response (jobId is at root level, not in data)
+                  if (ocrResponse.jobId) {
                       ocrJobId = ocrResponse.jobId;
                   }
-                  console.log('🆔 Extracted jobId:', ocrJobId);
 
                   // Extract actual OCR data
                   if (ocrResponse.data && ocrResponse.data.data !== undefined) {
@@ -3168,6 +3691,242 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
   };
 
+  // Handler for confirming ABB submission (after modal confirmation)
+  const handleConfirmABBSubmission = async () => {
+      console.log('\n✅ ============ ABB SUBMISSION CONFIRMED ============');
+      console.log('Starting handleConfirmABBSubmission...');
+
+      // Validate required fields from schema
+      // Get required fields from schema (support different schema structures)
+      let requiredFields: string[] = [];
+      console.log('📋 Project Schema:', projectSchema);
+
+      if (projectSchema) {
+          // Try different schema structures
+          if (Array.isArray(projectSchema) && projectSchema[0]?.items && Array.isArray(projectSchema[0].items.required)) {
+              requiredFields = projectSchema[0].items.required;
+              console.log('✓ Found required fields in projectSchema[0].items.required');
+          } else if (projectSchema.items && Array.isArray(projectSchema.items.required)) {
+              requiredFields = projectSchema.items.required;
+              console.log('✓ Found required fields in projectSchema.items.required');
+          } else if (Array.isArray(projectSchema) && projectSchema[0] && Array.isArray(projectSchema[0].required)) {
+              requiredFields = projectSchema[0].required;
+              console.log('✓ Found required fields in projectSchema[0].required');
+          } else if (Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required');
+          } else if (projectSchema.type === 'object' && Array.isArray(projectSchema.required)) {
+              requiredFields = projectSchema.required;
+              console.log('✓ Found required fields in projectSchema.required (object type)');
+          } else {
+              console.log('⚠️ Could not find required fields in schema structure');
+              console.log('Schema keys:', Object.keys(projectSchema));
+          }
+      } else {
+          console.log('⚠️ No project schema available');
+      }
+
+      console.log('📝 Required Fields:', requiredFields);
+
+      if (requiredFields.length > 0) {
+          const missingFields = [];
+          const missingFieldsSet = new Set<string>();
+          const dataToCheck = scannedData[0] || {};
+
+          console.log('🔍 Checking required fields...');
+          console.log('Data to check:', dataToCheck);
+
+          // Filter out hidden fields (token, documentType, etc.) from validation
+          // These fields are auto-filled or have fixed values
+          const fieldsToValidate = requiredFields.filter(field => {
+              const shouldHide = shouldHideField(field);
+              if (shouldHide) {
+                  console.log(`  - Field "${field}": SKIPPED (hidden field, auto-filled)`);
+              }
+              return !shouldHide;
+          });
+
+          console.log('📋 Fields to validate (after filtering hidden fields):', fieldsToValidate);
+
+          for (const requiredField of fieldsToValidate) {
+              const value = dataToCheck[requiredField];
+
+              console.log(`  - Field "${requiredField}":`, value, `(type: ${typeof value})`);
+
+              // Check if field is missing or empty
+              if (value === undefined || value === null || value === '') {
+                  console.log(`    ❌ Missing or empty`);
+                  missingFields.push(requiredField);
+                  missingFieldsSet.add(requiredField);
+              } else {
+                  console.log(`    ✓ Has value`);
+              }
+          }
+
+          console.log('📊 Validation Result:');
+          console.log('  - Missing fields:', missingFields);
+
+          if (missingFields.length > 0) {
+              console.log('⚠️ Validation failed - showing alert');
+
+              // Update validation errors state to highlight fields
+              setValidationErrors(missingFieldsSet);
+
+              // Get field labels for better readability
+              const missingFieldLabels = missingFields.map(field => getFieldLabel(field, projectSchema));
+
+              console.log('  - Field labels:', missingFieldLabels);
+
+              // Show alert with field labels
+              alert(`กรุณากรอกข้อมูลให้ครบถ้วน:\n\nฟิลด์ที่จำเป็นต้องกรอก:\n${missingFieldLabels.map((label, idx) => `• ${label}`).join('\n')}`);
+
+              // Scroll to first error field
+              const firstErrorField = document.querySelector(`[data-field-name="${missingFields[0]}"]`);
+              if (firstErrorField) {
+                  console.log('  - Scrolling to first error field');
+                  firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } else {
+                  console.log('  - Could not find first error field element');
+              }
+
+              return;
+          } else {
+              console.log('✓ All required fields are filled');
+              // Clear validation errors if all fields are filled
+              setValidationErrors(new Set());
+          }
+      } else {
+          console.log('ℹ️ No required fields to validate');
+      }
+
+      console.log('✅ Validation passed, starting save process...');
+      setSaveStatus('saving');
+
+      try {
+          // Function to clean placeholder values before saving
+          const cleanPlaceholderValues = (data: any): any => {
+              if (Array.isArray(data)) {
+                  return data.map(item => cleanPlaceholderValues(item));
+              }
+
+              if (typeof data === 'object' && data !== null) {
+                  const cleaned: any = {};
+                  for (const [key, value] of Object.entries(data)) {
+                      // Replace "คลิกเพื่อเพิ่มข้อมูล" with empty string
+                      if (value === 'คลิกเพื่อเพิ่มข้อมูล') {
+                          cleaned[key] = '';
+                      } else if (typeof value === 'object') {
+                          cleaned[key] = cleanPlaceholderValues(value);
+                      } else {
+                          cleaned[key] = value;
+                      }
+                  }
+                  return cleaned;
+              }
+
+              return data;
+          };
+
+          // Transform the scanned data back to the format expected by the API
+          // Remove the 'id' field that was added for UI purposes
+          let dataToSave = scannedData.length === 1
+              ? (() => {
+                  const { id, ...rest } = scannedData[0];
+                  return rest;
+              })()
+              : scannedData.map(({ id, ...rest }) => rest);
+
+          // Clean placeholder values before saving
+          dataToSave = cleanPlaceholderValues(dataToSave);
+
+          console.log('📝 Data to save (cleaned):', JSON.stringify(dataToSave, null, 2));
+
+          // Save to backend
+          console.log('💾 Saving OCR results to backend...');
+          if (!initialDocument.documentId) {
+            throw new Error('ไม่พบรหัสเอกสารสำหรับบันทึก');
+          }
+          await apiService.updateDocumentOcrResults(initialDocument.documentId, dataToSave);
+          console.log('✅ OCR results saved successfully');
+
+          // Send data to ABB
+          console.log('🌐 Initiating ABB submission...');
+
+          // Get OCR result directly from document instead of using edited scannedData
+          // This ensures we send the original OCR format that matches the schema
+          let ocrResultData = null;
+          let ocrJobId = null;
+
+          try {
+              console.log('📥 Fetching OCR result from document...');
+              const ocrResponse = await apiService.getDocumentOcrResults(initialDocument.documentId);
+              console.log('✅ OCR Result fetched (raw response):', ocrResponse);
+
+              // Extract jobId from response (jobId is at root level, not in data)
+              if (ocrResponse.jobId) {
+                  ocrJobId = ocrResponse.jobId;
+              }
+
+              // Extract actual OCR data
+              if (ocrResponse.data && ocrResponse.data.data !== undefined) {
+                  ocrResultData = ocrResponse.data.data;
+              } else if (ocrResponse.data) {
+                  ocrResultData = ocrResponse.data;
+              } else if (ocrResponse.extractedData) {
+                  ocrResultData = ocrResponse.extractedData;
+              } else if (typeof ocrResponse === 'object' && !ocrResponse.success) {
+                  ocrResultData = ocrResponse;
+              }
+
+              console.log('\n📄 OCR Result Data (extracted):');
+              console.log(JSON.stringify(ocrResultData, null, 2));
+
+              // Verify schema structure
+              if (projectSchema) {
+                  console.log('\n🔍 Schema Structure Analysis:');
+                  console.log('📋 Project Schema:', JSON.stringify(projectSchema, null, 2));
+
+                  // Check if lineItems should be an array
+                  let lineItemsSchema = null;
+                  if (Array.isArray(projectSchema) && projectSchema[0]?.items?.properties?.lineItems) {
+                      lineItemsSchema = projectSchema[0].items.properties.lineItems;
+                  } else if (projectSchema.items?.properties?.lineItems) {
+                      lineItemsSchema = projectSchema.items.properties.lineItems;
+                  } else if (projectSchema.properties?.lineItems) {
+                      lineItemsSchema = projectSchema.properties.lineItems;
+                  }
+
+                  if (lineItemsSchema) {
+                      console.log('📦 LineItems Schema:', JSON.stringify(lineItemsSchema, null, 2));
+                      console.log('📦 LineItems Type in Schema:', lineItemsSchema.type);
+                      console.log('📦 LineItems in Data:', Array.isArray(ocrResultData?.lineItems) ? 'Array' : typeof ocrResultData?.lineItems);
+
+                      if (lineItemsSchema.type === 'array' && !Array.isArray(ocrResultData?.lineItems)) {
+                          console.log('⚠️ WARNING: Schema expects lineItems to be Array, but data has:', typeof ocrResultData?.lineItems);
+                      }
+                  }
+              }
+          } catch (error) {
+              console.error('❌ Failed to fetch OCR result, falling back to edited data');
+              ocrResultData = dataToSave;
+          }
+
+          await handleSendToABB(ocrResultData || dataToSave, ocrJobId);
+
+          // handleSendToABB already handles locking and redirect
+          // No need to do anything else here
+      } catch (error) {
+          console.error('Failed to save OCR results:', error);
+          setSaveStatus('idle');
+
+          // Reset hasSuccessfulSend to allow retry
+          setHasSuccessfulSend(false);
+
+          alert('ไม่สามารถส่งข้อมูลได้ กรุณาลองใหม่อีกครั้ง');
+          // Don't redirect on failure, let user retry
+      }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
       <MainHeader
@@ -3232,6 +3991,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </div>
           </div>
 
+          {/* ABB Submitted Badge */}
+          {isDocumentLocked && (initialDocument as any).abbSubmittedAt && (
+            <div className="bg-green-50 border border-green-200 p-3 rounded-lg mb-3 flex items-center gap-2">
+              <span className="text-green-600 font-semibold">✅ ส่ง ABB เรียบร้อยแล้ว</span>
+              <span className="text-green-500 text-sm">
+                ({new Date((initialDocument as any).abbSubmittedAt).toLocaleString('th-TH')})
+              </span>
+            </div>
+          )}
+
           {/* Section 2: AI Result (no title, no copy button) */}
           <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 mb-3">
             <ScannedDataForm
@@ -3277,8 +4046,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </button>
           )}
           <button
-            onClick={handleSave}
-            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked}
+            onClick={(e) => {
+              if (isExternalUser) {
+                // For external users, show anchored confirmation
+                setAbbConfirmAnchor(e.currentTarget);
+              } else {
+                // For regular users, save directly
+                handleSave();
+              }
+            }}
+            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || hasSuccessfulSend}
             className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
           >
             {saveStatus === 'saving' ? (
@@ -3286,6 +4063,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 <SpinnerIcon />
                 <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
               </>
+            ) : hasSuccessfulSend ? (
+              '✅ ส่งข้อมูลสำเร็จแล้ว'
             ) : isDocumentLocked ? (
               '🔒 เอกสารถูกล็อค'
             ) : isExternalUser ? (
@@ -3297,6 +4076,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         </div>
       </footer>
       <AppFooter />
+
+      {/* ABB Confirmation - Responsive (Bottom Sheet on Mobile, Anchored Popover on Desktop) */}
+      <ConfirmAnchor
+        anchorEl={abbConfirmAnchor}
+        open={!!abbConfirmAnchor}
+        onClose={() => setAbbConfirmAnchor(null)}
+        onConfirm={() => {
+          setAbbConfirmAnchor(null);
+          handleConfirmABBSubmission();
+        }}
+      />
     </div>
   );
 };
