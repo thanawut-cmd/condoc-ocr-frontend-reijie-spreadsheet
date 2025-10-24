@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import ReactDOM from 'react-dom';
+import JSZip from 'jszip';
 import { FileIcon } from '../icons/FileIcon';
 import { Document as AppDocument, ScannedBatch } from '../../App';
 import { MoreVerticalIcon } from '../icons/MoreVerticalIcon';
@@ -652,6 +653,9 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
     const [selectedItems, setSelectedItems] = React.useState<Set<string>>(new Set());
     const [isAnimating, setIsAnimating] = React.useState(false);
 
+    // Export state
+    const [isExporting, setIsExporting] = React.useState(false);
+
     // Delete confirmation modal state
     const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
     const [isDeleting, setIsDeleting] = React.useState(false);
@@ -674,18 +678,13 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
     };
 
     const handleToggleItem = useCallback((itemId: string) => {
-        console.log('handleToggleItem called with:', itemId);
         setSelectedItems(prev => {
-            console.log('Current selectedItems:', Array.from(prev));
             const newSelection = new Set(prev);
             if (newSelection.has(itemId)) {
-                console.log('Removing item:', itemId);
                 newSelection.delete(itemId);
             } else {
-                console.log('Adding item:', itemId);
                 newSelection.add(itemId);
             }
-            console.log('New selection:', Array.from(newSelection));
             return newSelection;
         });
     }, []);
@@ -697,11 +696,140 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
         setSelectedItems(allIds);
     };
 
-    const handleBulkDownload = () => {
-        // TODO: Implement bulk download
-        console.log('Bulk download:', selectedItems);
-        setToastMessage(`กำลังดาวน์โหลด ${selectedItems.size} รายการ...`);
+    // Multi-file CSV export function
+    const handleBulkDownload = async () => {
+        if (selectedItems.size === 0) return;
+
+        setIsExporting(true);
+        setToastMessage(`กำลังดาวน์โหลด ${selectedItems.size} ไฟล์ CSV...`);
         setShowToast(true);
+
+        try {
+            // Get selected documents
+            const selectedDocs = items.filter(item => selectedItems.has(item.documentId || item.name));
+
+            // Create ZIP file
+            const zip = new JSZip();
+            const csvFiles: string[] = [];
+
+            // Process each document
+            for (const doc of selectedDocs) {
+                try {
+                    // Get OCR data for each document
+                    const docId = doc.documentId || doc.name;
+                    const ocrData = await apiService.getDocumentOcrResults(docId);
+
+                    if (ocrData && (ocrData.data || ocrData.ocrData)) {
+                        // Generate CSV content
+                        const dataToUse = ocrData.data || ocrData.ocrData;
+                        const csvContent = generateCSVContent(dataToUse, doc.name);
+
+                        // Add to ZIP
+                        const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                        zip.file(fileName, csvContent);
+                        csvFiles.push(fileName);
+                    } else {
+                        // Create empty CSV for documents without OCR data
+                        const emptyCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${doc.name},ไม่มีข้อมูล OCR,กรุณาสแกนหน้านะเพื่อดูข้อมูล\n`;
+                        const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                        zip.file(fileName, emptyCSV);
+                        csvFiles.push(fileName);
+                    }
+                } catch (error) {
+                    console.error(`Error processing document ${doc.name}:`, error);
+
+                    // สร้าง CSV ว่างสำหรับเอกสารที่เกิดข้อผิดพลาด
+                    const errorCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${doc.name},เกิดข้อผิดพลาด,ไม่สามารถดึงข้อมูล OCR ได้\n`;
+                    const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                    zip.file(fileName, errorCSV);
+                    csvFiles.push(fileName);
+
+                    setToastMessage(`เกิดข้อผิดพลาดในการประมวลผลเอกสาร ${doc.name} - สร้างไฟล์ว่างแทน`);
+                    setShowToast(true);
+                }
+            }
+
+            if (csvFiles.length > 0) {
+                // Generate ZIP file
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+
+                // Download ZIP file
+                const url = URL.createObjectURL(zipBlob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${projectName}_documents_${new Date().toISOString().split('T')[0]}.zip`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                setToastMessage(`ดาวน์โหลดสำเร็จ ${csvFiles.length} ไฟล์ CSV`);
+                setShowToast(true);
+            } else {
+                setToastMessage('ไม่พบข้อมูล OCR สำหรับส่งออก');
+                setShowToast(true);
+            }
+
+        } catch (error) {
+            console.error('Export failed:', error);
+            setToastMessage('เกิดข้อผิดพลาดในการส่งออกไฟล์ CSV');
+            setShowToast(true);
+        } finally {
+            setIsExporting(false);
+            handleExitSelectionMode();
+        }
+    };
+
+    // Helper function to generate CSV content
+    const generateCSVContent = (data: any, docName: string): string => {
+        if (!data || typeof data !== 'object') {
+            return `ชื่อเอกสาร,สถานะ,ข้อความ\n${docName || 'Unknown'},ไม่มีข้อมูล OCR,ไม่มีข้อมูล\n`;
+        }
+
+        const headers = new Set<string>();
+
+        // Extract headers from data
+        const extractHeaders = (obj: any, prefix = '') => {
+            for (const [key, value] of Object.entries(obj)) {
+                if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+                    extractHeaders(value, `${prefix}${key}.`);
+                } else {
+                    headers.add(`${prefix}${key}`);
+                }
+            }
+        };
+
+        extractHeaders(data);
+
+        // Generate header row
+        const headerRow = Array.from(headers).join(',');
+
+        // Generate data row
+        const extractValue = (obj: any, key: string): string => {
+            const keys = key.split('.');
+            let value = obj;
+
+            for (const k of keys) {
+                if (value && typeof value === 'object' && k in value) {
+                    value = value[k];
+                } else {
+                    value = '';
+                    break;
+                }
+            }
+
+            // Handle values that contain commas or quotes
+            if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+                return `"${value.replace(/"/g, '""')}"`;
+            }
+
+            return String(value);
+        };
+
+        // Generate data rows (flatten to single row for simplicity)
+        const dataRow = Array.from(headers).map(header => extractValue(data, header)).join(',');
+
+        return `${headerRow}\n${dataRow}`;
     };
 
     const handleBulkDelete = () => {
@@ -969,11 +1097,11 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                                 {!localStorage.getItem('externalToken') && (
                                     <button
                                         onClick={handleBulkDownload}
-                                        disabled={selectedItems.size === 0}
+                                        disabled={selectedItems.size === 0 || isExporting}
                                         className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-1.5 hover:scale-105 active:scale-95"
                                     >
                                         <DownloadIcon />
-                                        ดาวน์โหลด
+                                        {isExporting ? 'กำลังดาวน์โหลด...' : 'ดาวน์โหลด'}
                                     </button>
                                 )}
                                 <button

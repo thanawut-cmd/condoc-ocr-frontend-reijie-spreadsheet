@@ -272,7 +272,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     window.addEventListener('message', handleMessage);
-    console.log('🔧 Message listener registered for logout');
     console.log('🔧 Test functions available: window.testIframeLogout() and window.testMessage(data)');
 
     return () => {

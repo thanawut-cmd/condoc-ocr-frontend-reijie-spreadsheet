@@ -2,7 +2,7 @@
 
 
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { DownloadIcon } from '../icons/DownloadIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import OcrModal from '../modals/OcrModal';
@@ -11,6 +11,8 @@ import { CloseIcon } from '../icons/CloseIcon';
 import { Workspace, Project, Document, Template, User, EnrichedDocument } from '../../App';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
+import { apiService } from '../../lib/api';
+import JSZip from 'jszip';
 
 // --- Reusable Components (defined inside for simplicity) ---
 
@@ -230,10 +232,15 @@ const ActionButton: React.FC<{ icon: React.ReactNode; label: string; onClick: (e
 const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateWorkspaces, user, showToast, newlySavedDocNames, onDocumentSaved, onNavigateToEdit, t }) => {
     const [isOcrModalOpen, setIsOcrModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
-    
+
     const [deleteDocTarget, setDeleteDocTarget] = useState<Document | null>(null);
     const [newDocNames, setNewDocNames] = useState<string[]>([]);
     const [documentsTaggedAsNew, setDocumentsTaggedAsNew] = useState<string[]>([]);
+
+    // Selection mode state
+    const [isSelectionMode, setIsSelectionMode] = useState(false);
+    const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+    const [isExporting, setIsExporting] = useState(false);
     
     // --- Pagination State ---
     const [currentPage, setCurrentPage] = useState(1);
@@ -367,6 +374,202 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
         onNavigateToEdit(enrichedDoc);
     };
 
+    // Selection mode handlers
+    const handleToggleItem = useCallback((docId: string) => {
+        setSelectedItems(prev => {
+            const newSelection = new Set(prev);
+            if (newSelection.has(docId)) {
+                newSelection.delete(docId);
+            } else {
+                newSelection.add(docId);
+            }
+            return newSelection;
+        });
+    }, []);
+
+    const handleSelectAll = useCallback(() => {
+        if (selectedItems.size === filteredItems.length && filteredItems.length > 0) {
+            setSelectedItems(new Set());
+        } else {
+            const allIds = filteredItems.map(doc => doc.documentId || doc.name); // Use documentId as unique ID
+            setSelectedItems(new Set(allIds));
+        }
+    }, [filteredItems, selectedItems]);
+
+    const handleEnterSelectionMode = () => {
+        setIsSelectionMode(true);
+        setSelectedItems(new Set());
+    };
+
+    const handleExitSelectionMode = () => {
+        setIsSelectionMode(false);
+        setSelectedItems(new Set());
+    };
+
+    // Multi-file CSV export function
+    const handleBulkDownloadCSV = async () => {
+        if (selectedItems.size === 0) return;
+
+        setIsExporting(true);
+
+        try {
+            console.log(`[Bulk Export] Starting export for ${selectedItems.size} selected items`);
+            console.log('[Bulk Export] Selected items:', Array.from(selectedItems));
+            console.log('[Bulk Export] Available documents:', filteredItems.map(doc => ({
+                name: doc.name,
+                documentId: doc.documentId,
+                usedId: doc.documentId || doc.name
+            })));
+
+            showToast(`กำลังดาวนโหลด ${selectedItems.size} ไฟล์ CSV...`);
+
+            // Get selected documents
+            const selectedDocs = filteredItems.filter(doc => selectedItems.has(doc.documentId || doc.name));
+
+            console.log(`[Bulk Export] Found ${selectedDocs.length} matching documents to export`);
+            console.log('[Bulk Export] Documents to export:', selectedDocs.map(doc => ({
+                name: doc.name,
+                documentId: doc.documentId,
+                usedId: doc.documentId || doc.name
+            })));
+
+            // Create ZIP file
+            const zip = new JSZip();
+            const csvFiles: string[] = [];
+
+            // Process each document
+            for (const doc of selectedDocs) {
+                try {
+                    // Get OCR data for each document
+                    const docId = doc.documentId || doc.name;
+                    console.log(`[Bulk Export] Processing document: ${doc.name}, ID: ${docId}`);
+
+                    const ocrData = await apiService.getDocumentOcrResults(docId);
+                    console.log(`[Bulk Export] OCR data received for ${doc.name}:`, ocrData ? 'has data' : 'no data');
+
+                    if (ocrData && (ocrData.data || ocrData.ocrData)) {
+                        // Generate CSV content
+                        const dataToUse = ocrData.data || ocrData.ocrData;
+                        const csvContent = generateCSVContent(dataToUse, doc.name);
+
+                        // Add to ZIP
+                        const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                        zip.file(fileName, csvContent);
+                        csvFiles.push(fileName);
+                    } else {
+                        // Create empty CSV for documents without OCR data
+                        const emptyCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${doc.name},ไม่มีข้อมูล OCR,กรุณาสแกนหน้านะเพื่อดูข้อมูล\n`;
+                        const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                        zip.file(fileName, emptyCSV);
+                        csvFiles.push(fileName);
+                    }
+                } catch (error) {
+                    console.error(`[Bulk Export] Error processing document ${doc.name} (ID: ${docId}):`, error);
+                    console.error('[Bulk Export] Error details:', {
+                        documentId: doc.documentId,
+                        documentName: doc.name,
+                        errorMessage: error instanceof Error ? error.message : String(error),
+                        errorStack: error instanceof Error ? error.stack : undefined
+                    });
+
+                    // สร้าง CSV ว่างสำหรับเอกสารที่เกิดข้อผิดพลาด
+                    const errorCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${doc.name},เกิดข้อผิดพลาด,ไม่สามารถดึงข้อมูล OCR ได้\n`;
+                    const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                    zip.file(fileName, errorCSV);
+                    csvFiles.push(fileName);
+
+                    showToast(`เกิดข้อผิดพลาดในการประมวลผลเอกสาร ${doc.name} - สร้างไฟล์ว่างแทน`);
+                }
+            }
+
+            if (csvFiles.length > 0) {
+                console.log(`[Bulk Export] Generating ZIP file with ${csvFiles.length} CSV files:`, csvFiles);
+
+                // Generate ZIP file
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                console.log('[Bulk Export] ZIP file generated successfully, size:', zipBlob.size);
+
+                // Download ZIP file
+                const url = URL.createObjectURL(zipBlob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${project.name}_documents_${new Date().toISOString().split('T')[0]}.zip`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                console.log(`[Bulk Export] ZIP file download triggered: ${link.download}`);
+                showToast(`ดาวนโหลดสำเร็จ ${csvFiles.length} ไฟล์ CSV`);
+            } else {
+                console.log('[Bulk Export] No CSV files were generated');
+                showToast('ไม่พบข้อมูล OCR สำหรับส่งออก');
+            }
+
+        } catch (error) {
+            console.error('Bulk export failed:', error);
+            showToast('เกิดข้อผิดพลาดในการส่งออกไฟล์ CSV');
+        } finally {
+            setIsExporting(false);
+            handleExitSelectionMode();
+        }
+    };
+
+    // Helper function to generate CSV content
+    const generateCSVContent = (data: any, docName: string): string => {
+        if (!data || typeof data !== 'object') {
+            return `ชื่อเอกสาร,สถานะ,ข้อความ\n${docName || 'Unknown'},ไม่มีข้อมูล OCR,ไม่มีข้อมูล\n`;
+        }
+
+        const headers = new Set<string>();
+        const rows: any[] = [];
+
+        // Extract headers from data
+        const extractHeaders = (obj: any, prefix = '') => {
+            for (const [key, value] of Object.entries(obj)) {
+                if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+                    extractHeaders(value, `${prefix}${key}.`);
+                } else {
+                    headers.add(`${prefix}${key}`);
+                }
+            }
+        };
+
+        extractHeaders(data);
+
+        // Generate header row
+        const headerRow = Array.from(headers).join(',');
+
+        // Generate data row
+        const extractValue = (obj: any, key: string): string => {
+            const keys = key.split('.');
+            let value = obj;
+
+            for (const k of keys) {
+                if (value && typeof value === 'object' && k in value) {
+                    value = value[k];
+                } else {
+                    return '';
+                }
+            }
+
+            if (value === null || value === undefined) return '';
+            if (typeof value === 'string') {
+                // Escape commas and quotes
+                const escaped = value.replace(/"/g, '""');
+                if (escaped.includes(',') || escaped.includes('"') || escaped.includes('\n')) {
+                    return `"${escaped}"`;
+                }
+                return escaped;
+            }
+            return String(value);
+        };
+
+        const dataRow = Array.from(headers).map(header => extractValue(data, header)).join(',');
+
+        return `${headerRow}\n${dataRow}`;
+    };
+
 
     return (
         <div className="p-6">
@@ -386,11 +589,62 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
                     />
                 </div>
             </div>
-            
+
+            {/* Bulk Actions Bar */}
+            {isSelectionMode && selectedItems.size > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <span className="text-sm font-medium text-blue-800">
+                            เลือกไว้ {selectedItems.size} รายการ
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={handleBulkDownloadCSV}
+                            disabled={isExporting || selectedItems.size === 0}
+                            className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+                        >
+                            <DownloadIcon />
+                            {isExporting ? 'กำลังส่งออก...' : `ส่งออก CSV (${selectedItems.size})`}
+                        </button>
+                        <button
+                            onClick={handleExitSelectionMode}
+                            className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors"
+                        >
+                            ยกเลิก
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <table className="w-full text-left">
                     <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase tracking-wider text-sm">
                         <tr>
+                            {isSelectionMode ? (
+                                <th className="p-4 font-semibold text-left">
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedItems.size === filteredItems.length && filteredItems.length > 0}
+                                            onChange={() => selectedItems.size === filteredItems.length ? setSelectedItems(new Set()) : handleSelectAll()}
+                                            className="w-5 h-5 text-blue-600 rounded border-gray-300 focus:ring-blue-500 flex-shrink-0"
+                                        />
+                                        <span className="text-sm font-medium text-gray-700">
+                                            {selectedItems.size > 0 ? `เลือก ${selectedItems.size}` : 'ทั้งหมด'}
+                                        </span>
+                                    </div>
+                                </th>
+                            ) : (
+                                <th className="p-4 font-semibold">
+                                    <button
+                                        onClick={handleEnterSelectionMode}
+                                        className="text-blue-600 hover:text-blue-800 font-medium text-sm transition-colors"
+                                    >
+                                        เลือก
+                                    </button>
+                                </th>
+                            )}
                             <th className="p-4 font-semibold">{t('projectsPage.docName')}</th>
                             <th className="p-4 font-semibold">{t('uploader')}</th>
                             <th className="p-4 font-semibold">{t('projectsPage.scanDate')}</th>
@@ -399,19 +653,30 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
                     </thead>
                     <tbody className="divide-y divide-gray-200">
                         {paginatedItems.length === 0 ? (
-                            <tr><td colSpan={4} className="text-center py-12 text-gray-500"><h3 className="text-xl font-semibold">{t('projectsPage.noDocsFound')}</h3><p className="text-base">{t('projectsPage.tryDifferentSearch')}</p></td></tr>
+                            <tr><td colSpan={5} className="text-center py-12 text-gray-500"><h3 className="text-xl font-semibold">{t('projectsPage.noDocsFound')}</h3><p className="text-base">{t('projectsPage.tryDifferentSearch')}</p></td></tr>
                         ) : ( 
                             paginatedItems.map(doc => {
                                 const isNew = newDocNames.includes(doc.name);
                                 const hasTag = documentsTaggedAsNew.includes(doc.name);
                                 return (
-                                    <tr 
-                                        key={doc.name} 
-                                        id={`doc-${doc.name}`} 
-                                        onClick={() => handleEditDocument(doc)}
-                                        className={`group transition-colors hover:bg-gray-50 cursor-pointer ${isNew ? 'highlight-new' : ''}`}
+                                    <tr
+                                        key={doc.name}
+                                        id={`doc-${doc.name}`}
+                                        onClick={() => !isSelectionMode && handleEditDocument(doc)}
+                                        className={`group transition-colors ${isSelectionMode ? '' : 'hover:bg-gray-50 cursor-pointer'} ${isNew ? 'highlight-new' : ''}`}
                                         onAnimationEnd={() => setNewDocNames(prev => prev.filter(n => n !== doc.name))}
                                     >
+                                        <td className="p-4">
+                                            {isSelectionMode && (
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedItems.has(doc.documentId || doc.name)}
+                                                    onChange={() => handleToggleItem(doc.documentId || doc.name)}
+                                                    className="w-5 h-5 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                />
+                                            )}
+                                        </td>
                                         <td className="p-4 text-gray-800 font-medium whitespace-nowrap text-base">
                                             <div className="flex items-center gap-3">
                                                 <span>{doc.name}</span>

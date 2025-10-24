@@ -385,7 +385,6 @@ const AppContent: React.FC = () => {
   // Update user data when authUser changes
   useEffect(() => {
     if (authUser) {
-      console.log('=== App.tsx User Update Debug ===');
       console.log('authUser from context:', authUser);
       console.log('authUser.sellerId:', authUser.sellerId);
       console.log('Type of sellerId:', typeof authUser.sellerId);
