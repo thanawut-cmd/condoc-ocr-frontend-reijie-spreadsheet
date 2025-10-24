@@ -4170,7 +4170,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           {/* ABB Submitted Badge */}
           {isDocumentLocked && (initialDocument as any).abbSubmittedAt && (
             <div className="bg-green-50 border border-green-200 p-3 rounded-lg mb-3 flex items-center gap-2">
-              <span className="text-green-600 font-semibold">✅ ส่ง ABB เรียบร้อยแล้ว</span>
+              <span className="text-green-600 font-semibold">ส่ง ABB เรียบร้อยแล้ว</span>
               <span className="text-green-500 text-sm">
                 ({new Date((initialDocument as any).abbSubmittedAt).toLocaleString('th-TH')})
               </span>
@@ -4277,7 +4277,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
               </>
             ) : hasSuccessfulSend ? (
-              '✅ ส่งข้อมูลสำเร็จแล้ว'
+              'ส่งข้อมูลสำเร็จแล้ว'
             ) : isDocumentLocked ? (
               '🔒 เอกสารถูกล็อค'
             ) : isExternalUser ? (
