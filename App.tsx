@@ -1447,6 +1447,7 @@ const AppContent: React.FC = () => {
               onSave={handleSaveDocument}
               onUpdateDocumentMetadata={handleUpdateDocumentMetadata}
               onSetDirty={setIsPageDirty}
+              onShowToast={showToast}
               t={t}
               onLogout={handleLogout}
               credits={workspaceCredits}
