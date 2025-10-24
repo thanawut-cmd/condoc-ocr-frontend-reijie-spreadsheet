@@ -910,7 +910,9 @@ const AppContent: React.FC = () => {
           pageCount: doc.pageCount || 1,
           documentId: doc.id,
           scannedData: doc.ocrResults || [],
-          ocrStatus
+          ocrStatus,
+          abbSubmittedAt: doc.abbSubmittedAt,
+          abbTrackingId: doc.abbTrackingId
         };
       });
 
@@ -1174,7 +1176,7 @@ const AppContent: React.FC = () => {
           const updatedItems = p.items.map(item => {
             if (item.type === 'document' && item.documentId === documentId) {
               const updatedDoc = { ...item, ...updates };
-              console.log('✅ Updated document in cache:', updatedDoc);
+              console.log('✅ Updated document in workspacesState:', updatedDoc);
               return updatedDoc;
             }
             return item;
@@ -1184,6 +1186,20 @@ const AppContent: React.FC = () => {
         return p;
       })
     })));
+
+    // Update cachedDocuments Map
+    setCachedDocuments(prev => {
+      const newCache = new Map(prev);
+      const projectDocs = newCache.get(projectId);
+      if (projectDocs) {
+        const updatedDocs = projectDocs.map(doc =>
+          doc.documentId === documentId ? { ...doc, ...updates } : doc
+        );
+        newCache.set(projectId, updatedDocs);
+        console.log('✅ Updated document in cachedDocuments:', { documentId, updates });
+      }
+      return newCache;
+    });
 
     // Also update editingDocumentInfo if it's the same document
     if (editingDocumentInfo && editingDocumentInfo.documentId === documentId) {
