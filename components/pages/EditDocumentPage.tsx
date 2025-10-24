@@ -26,6 +26,80 @@ interface ConfirmAnchorProps {
   onConfirm: () => void;
 }
 
+// Validation Error Modal Component
+const ValidationErrorModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  missingFields: string[];
+}> = ({ open, onClose, missingFields }) => {
+  if (!open) return null;
+
+  return ReactDOM.createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black bg-opacity-50 z-50 transition-opacity"
+        onClick={onClose}
+      />
+
+      {/* Modal */}
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-auto overflow-hidden transform transition-all">
+          {/* Header */}
+          <div className="bg-red-50 px-6 py-4 border-b border-red-100">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-red-900">กรุณากรอกข้อมูลให้ครบถ้วน</h3>
+            </div>
+          </div>
+
+          {/* Content */}
+          <div className="px-6 py-5">
+            <p className="text-gray-700 mb-4">
+              พบฟิลด์ที่จำเป็นต้องกรอกยังไม่ครบ กรุณากรอกข้อมูลในฟิลด์ต่อไปนี้:
+            </p>
+
+            {/* Missing Fields List */}
+            <div className="bg-gray-50 rounded-lg p-4 mb-5 max-h-64 overflow-y-auto">
+              <ul className="space-y-2">
+                {missingFields.map((field, index) => (
+                  <li key={index} className="flex items-start gap-2 text-gray-800">
+                    <span className="text-red-500 font-bold mt-0.5">•</span>
+                    <span className="flex-1">{field}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Info */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
+              <p className="text-sm text-blue-800">
+                <span className="font-semibold">💡 คำแนะนำ:</span> ฟิลด์ที่มีข้อผิดพลาดจะถูกไฮไลต์ด้วยกรอบสีแดง
+              </p>
+            </div>
+
+            {/* Button */}
+            <button
+              onClick={onClose}
+              className="w-full px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium text-base flex items-center justify-center gap-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              เข้าใจแล้ว กลับไปกรอกข้อมูล
+            </button>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
+
 const ConfirmAnchor: React.FC<ConfirmAnchorProps> = ({ anchorEl, open, onClose, onConfirm }) => {
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -258,6 +332,7 @@ interface EditDocumentPageProps {
   onSave: (document: Document) => void;
   onUpdateDocumentMetadata?: (documentId: string, updates: Partial<EnrichedDocument>) => void;
   onSetDirty: (isDirty: boolean) => void;
+  onShowToast?: (message: string, type?: 'success' | 'processing' | 'deleted' | 'error', actionLabel?: string, onAction?: () => void, secondaryActionLabel?: string, onSecondaryAction?: () => void, autoClose?: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
   credits?: number;
@@ -1857,12 +1932,14 @@ const ScannedDataForm: React.FC<{
                         {getFieldLabel(fieldName, schema)}
                         {isFieldRequired(fieldName) && <span className="text-red-500 ml-1">*</span>}
                     </label>
-                    <div className="bg-gray-50 border border-gray-200 rounded-md focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-colors">
+                    <div className={`bg-gray-50 border rounded-md focus-within:ring-2 transition-colors ${validationErrors.has(fieldName) ? 'border-red-500 border-2 ring-2 ring-red-200' : 'border-gray-200 focus-within:ring-blue-500 focus-within:border-blue-500'}`}>
                         <EditableField
                             key={`editable-${item.id}-${fieldName}`}
                             fieldId={`${item.id}-${fieldName}`}
                             value={displayValue}
                             onChange={(newValue) => onDataChange(item.id, fieldName, newValue)}
+                            hasError={validationErrors.has(fieldName)}
+                            fieldName={fieldName}
                         />
                     </div>
                 </div>
@@ -2224,7 +2301,7 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, onShowToast, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -2280,6 +2357,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [validationErrors, setValidationErrors] = useState<Set<string>>(new Set());
   const [abbToken, setAbbToken] = useState<string | null>(null);
   const [abbConfirmAnchor, setAbbConfirmAnchor] = useState<HTMLElement | null>(null);
+  const [validationErrorModal, setValidationErrorModal] = useState<{ open: boolean; missingFields: string[] }>({
+    open: false,
+    missingFields: []
+  });
 
   // Check if document was already submitted to ABB
   React.useEffect(() => {
@@ -3220,26 +3301,37 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         // Use documentIssueDate directly without any format conversion
         const abbDate = firstDocument.documentIssueDate || new Date().toISOString().split('T')[0];
 
-        // Use externalToken (same as used in /auth/external-token)
-        const trackingToken = localStorage.getItem('externalToken');
+        // Get externalToken for Authorization header
+        const externalToken = localStorage.getItem('externalToken');
+
+        // Get jobId for payload token field (abbToken) - jobId only, no fallback
+        const abbToken = jobId;
 
         console.log('🔑 Token Debug:');
-        console.log('  - externalToken from localStorage:', trackingToken || 'NONE');
-        console.log('  - This is the same token used in /auth/external-token');
+        console.log('  - externalToken (for Auth header):', externalToken ? 'EXISTS' : 'NONE');
+        console.log('  - jobId/abbToken (for payload token):', abbToken ? abbToken.substring(0, 20) + '...' : 'NONE');
 
-        if (!trackingToken) {
-          console.error('❌ ERROR: No externalToken available!');
+        if (!externalToken) {
+          console.error('❌ ERROR: No externalToken for Authorization header!');
           console.error('   localStorage.externalToken:', localStorage.getItem('externalToken'));
           alert('ไม่พบ External Token สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
-          return; // Skip add-tracking step instead of throwing error
+          return;
+        }
+
+        if (!abbToken) {
+          console.error('❌ ERROR: No jobId for payload token!');
+          console.error('   jobId:', jobId);
+          alert('ไม่พบ Job ID สำหรับติดตาม ABB\n\nกรุณาตรวจสอบและลองใหม่อีกครั้ง');
+          return;
         }
 
         const trackingPayload = {
           abbTrackingId: firstDocument.trackingId,
           abbNo: firstDocument.documentNumber,
-          invoiceType: firstDocument.documentTypeCode || 'Invoice', // Use documentTypeCode instead of documentTypeName
-          abbDate: abbDate, // Use documentIssueDate directly from status response
-          token: trackingToken // External token for ABB authentication
+          invoiceType: firstDocument.documentTypeCode || 'Invoice',
+          abbDate: abbDate,
+          abbToken: abbToken, // jobId only for payload token field
+          externalToken: externalToken // For Authorization header
         };
 
         console.log('\n\n');
@@ -3311,12 +3403,14 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         setIsDirty(false);
         onSetDirty(false); // Also notify parent component immediately
 
-        // Show success message
-        alert('บันทึกและส่งข้อมูลสำเร็จ\n\nเอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว');
-
         // Navigate back to documents list forcibly (bypass isDirty check)
         console.log('🔙 Navigating back to documents list (force navigation)');
         onForceBack();
+
+        // Show success message via toast after navigation
+        if (onShowToast) {
+          onShowToast('อัพโหลดข้อมูล ABB สำเร็จ - เอกสารถูกส่งไปยังระบบ ABB เรียบร้อยแล้ว', 'success');
+        }
       } else {
         console.log('\n=====================================');
         console.log('⚠️ STEP 4 SKIPPED: Condition not met');
@@ -3360,6 +3454,88 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       
       throw error;
     }
+  };
+
+  // Validate required fields and return list of missing fields
+  const validateRequiredFields = (): { isValid: boolean; missingFields: string[]; missingFieldsSet: Set<string> } => {
+    console.log('🔍 Starting required fields validation...');
+
+    // Get required fields from schema
+    let requiredFields: string[] = [];
+    console.log('📋 Project Schema:', projectSchema);
+
+    if (projectSchema) {
+      // Try different schema structures
+      if (Array.isArray(projectSchema) && projectSchema[0]?.items && Array.isArray(projectSchema[0].items.required)) {
+        requiredFields = projectSchema[0].items.required;
+        console.log('✓ Found required fields in projectSchema[0].items.required');
+      } else if (projectSchema.items && Array.isArray(projectSchema.items.required)) {
+        requiredFields = projectSchema.items.required;
+        console.log('✓ Found required fields in projectSchema.items.required');
+      } else if (Array.isArray(projectSchema) && projectSchema[0] && Array.isArray(projectSchema[0].required)) {
+        requiredFields = projectSchema[0].required;
+        console.log('✓ Found required fields in projectSchema[0].required');
+      } else if (Array.isArray(projectSchema.required)) {
+        requiredFields = projectSchema.required;
+        console.log('✓ Found required fields in projectSchema.required');
+      } else if (projectSchema.type === 'object' && Array.isArray(projectSchema.required)) {
+        requiredFields = projectSchema.required;
+        console.log('✓ Found required fields in projectSchema.required (object type)');
+      } else {
+        console.log('⚠️ Could not find required fields in schema structure');
+        console.log('Schema keys:', Object.keys(projectSchema));
+      }
+    } else {
+      console.log('⚠️ No project schema available');
+    }
+
+    console.log('📝 Required Fields:', requiredFields);
+
+    if (requiredFields.length === 0) {
+      console.log('ℹ️ No required fields to validate');
+      return { isValid: true, missingFields: [], missingFieldsSet: new Set() };
+    }
+
+    const missingFields: string[] = [];
+    const missingFieldsSet = new Set<string>();
+    const dataToCheck = scannedData[0] || {};
+
+    console.log('🔍 Checking required fields...');
+    console.log('Data to check:', dataToCheck);
+
+    // Filter out hidden fields (token, documentType, etc.) from validation
+    const fieldsToValidate = requiredFields.filter(field => {
+      const shouldHide = shouldHideField(field);
+      if (shouldHide) {
+        console.log(`  - Field "${field}": SKIPPED (hidden field, auto-filled)`);
+      }
+      return !shouldHide;
+    });
+
+    console.log('📋 Fields to validate (after filtering hidden fields):', fieldsToValidate);
+
+    for (const requiredField of fieldsToValidate) {
+      const value = dataToCheck[requiredField];
+      console.log(`  - Field "${requiredField}":`, value, `(type: ${typeof value})`);
+
+      // Check if field is missing or empty
+      if (value === undefined || value === null || value === '') {
+        console.log(`    ❌ Missing or empty`);
+        missingFields.push(requiredField);
+        missingFieldsSet.add(requiredField);
+      } else {
+        console.log(`    ✓ Has value`);
+      }
+    }
+
+    console.log('📊 Validation Result:');
+    console.log('  - Missing fields:', missingFields);
+
+    return {
+      isValid: missingFields.length === 0,
+      missingFields,
+      missingFieldsSet
+    };
   };
 
   const handleDataChange = (itemId: number, field: string, newValue: any, lineItemId?: number) => {
@@ -4047,6 +4223,43 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           )}
           <button
             onClick={(e) => {
+              // Validate required fields before showing confirmation or saving
+              const validation = validateRequiredFields();
+
+              if (!validation.isValid) {
+                console.log('⚠️ Validation failed - showing modal');
+
+                // Update validation errors state to highlight fields
+                setValidationErrors(validation.missingFieldsSet);
+
+                // Get field labels for better readability
+                const missingFieldLabels = validation.missingFields.map(field => getFieldLabel(field, projectSchema));
+
+                console.log('  - Field labels:', missingFieldLabels);
+
+                // Show validation error modal
+                setValidationErrorModal({
+                  open: true,
+                  missingFields: missingFieldLabels
+                });
+
+                // Scroll to first error field after a short delay (so modal can render first)
+                setTimeout(() => {
+                  const firstErrorField = document.querySelector(`[data-field-name="${validation.missingFields[0]}"]`);
+                  if (firstErrorField) {
+                    console.log('  - Scrolling to first error field');
+                    firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  } else {
+                    console.log('  - Could not find first error field element');
+                  }
+                }, 100);
+
+                return; // Stop here, don't proceed
+              }
+
+              // Clear validation errors if all fields are filled
+              setValidationErrors(new Set());
+
               if (isExternalUser) {
                 // For external users, show anchored confirmation
                 setAbbConfirmAnchor(e.currentTarget);
@@ -4077,14 +4290,30 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       </footer>
       <AppFooter />
 
+      {/* Validation Error Modal */}
+      <ValidationErrorModal
+        open={validationErrorModal.open}
+        onClose={() => setValidationErrorModal({ open: false, missingFields: [] })}
+        missingFields={validationErrorModal.missingFields}
+      />
+
       {/* ABB Confirmation - Responsive (Bottom Sheet on Mobile, Anchored Popover on Desktop) */}
       <ConfirmAnchor
         anchorEl={abbConfirmAnchor}
         open={!!abbConfirmAnchor}
         onClose={() => setAbbConfirmAnchor(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           setAbbConfirmAnchor(null);
-          handleConfirmABBSubmission();
+          try {
+            await handleConfirmABBSubmission();
+          } catch (error: any) {
+            console.error('❌ ABB Submission Error:', error);
+            // Show error toast
+            if (onShowToast) {
+              const errorMessage = error?.response?.data?.message || error?.message || 'เกิดข้อผิดพลาดในการอัพโหลดข้อมูล ABB';
+              onShowToast(`อัพโหลดข้อมูล ABB ไม่สำเร็จ: ${errorMessage}`, 'error');
+            }
+          }
         }}
       />
     </div>

@@ -465,14 +465,16 @@ class ApiService {
     abbNo: string;
     invoiceType: string;
     abbDate: string;
-    token: string;
+    abbToken: string; // jobId for payload token field
+    externalToken: string; // For Authorization header
   }): Promise<any> {
     try {
       console.log('Adding ABB tracking via ConDoc backend...', params);
 
       // Call ConDoc backend instead of ABB directly to avoid CORS
       // JWT token will be automatically added to Authorization header by axios interceptor
-      // The 'token' in params will be used by backend to authenticate with ibox-seller API
+      // externalToken will be used for ibox-seller Authorization header
+      // abbToken (jobId) will be used in payload token field
       const response = await this.client.post('/abb/add-tracking', params);
 
       console.log('ABB Tracking Response:', response.data);

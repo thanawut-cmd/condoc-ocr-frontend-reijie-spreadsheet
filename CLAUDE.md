@@ -199,17 +199,53 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
 
 **Key Implementation Details:**
 
-1. **Token Management**:
+1. **Token Management (CRITICAL - Dual Token Pattern)**:
    - External user accesses frontend with URL param: `?token=xxx` (externalToken)
    - AuthContext stores it in localStorage: `localStorage.setItem('externalToken', externalToken)`
-   - Same externalToken is used for THREE purposes:
-     1. POST to `/auth/external-token` API (receives JWT back for ConDoc backend auth)
-     2. Authorization header when calling ibox-seller API: `Bearer {externalToken}`
-     3. Payload `token` field when calling ibox-seller API
-   - **CRITICAL**: Both Authorization header AND payload token use `externalToken` (NOT JWT, NOT jobId)
-   - Frontend retrieves token via: `localStorage.getItem('externalToken')`
+   - **TWO SEPARATE TOKENS** used for different purposes:
 
-2. **Data Transformation** (in `EditDocumentPage.tsx`):
+     **Token 1: `externalToken`**
+     - Used for ibox-seller API Authorization header: `Bearer {externalToken}`
+     - Retrieved via: `localStorage.getItem('externalToken')`
+     - Also sent to `/auth/external-token` to get JWT for ConDoc backend auth
+
+     **Token 2: `abbToken` (jobId)**
+     - Used ONLY for payload `token` field in `/abb/add-tracking` request
+     - Value comes from OCR job processing (jobId)
+     - **NO FALLBACK** - must be jobId only
+
+   - **Location**: `EditDocumentPage.tsx:3303-3334`
+   - Both tokens sent to backend in request body for `/abb/add-tracking`
+   - Backend separates them for different purposes (see backend CLAUDE.md)
+
+2. **Required Field Validation** (NEW - October 2024):
+   - **Before ABB submission**, all required fields validated against project schema
+   - **Implementation**: `validateRequiredFields()` function (EditDocumentPage.tsx:3365-3445)
+   - **Process**:
+     1. Reads required fields from project schema JSON
+     2. Filters out hidden/auto-filled fields (token, documentType, etc.)
+     3. Checks if all required fields have non-empty values
+     4. Returns validation results with missing field names
+   - **UI Feedback**:
+     - Red borders on fields with errors: `border-red-500 border-2 ring-2 ring-red-200` (line 1860)
+     - Styled validation modal instead of alert (lines 30-101)
+     - Auto-scroll to first error field
+     - Clear error highlighting after successful validation
+   - **User Experience**: Modal shows Thai field labels for missing fields with "เข้าใจแล้ว กลับไปกรอกข้อมูล" button
+
+3. **Document Locking After Submission** (NEW - October 2024):
+   - **Purpose**: Prevent re-submission of documents already sent to ABB
+   - **Mechanism**:
+     - After successful ABB submission, `abbSubmittedAt` timestamp stored in database
+     - Local document state immediately updated (EditDocumentPage.tsx:3275-3299)
+     - Parent cache updated via `onUpdateDocumentMetadata` callback (App.tsx:1162-1197)
+   - **UI Changes When Locked**:
+     - All form fields become read-only (`disabled` attribute)
+     - "บันทึกและส่งออก ABB" button hidden
+     - Success message displayed with tracking ID
+   - **State Synchronization**: Ensures consistency between database, local state, and cached state
+
+4. **Data Transformation** (in `EditDocumentPage.tsx`):
    - Convert all field types to match JSON schema (string→number, etc.)
    - Clean `vatType` field (remove % symbol before conversion)
    - Set hardcoded values for vrtSection fields:
@@ -221,27 +257,33 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
    - Use correct field names: `docType`, `docTypeCode` (not `documentType`)
    - Include `jobId` in base64-encoded data for tracking purposes
 
-3. **ABB Submission Steps**:
+5. **ABB Submission Steps**:
+   - **STEP 0**: Validate Required Fields - Check all required fields filled (blocks submission if validation fails)
    - **STEP 1**: ABB Authentication - Get fresh token from ABB API
    - **STEP 2**: Send to External - Upload base64-encoded document to ABB
    - **STEP 3**: Check ABB Status - Wait 2 seconds, then check status with retry logic (max 3 attempts, 3s delay for 404)
    - **STEP 4**: Add ABB Tracking - Only if `statusResponse.data.documents` exists and has items
+   - **STEP 5**: Update Document State - Set `abbSubmittedAt` and lock document for editing
 
-4. **Backend Endpoints** (in `src/abb/abb.controller.ts`):
+6. **Backend Endpoints** (in `src/abb/abb.controller.ts`):
    - `POST /abb/check-status`: Proxy to ABB status check API
    - `POST /abb/add-tracking`: Proxy to ibox-seller tracking API
-   - Both endpoints receive `abbToken` from frontend (which contains `externalToken`)
-   - Backend forwards `abbToken` as:
-     - Authorization header: `Bearer {abbToken}`
-     - Payload field: `token: abbToken`
+   - **Token handling in backend**:
+     - Receives both `abbToken` (jobId) and `externalToken` in request body
+     - Authorization header: `Bearer {externalToken}` (for ibox-seller auth)
+     - Payload token field: `token: abbToken` (jobId for tracking)
    - Comprehensive logging enabled for debugging (request/response/errors)
 
-5. **Critical Debugging Points**:
+7. **Critical Debugging Points**:
    - Verify `externalToken` exists in localStorage before calling `/abb/add-tracking`
-   - Check console logs in both browser (F12) and backend terminal
+   - Verify `jobId` available from OCR processing (becomes `abbToken`)
+   - Check console logs for "🔑 Token Debug" showing both token values
+   - Check browser console (F12) and backend terminal logs
    - Ensure `hasDocuments` condition passes (looks for `statusResponse.data.documents`)
    - Verify type conversion completes before base64 encoding
-   - Confirm Authorization header matches payload token value
+   - Confirm Authorization header uses `externalToken`, payload token uses `jobId`
+   - Check validation modal appears if required fields missing (not plain alert)
+   - Verify red borders show on fields with validation errors
 
 ## API Documentation
 
@@ -404,16 +446,112 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 3. Add provider configuration to environment
 4. Update OCR service to use new provider
 
+## Form Validation System
+
+### Schema-Based Required Field Validation
+
+**Purpose**: Validate that all required fields are filled before allowing document submission (especially for ABB integration).
+
+**Implementation** (`EditDocumentPage.tsx:3365-3445`):
+```typescript
+const validateRequiredFields = (): {
+  isValid: boolean;
+  missingFields: string[];
+  missingFieldsSet: Set<string>
+} => {
+  // 1. Read required fields from project schema JSON
+  let requiredFields: string[] = [];
+  if (projectSchema) {
+    // Handle multiple schema structures (array vs object, nested properties)
+    if (Array.isArray(projectSchema) && projectSchema[0]?.items?.required) {
+      requiredFields = projectSchema[0].items.required;
+    } else if (projectSchema.items?.required) {
+      requiredFields = projectSchema.items.required;
+    }
+    // ... other schema variations
+  }
+
+  // 2. Filter out hidden/auto-filled fields
+  const fieldsToValidate = requiredFields.filter(field => !shouldHideField(field));
+
+  // 3. Check each field for non-empty values
+  const missingFields: string[] = [];
+  const missingFieldsSet = new Set<string>();
+  const dataToCheck = scannedData[0] || {};
+
+  for (const requiredField of fieldsToValidate) {
+    const value = dataToCheck[requiredField];
+    if (value === undefined || value === null || value === '') {
+      missingFields.push(requiredField);
+      missingFieldsSet.add(requiredField);
+    }
+  }
+
+  return { isValid: missingFields.length === 0, missingFields, missingFieldsSet };
+};
+```
+
+**UI Components**:
+
+1. **ValidationErrorModal** (lines 30-101):
+   - Red-themed modal with warning icon
+   - Lists all missing fields with Thai labels
+   - "เข้าใจแล้ว กลับไปกรอกข้อมูล" confirmation button
+   - Uses `ReactDOM.createPortal()` for proper z-index handling
+   - Replaces plain `alert()` for better UX
+
+2. **Field Error Highlighting** (line 1860):
+   ```typescript
+   <div className={`bg-gray-50 border rounded-md focus-within:ring-2 transition-colors ${
+     validationErrors.has(fieldName)
+       ? 'border-red-500 border-2 ring-2 ring-red-200'  // Error state
+       : 'border-gray-200 focus-within:ring-blue-500'   // Normal state
+   }`}>
+   ```
+
+3. **Auto-scroll to First Error** (lines 4141-4147):
+   ```typescript
+   setTimeout(() => {
+     const firstErrorField = document.querySelector(
+       `[data-field-name="${validation.missingFields[0]}"]`
+     );
+     if (firstErrorField) {
+       firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+     }
+   }, 100);
+   ```
+
+**Usage**:
+- Called before showing ABB confirmation modal
+- Prevents submission if validation fails
+- Clears error state after successful validation
+- Works with any project schema (dynamic field list)
+
 ## Important File Locations
 
 ### Frontend Core Files
 - **API Service**: `lib/api.ts` (20.9 KB) - All backend communication, chunked uploads, retry logic
 - **Authentication**: `contexts/AuthContext.tsx` (10.2 KB) - Auth state management, OAuth flows
 - **i18n**: `lib/i18n.ts` (24.2 KB) - Thai/English translations (custom implementation)
-- **Main App**: `App.tsx` (57.8 KB) - Routing, navigation, workspace/project state
-- **Edit Document**: `components/pages/EditDocumentPage.tsx` (184.3 KB) - OCR field editing, ABB integration
+- **Main App**: `App.tsx` (57.8 KB) - Routing, navigation, workspace/project state, document cache management
+- **Edit Document**: `components/pages/EditDocumentPage.tsx` (184.3 KB) - OCR field editing, ABB integration, validation system
 - **Documents Page**: `components/pages/DocumentsPage.tsx` (52.0 KB) - Document listing, filtering, batch operations
 - **Styles**: `styles.css` (5.2 KB) - Global styles (mobile-optimized with Tailwind CDN)
+
+### Key Code Sections in EditDocumentPage.tsx
+- **Lines 30-101**: ValidationErrorModal component
+- **Lines 1860**: Field error highlighting with red borders
+- **Lines 2359-2362**: Validation modal state
+- **Lines 3275-3299**: Document state update after ABB submission (sets abbSubmittedAt, locks document)
+- **Lines 3303-3334**: Dual-token pattern for ABB tracking (externalToken + jobId)
+- **Lines 3365-3445**: validateRequiredFields() function
+- **Lines 4131-4171**: Validation execution before ABB submission
+- **Lines 4280-4284**: ValidationErrorModal JSX
+
+### Key Code Sections in App.tsx
+- **Lines 229-230**: Document interface with abbSubmittedAt and abbTrackingId fields
+- **Lines 1162-1197**: handleUpdateDocumentMetadata() callback for cache updates
+- **Line 1446**: onUpdateDocumentMetadata prop passed to EditDocumentPage
 
 ### Configuration Files
 - **Vite Config**: `vite.config.ts` - Build and dev server settings
@@ -421,6 +559,58 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 - **ESLint**: `eslint.config.js` - Linting rules
 - **Docker**: `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`
 - **Nginx**: `nginx.conf`, `nginx.dev.conf`, `nginx.hybrid.conf`
+
+## Recent Updates and Improvements
+
+### October 2024 - ABB Integration and Validation Enhancements
+
+**1. Dual-Token Pattern for ABB Integration**
+- **Problem**: Token confusion causing ABB tracking failures
+- **Solution**: Separated token responsibilities:
+  - `externalToken`: For ibox-seller API Authorization header
+  - `jobId` (as `abbToken`): For payload token field
+- **Files Modified**:
+  - `EditDocumentPage.tsx:3303-3334` (frontend token handling)
+  - `lib/api.ts:463-478` (API service interface)
+  - Backend: `abb.controller.ts:166-251` (token separation)
+- **Impact**: ABB tracking now works reliably with correct authentication
+
+**2. Required Field Validation System**
+- **Added**: Schema-based validation before ABB submission
+- **Features**:
+  - Reads required fields dynamically from project schema
+  - Filters out hidden/auto-filled fields
+  - Shows styled modal with missing field list (Thai labels)
+  - Red border highlighting on error fields
+  - Auto-scroll to first error
+- **Files Modified**:
+  - `EditDocumentPage.tsx:30-101` (ValidationErrorModal component)
+  - `EditDocumentPage.tsx:3365-3445` (validateRequiredFields function)
+  - `EditDocumentPage.tsx:1860` (error field styling)
+  - `EditDocumentPage.tsx:4131-4171` (validation execution)
+- **Impact**: Prevents incomplete data submission to ABB, better user experience
+
+**3. Document Lock After ABB Submission**
+- **Problem**: Users could re-edit and re-send documents already submitted to ABB
+- **Solution**: Document state management with cache synchronization
+  - Set `abbSubmittedAt` timestamp after successful submission
+  - Update local state immediately
+  - Update parent cache via callback
+  - Make all fields read-only
+  - Hide submit button
+- **Files Modified**:
+  - `App.tsx:229-230` (Document interface with abbSubmittedAt field)
+  - `App.tsx:1162-1197` (handleUpdateDocumentMetadata callback)
+  - `App.tsx:1446` (prop passing to EditDocumentPage)
+  - `EditDocumentPage.tsx:3275-3299` (state update after submission)
+- **Impact**: Prevents accidental re-submission and data corruption
+
+**Key Learnings**:
+- Always update both local state AND parent cache for consistency
+- Use callbacks for child-to-parent state updates
+- Validate data at the UI layer before sending to external APIs
+- Clear visual feedback (modals, borders, scrolling) improves UX significantly
+- Git history is valuable for understanding original working implementations
 
 ## Frontend Architecture Patterns
 
@@ -530,25 +720,55 @@ const [sessionTrashedDocs, setSessionTrashedDocs] = useState<Set<string>>(new Se
 
 ### ABB Integration Common Issues
 
-**Token-Related Issues:**
+**Token-Related Issues (FIXED - October 2024):**
 - **Problem**: Wrong token used for ibox-seller API authentication
 - **Root Cause**: Confusion between three different tokens (externalToken, JWT, jobId)
-- **Solution**: Use `localStorage.getItem('externalToken')` for BOTH Authorization header and payload token
-- **Problem**: Authorization header mismatch with payload token
-- **Root Cause**: Backend using JWT instead of externalToken
-- **Solution**: Backend must use `body.abbToken` for Authorization header: `Bearer ${body.abbToken}`
+- **Solution**: Implemented **dual-token pattern** (EditDocumentPage.tsx:3303-3334, abb.controller.ts:237-251):
+  - `externalToken` from localStorage for Authorization header
+  - `jobId` as `abbToken` for payload token field (NO fallback)
+  - Both sent to backend, backend separates them for different purposes
+- **Historical Note**: Originally both used `externalToken`, then incorrectly changed to use JWT/mixed tokens, now correctly uses dual-token pattern
+
+**Document Re-submission Issue (FIXED - October 2024):**
+- **Problem**: Users could re-edit and re-submit documents already sent to ABB
+- **Root Cause**: Document cache in App.tsx not updated with `abbSubmittedAt` after submission
+- **Solution**:
+  - Created `handleUpdateDocumentMetadata()` callback in App.tsx:1162-1197
+  - EditDocumentPage calls this after successful ABB submission (lines 3275-3299)
+  - Updates both local state and parent cache immediately
+  - Fields become read-only, submit button hidden when `abbSubmittedAt` exists
+
+**Validation Issues (FIXED - October 2024):**
+- **Problem**: No validation before ABB submission, could send incomplete data
+- **Root Cause**: Missing required field validation logic
+- **Solution**:
+  - Created `validateRequiredFields()` function (EditDocumentPage.tsx:3365-3445)
+  - Validates all required fields from schema before showing confirmation
+  - Filters out hidden/auto-filled fields to avoid false positives
+- **Problem**: Poor UX - plain `alert()` with no visual feedback on errors
+- **Solution**:
+  - Created `ValidationErrorModal` component (lines 30-101) with styled design
+  - Added red border styling for error fields: `border-red-500 border-2 ring-2 ring-red-200`
+  - Auto-scroll to first error field
+  - Modal shows Thai field labels for missing fields
 
 **Integration Flow Issues:**
 - **Problem**: `/abb/add-tracking` not called after check-status succeeds
-- **Root Cause**: Missing `externalToken` in localStorage
-- **Solution**: Verify external user logged in via `?token=xxx` URL param
+- **Root Cause**: Missing `externalToken` or `jobId` in localStorage/state
+- **Solution**:
+  - Verify external user logged in via `?token=xxx` URL param
+  - Ensure OCR processing completed (provides jobId)
+  - Check console for "🔑 Token Debug" logs
 - **Problem**: Type mismatch errors in ABB submission
 - **Solution**: Use `convertToSchemaType()` function to convert all values before base64 encoding
 - **Problem**: Wrong field names in payload (documentType vs docType)
-- **Solution**: Use exact field names from schema: `docType`, `docTypeCode`, `abbToken`
+- **Solution**: Use exact field names from schema: `docType`, `docTypeCode`
 
 **Debugging Tips:**
-- Check browser console for "🔑 Token Debug" logs showing externalToken value
+- Check browser console for "🔑 Token Debug" logs showing both token values
 - Check backend logs for "📤 FORWARDING TO IBOX-SELLER API" showing full headers and payload
-- Verify Authorization header and payload token are identical
-- Ensure externalToken is not undefined/null before making API calls
+- Verify Authorization header uses `externalToken`, payload token uses `jobId`
+- Ensure both tokens are not undefined/null before making API calls
+- Check validation modal displays if required fields missing (not plain alert)
+- Verify red borders appear on fields with validation errors
+- Confirm document becomes read-only after successful ABB submission
