@@ -434,17 +434,17 @@ const HomePage: React.FC<HomePageProps> = ({
       <BackTitleSection
         title="เอกสาร"
         onBack={onBack}
-        className="pb-2"
+        className="pb-2 pt-1 md:pt-2"
         sectionId="home-back-title"
       />
 
       <FloatingBackButtonOutside
         isVisible={!!onBack}
         onBack={onBack || (() => {})}
-        topPosition={84}
+        topPosition={76}
         triggerElementId="home-back-title"
         hideOnScroll={true}
-        scrollMargin="-5% 0px -60% 0px"
+        scrollMargin="-3% 0px -65% 0px"
       />
 
       {/* Fixed Upload Section - Mobile only */}

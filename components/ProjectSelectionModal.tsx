@@ -40,6 +40,7 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
         <BackTitleSection
           title={t('projectSelection.title')}
           onBack={onBack}
+          className="pt-1 md:pt-2"
           sectionId="project-selection-back-title"
         />
         <FloatingBackButton

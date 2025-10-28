@@ -4203,16 +4203,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           <BackTitleSection
             title="แก้ไขเอกสาร"
             onBack={onBack}
-            className="pb-1 md:pb-2"
+            className="pb-1 md:pb-2 pt-1 md:pt-2"
             sectionId="edit-document-back-title"
           />
           <FloatingBackButtonOutside
             isVisible={true}
             onBack={onBack}
-            topPosition={84}
+            topPosition={76}
             triggerElementId="edit-document-back-title"
             hideOnScroll={true}
-            scrollMargin="-5% 0px -60% 0px"
+            scrollMargin="-3% 0px -65% 0px"
           />
 
           <div className="edit-document-content p-3 md:p-5 space-y-3 max-w-4xl mx-auto pb-32 md:pb-24">

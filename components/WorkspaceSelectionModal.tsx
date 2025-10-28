@@ -44,7 +44,7 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
           title={t('workspaceSelection.title')}
           onBack={onBack}
           sectionId="workspace-selection-back-title"
-          className="pb-4"
+          className="pb-4 pt-1 md:pt-2"
         />
         <FloatingBackButton
           onBack={onBack}
