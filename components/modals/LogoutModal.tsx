@@ -215,7 +215,7 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
     <>
       {/* Grey Overlay */}
       <div
-        className={`fixed inset-0 z-[9999] bg-black/60 transition-opacity duration-300 ease-out ${
+        className={`fixed inset-0 z-[199999] bg-black/60 transition-opacity duration-300 ease-out ${
           isAnimating ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={onClose}
@@ -224,7 +224,7 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
 
       {/* Modal Panel */}
       <div
-        className={`fixed top-0 right-0 h-full bg-white w-[calc(100%-60px)] sm:w-[400px] flex flex-col shadow-2xl overflow-hidden transition-transform duration-300 ease-out z-[10000] ${
+        className={`fixed top-0 right-0 h-full bg-white w-[calc(100%-60px)] sm:w-[400px] flex flex-col shadow-2xl overflow-hidden transition-transform duration-300 ease-out z-[200000] ${
           isAnimating ? 'translate-x-0' : 'translate-x-full'
         }`}
         onClick={(e) => e.stopPropagation()}
