@@ -175,9 +175,59 @@
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
   }
+
+  /* Floating Back Button Outside Body */
+  #floating-back-btn-container {
+    position: fixed;
+    top: 84px;
+    left: calc(env(safe-area-inset-left, 0px) + 16px);
+    z-index: 99999;
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  .floating-back-btn-outside {
+    pointer-events: auto;
+    display: block;
+    opacity: 0;
+    transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+    transform: translateX(-10px);
+  }
+
+  .floating-back-btn-outside.opacity-100 {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .floating-back-btn-outside button {
+    display: block;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background-color: white;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e5e7eb;
+    padding: 8px;
+    color: black;
+    transition: all 0.2s;
+  }
+
+  .floating-back-btn-outside button:hover {
+    background-color: #f3f4f6;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  }
+
+  .floating-back-btn-outside button:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
 </style>
 </head>
-  <body>
+
+<!-- Container for floating back button outside body -->
+<div id="floating-back-btn-container"></div>
+
+<body>
     <div id="root"></div>
     <div id="modal-root"></div>
     <script type="module" src="/index.tsx"></script>

@@ -17,6 +17,7 @@ import { apiService } from '../../lib/api';
 import AppFooter from '../AppFooter';
 import BackTitleSection from '../BackTitleSection';
 import FloatingBackButton from '../FloatingBackButton';
+import FloatingBackButtonOutside from '../FloatingBackButtonOutside';
 
 type EnrichedDocument = AppEnrichedDocument;
 
@@ -4205,11 +4206,10 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             className="pb-1 md:pb-2"
             sectionId="edit-document-back-title"
           />
-          <FloatingBackButton
+          <FloatingBackButtonOutside
+            isVisible={true}
             onBack={onBack}
-            targetId="edit-document-back-title"
-            topOffsetMobile={60}
-            topOffsetDesktop={72}
+            topPosition={84}
           />
 
           <div className="edit-document-content p-3 md:p-5 space-y-3 max-w-4xl mx-auto pb-32 md:pb-24">

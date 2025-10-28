@@ -11,6 +11,7 @@ import { apiService } from '../../lib/api';
 import AppFooter from '../AppFooter';
 import BackTitleSection from '../BackTitleSection';
 import FloatingBackButton from '../FloatingBackButton';
+import FloatingBackButtonOutside from '../FloatingBackButtonOutside';
 
 interface HomePageProps {
   user: User;
@@ -437,11 +438,10 @@ const HomePage: React.FC<HomePageProps> = ({
         sectionId="home-back-title"
       />
 
-      <FloatingBackButton
-        onBack={onBack}
-        targetId="home-back-title"
-        topOffsetMobile={60}
-        topOffsetDesktop={72}
+      <FloatingBackButtonOutside
+        isVisible={!!onBack}
+        onBack={onBack || (() => {})}
+        topPosition={84}
       />
 
       {/* Fixed Upload Section - Mobile only */}
