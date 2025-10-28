@@ -3,6 +3,8 @@ import { Project, User } from '../App';
 import { SimpleFileIcon } from './icons/SimpleFileIcon';
 import MainHeader from './Header';
 import AppFooter from './AppFooter';
+import BackTitleSection from './BackTitleSection';
+import FloatingBackButton from './FloatingBackButton';
 
 interface ProjectSelectionPageProps {
   projects: Project[];
@@ -28,15 +30,25 @@ const ProjectSelectionPage: React.FC<ProjectSelectionPageProps> = ({ projects, o
           credits={credits}
           workspaceId={workspaceId}
           t={t}
-          onBack={onBack}
+          canGoBack={false}
           onLogoClick={onLogoClick}
           useFullLogo
         />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="p-4 md:py-8">
-            <h1 className="text-2xl md:text-3xl font-bold text-black mb-4 md:mb-6 text-center">{t('projectSelection.title')}</h1>
+        <BackTitleSection
+          title={t('projectSelection.title')}
+          onBack={onBack}
+          sectionId="project-selection-back-title"
+        />
+        <FloatingBackButton
+          onBack={onBack}
+          targetId="project-selection-back-title"
+          topOffsetMobile={60}
+          topOffsetDesktop={72}
+        />
+        <div className="px-4 md:px-24">
             <div className="max-w-6xl mx-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
               {projects.map(project => (

@@ -99,7 +99,7 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
           onChange={(e) => handleCellChange(e.target.value, idx, field)}
           onBlur={handleCellBlur}
           onKeyDown={handleKeyDown}
-          className="w-full px-2 py-1 text-sm border border-blue-500 rounded outline-none"
+          className="w-full px-2 py-1 text-[14px] border border-blue-500 rounded outline-none font-[Arial]"
           style={{ textAlign: field === fieldNames.price || field === fieldNames.total ? 'right' : field === fieldNames.qty || field === fieldNames.unit ? 'center' : 'left' }}
         />
       );
@@ -107,7 +107,7 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
 
     return (
       <div 
-        className="px-2 py-1 cursor-pointer hover:bg-gray-100 rounded text-sm"
+        className="px-2 py-1 cursor-pointer hover:bg-gray-100 rounded text-[14px] font-[Arial]"
         onClick={() => handleCellClick(idx, field)}
         style={{ textAlign: field === fieldNames.price || field === fieldNames.total ? 'right' : field === fieldNames.qty || field === fieldNames.unit ? 'center' : 'left' }}
       >
@@ -118,16 +118,16 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
 
   return (
     <div className="bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-black focus-within:border-black max-h-96 overflow-y-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[14px] font-[Arial]">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
-              <th className="text-left px-3 py-2 font-medium text-gray-600 w-8">#</th>
-              <th className="text-left px-3 py-2 font-medium text-gray-600 w-32">รหัสสินค้า</th>
-              <th className="text-left px-3 py-2 font-medium text-gray-600">ชื่อสินค้า</th>
-              <th className="text-center px-3 py-2 font-medium text-gray-600 w-20">จำนวน</th>
-              <th className="text-center px-3 py-2 font-medium text-gray-600 w-20">หน่วย</th>
-              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">ราคาต่อหน่วย</th>
-              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28">รวมเป็นเงิน</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600 w-8 text-[14px] font-[Arial]">#</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600 w-32 text-[14px] font-[Arial]">รหัสสินค้า</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600 text-[14px] font-[Arial]">ชื่อสินค้า</th>
+              <th className="text-center px-3 py-2 font-medium text-gray-600 w-20 text-[14px] font-[Arial]">จำนวน</th>
+              <th className="text-center px-3 py-2 font-medium text-gray-600 w-20 text-[14px] font-[Arial]">หน่วย</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28 text-[14px] font-[Arial]">ราคาต่อหน่วย</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600 w-28 text-[14px] font-[Arial]">รวมเป็นเงิน</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -140,7 +140,7 @@ const EditableProductTable: React.FC<EditableProductTableProps> = ({ value, onCh
               const total = item[fieldNames.total] || '';
               
               return (
-                <tr key={idx} className="hover:bg-gray-50">
+                <tr key={idx} className="hover:bg-gray-50 text-[14px] font-[Arial]">
                   <td className="px-3 py-2 text-gray-500">{idx + 1}</td>
                   <td className="px-3 py-2">
                     {renderEditableCell(item, idx, fieldNames.code, productCode)}

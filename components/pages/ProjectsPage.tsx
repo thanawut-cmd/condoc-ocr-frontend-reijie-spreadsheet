@@ -464,7 +464,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ workspace, project, updateW
                         csvFiles.push(fileName);
                     }
                 } catch (error) {
-                    console.error(`[Bulk Export] Error processing document ${doc.name} (ID: ${docId}):`, error);
+                    console.error(`[Bulk Export] Error processing document ${doc.name} (ID: ${doc.documentId}):`, error);
                     console.error('[Bulk Export] Error details:', {
                         documentId: doc.documentId,
                         documentName: doc.name,

@@ -1,6 +1,6 @@
 import axios, { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://188.166.211.113:3001';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://api.condoc.ai';
 
 interface AuthTokens {
   accessToken: string;
@@ -366,10 +366,11 @@ class ApiService {
     return response.data;
   }
 
-  async deductCredits(workspaceId: string, amount: number, note?: string): Promise<any> {
+  async deductCredits(workspaceId: string, amount: number, note?: string, description?: string): Promise<any> {
     const response = await this.client.post(`/workspaces/${workspaceId}/credits/deduct`, {
       amount,
-      note
+      note,
+      description
     });
     return response.data;
   }

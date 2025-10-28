@@ -9,6 +9,8 @@ import RecentDocuments from '../home/RecentDocuments';
 import CameraCapture from '../CameraCapture';
 import { apiService } from '../../lib/api';
 import AppFooter from '../AppFooter';
+import BackTitleSection from '../BackTitleSection';
+import FloatingBackButton from '../FloatingBackButton';
 
 interface HomePageProps {
   user: User;
@@ -402,8 +404,8 @@ const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <>
-      <div className="min-h-screen bg-[#F2F2F7] relative flex flex-col">
-        <div className="flex-1 flex flex-col">
+      <div className="home-page-wrapper min-h-screen bg-[#F2F2F7] relative flex flex-col">
+        <div className="home-page-main flex-1 flex flex-col">
           <input
             type="file"
             ref={fileInputRef}
@@ -413,7 +415,7 @@ const HomePage: React.FC<HomePageProps> = ({
             accept="image/*,application/pdf,.heic"
           />
           {/* Fixed Header - Use sticky positioning for better iframe support */}
-          <div className="sticky top-0 left-0 right-0 z-50">
+          <div className="home-header-container sticky-header top-0 left-0 right-0 bg-[#F2F2F7]">
           <MainHeader
             title={project.name}
             subtitle={workspace?.name || project.name}
@@ -426,10 +428,25 @@ const HomePage: React.FC<HomePageProps> = ({
             onLogoClick={onLogoClick}
           />
         </div>
-      
+
+      {/* Back Button + Document Title */}
+      <BackTitleSection
+        title="เอกสาร"
+        onBack={onBack}
+        className="pb-2"
+        sectionId="home-back-title"
+      />
+
+      <FloatingBackButton
+        onBack={onBack}
+        targetId="home-back-title"
+        topOffsetMobile={60}
+        topOffsetDesktop={72}
+      />
+
       {/* Fixed Upload Section - Mobile only */}
-      <div className="md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7]">
-        <div className="p-4 pb-0">
+      <div className="home-mobile-upload md:hidden sticky top-[56px] left-0 right-0 z-40 bg-[#F2F2F7]">
+        <div className="pt-2 pb-0 px-4">
           <FileUpload
               onUploadClick={handleOpenUploadModal}
               onFilesSelected={(files) => {
@@ -442,14 +459,15 @@ const HomePage: React.FC<HomePageProps> = ({
               t={t}
           />
         </div>
-        
+
       </div>
 
       {/* Main content - Remove top padding since we're using sticky now */}
-      <main className="md:pt-4">
-        <div className="p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
+      <main className="home-main md:pt-0">
+        <div className="home-main-content p-4 pb-24 md:max-w-[1200px] md:mx-auto md:px-24 md:pb-32">
+
           {/* Desktop version - Not fixed */}
-          <div className="hidden md:block mb-12">
+          <div className="home-desktop-upload hidden md:block mb-4">
             <FileUpload
                 onUploadClick={handleOpenUploadModal}
                 onFilesSelected={(files) => {
@@ -462,7 +480,7 @@ const HomePage: React.FC<HomePageProps> = ({
                 t={t}
             />
           </div>
-          
+
           {/* Recent Documents Section */}
           <RecentDocuments
               key={project.id}
@@ -486,7 +504,9 @@ const HomePage: React.FC<HomePageProps> = ({
         </div>
       </main>
       </div>
-      <AppFooter />
+      <div className="home-footer">
+        <AppFooter />
+      </div>
       </div>
 
       {/* Modals rendered outside relative container */}

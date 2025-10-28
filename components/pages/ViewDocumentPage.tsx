@@ -165,8 +165,8 @@ const ViewDocumentPage: React.FC<ViewDocumentPageProps> = ({ document, onBack, o
   const tableHeaders = scannedData.length > 0 ? Object.keys(scannedData[0]).filter(key => key !== 'id') : [];
   
   return (
-    <div className="min-h-screen flex flex-col bg-[#F2F2F7] animate-slide-in-right">
-      <header className="sticky top-0 bg-gray-50/95 backdrop-blur-sm z-30 px-6 py-4 border-b border-gray-200">
+    <div className="view-document-page min-h-screen flex flex-col bg-[#F2F2F7] animate-slide-in-right">
+      <header className="view-document-header sticky top-0 bg-gray-50/95 backdrop-blur-sm z-30 px-6 py-4 border-b border-gray-200">
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-4 min-w-0">
             <button
@@ -188,7 +188,7 @@ const ViewDocumentPage: React.FC<ViewDocumentPageProps> = ({ document, onBack, o
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="view-document-body flex-1">
         <div className="space-y-6 p-6 max-w-5xl mx-auto pb-6">
           <div className="flex items-center gap-x-6 gap-y-2 flex-wrap bg-white px-4 py-3 rounded-lg border border-gray-200 shadow-sm">
             <div className="text-base">
@@ -240,7 +240,9 @@ const ViewDocumentPage: React.FC<ViewDocumentPageProps> = ({ document, onBack, o
           </div>
         </div>
       </main>
-      <AppFooter />
+      <div className="view-document-footer">
+        <AppFooter />
+      </div>
     </div>
   );
 };

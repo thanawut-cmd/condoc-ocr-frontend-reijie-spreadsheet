@@ -64,11 +64,12 @@ const MainHeader: React.FC<HeaderProps> = ({ title, subtitle, onBack, user, onLo
               )}
             </>
           )}
-          {onBack && canGoBack && (
+          {/* Back button removed from header - now in Back + Title section */}
+          {/* {onBack && canGoBack && (
             <button onClick={onBack} className="text-black p-1 -ml-1 flex-shrink-0">
               <ChevronLeftIcon className="h-6 w-6" />
             </button>
-          )}
+          )} */}
           <div className="min-w-0 flex flex-col">
             <h1 className="text-black font-semibold text-base truncate leading-tight" title={title}>
               {title}

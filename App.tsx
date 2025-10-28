@@ -1431,7 +1431,6 @@ const AppContent: React.FC = () => {
         user={user}
         t={t}
         onLogout={handleLogout}
-        credits={workspaceCredits}
         isLoading={workspacesLoading}
         error={workspacesError}
       />
@@ -1457,6 +1456,7 @@ const AppContent: React.FC = () => {
           <EditDocumentPage
               document={editingDocumentInfo}
               user={user}
+              workspace={selectedWorkspace}
               onBack={handleNavigateBack}
               onForceBack={handleForceNavigateBack}
               onSave={handleSaveDocument}
@@ -1484,11 +1484,11 @@ const AppContent: React.FC = () => {
               workspace={selectedWorkspace}
               workspaceId={selectedWorkspaceId!}
               scannedBatches={batchesForCurrentProject}
-              onBack={handleBackToProjectSelection}
+                onBack={handleBackToProjectSelection}
               onFilesSelectedForProcessing={handleStartProcessingBatch}
               onDocumentClick={handleViewDocument}
               onBatchClick={handleViewBatch}
-              t={t}
+                t={t}
               onLogout={handleLogout}
               newlyAddedDocsInfo={newlyAddedDocsInfo}
               credits={workspaceCredits}

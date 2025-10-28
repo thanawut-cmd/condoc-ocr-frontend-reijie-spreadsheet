@@ -2,6 +2,8 @@ import React from 'react';
 import { Workspace, User } from '../App';
 import MainHeader from './Header';
 import AppFooter from './AppFooter';
+import BackTitleSection from './BackTitleSection';
+import FloatingBackButton from './FloatingBackButton';
 
 interface WorkspaceSelectionPageProps {
   workspaces: Workspace[];
@@ -9,9 +11,9 @@ interface WorkspaceSelectionPageProps {
   user: User;
   t: (key: string, vars?: Record<string, string | number>) => string;
   onLogout: () => void;
-  credits?: number;
   isLoading?: boolean;
   error?: string | null;
+  onBack?: () => void;
 }
 
 const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
@@ -20,9 +22,9 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
   user,
   t,
   onLogout,
-  credits,
   isLoading = false,
-  error = null
+  error = null,
+  onBack
 }) => {
   return (
     <div className="relative min-h-screen w-full bg-[#F2F2F7] flex flex-col overflow-hidden">
@@ -31,17 +33,26 @@ const WorkspaceSelectionPage: React.FC<WorkspaceSelectionPageProps> = ({
           title=""
           user={user}
           onLogout={onLogout}
-          showCredits={true}
-          credits={credits}
+          showCredits={false}
           t={t}
           useFullLogo={false}
         />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="p-4 md:py-8">
-          <h1 className="text-2xl md:text-3xl font-bold text-black mb-4 md:mb-6 text-center">{t('workspaceSelection.title')}</h1>
-          
+        <BackTitleSection
+          title={t('workspaceSelection.title')}
+          onBack={onBack}
+          sectionId="workspace-selection-back-title"
+          className="pb-4"
+        />
+        <FloatingBackButton
+          onBack={onBack}
+          targetId="workspace-selection-back-title"
+          topOffsetMobile={60}
+          topOffsetDesktop={72}
+        />
+        <div className="px-4 md:px-24 pb-8">
           <div className="max-w-6xl mx-auto">
             {isLoading && (
               <div className="flex items-center justify-center py-8">

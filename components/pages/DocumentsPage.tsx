@@ -708,7 +708,7 @@ const DocumentsPage: React.FC<DocumentsPageProps> = ({ onNavigate, setIsProcessi
         // FIX: Pass the 't' prop to EditDocumentPage to resolve the missing property error.
         // FIX: Pass the 'user' prop to EditDocumentPage to resolve the missing property error.
         // FIX: Pass the 'onLogout' prop to satisfy EditDocumentPage's requirements.
-        return <EditDocumentPage document={editingDocument} user={mockUser} onBack={() => setEditingDocument(null)} onSave={handleSaveDocument} onSetDirty={() => {}} t={t} onLogout={onLogout} />;
+        return <EditDocumentPage document={editingDocument} user={mockUser} onBack={() => setEditingDocument(null)} onSave={handleSaveDocument} onSetDirty={() => {}} t={t} onLogout={onLogout} onForceBack={() => setEditingDocument(null)} />;
     }
 
     const DocumentRow: React.FC<{ doc: Document; isNested: boolean }> = ({ doc, isNested }) => {

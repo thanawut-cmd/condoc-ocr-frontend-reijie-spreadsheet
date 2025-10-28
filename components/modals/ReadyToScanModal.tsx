@@ -214,9 +214,26 @@ const ReadyToScanModal: React.FC<ReadyToScanModalProps> = ({
         return;
       }
       
+      // Create description for credit transaction
+      let description: string;
+      if (files.length === 1) {
+        // Single file - show the filename
+        description = files[0].name;
+      } else {
+        // Multiple files - show first filename + count
+        const firstName = files[0].name;
+        const remainingCount = files.length - 1;
+        description = `${firstName} +${remainingCount} more`;
+      }
+
       // Deduct credits first
       console.log('Calling deductCredits API...');
-      const deductResult = await apiService.deductCredits(workspaceId, totalCredits, `AI Scanner - ${files.length} files`);
+      const deductResult = await apiService.deductCredits(
+        workspaceId,
+        totalCredits,
+        `AI Scanner - ${files.length} files`,
+        description
+      );
       
       if (!deductResult.ok) {
         // Show error message for insufficient credits

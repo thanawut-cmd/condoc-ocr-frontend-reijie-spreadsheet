@@ -496,7 +496,7 @@ const DocumentCard: React.FC<{
                 };
             case 'failed':
                 return {
-                    text: t('status.failed') || 'ล้มเหลว',
+                    text: t('status.failed') || 'ไม่สำเร็จ',
                     bgColor: 'bg-red-100 text-red-800',
                     icon: null
                 };
@@ -544,11 +544,8 @@ const DocumentCard: React.FC<{
                     )}
                 </div>
                 <p className="text-xs md:text-sm text-gray-500 truncate">
-                    <span>{doc.projectName}</span>
-                    <span className="mx-1.5">·</span>
-                    <span>{t('homePage.fileCount', { count: 1 })}</span>
+                    <span>{doc.scanDate}</span>
                 </p>
-                <p className="text-xs md:text-sm text-gray-500 truncate">{t('scanDate')}: {doc.scanDate}</p>
             </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -705,18 +702,35 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
         setShowToast(true);
 
         try {
-            // Get selected documents
-            const selectedDocs = items.filter(item => selectedItems.has(item.documentId || item.name));
+            // Get selected documents (only EnrichedDocument items have OCR data)
+            const selectedDocs = items.filter(item => {
+                if ('status' in item && (item.status === 'processing' || item.status === 'processed')) {
+                    // It's a ScannedBatch, use id
+                    return selectedItems.has(item.id);
+                } else {
+                    // It's an EnrichedDocument, use documentId
+                    const doc = item as EnrichedDocument;
+                    return selectedItems.has(doc.documentId);
+                }
+            });
 
             // Create ZIP file
             const zip = new JSZip();
             const csvFiles: string[] = [];
 
             // Process each document
-            for (const doc of selectedDocs) {
+            for (const item of selectedDocs) {
                 try {
+                    // Skip if it's a ScannedBatch (no OCR data to export)
+                    if ('status' in item && (item.status === 'processing' || item.status === 'processed')) {
+                        continue;
+                    }
+
+                    // Now we know it's an EnrichedDocument
+                    const doc = item as EnrichedDocument;
+
                     // Get OCR data for each document
-                    const docId = doc.documentId || doc.name;
+                    const docId = doc.documentId;
                     const ocrData = await apiService.getDocumentOcrResults(docId);
 
                     if (ocrData && (ocrData.data || ocrData.ocrData)) {
@@ -736,15 +750,20 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                         csvFiles.push(fileName);
                     }
                 } catch (error) {
-                    console.error(`Error processing document ${doc.name}:`, error);
+                    // For error handling, we need to determine the item type
+                    const itemName = ('status' in item && (item.status === 'processing' || item.status === 'processed'))
+                        ? `Batch ${item.id}`
+                        : (item as EnrichedDocument).name;
+
+                    console.error(`Error processing document ${itemName}:`, error);
 
                     // สร้าง CSV ว่างสำหรับเอกสารที่เกิดข้อผิดพลาด
-                    const errorCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${doc.name},เกิดข้อผิดพลาด,ไม่สามารถดึงข้อมูล OCR ได้\n`;
-                    const fileName = `${doc.name.replace(/\.[^/.]+$/, '')}_data.csv`;
+                    const errorCSV = `ชื่อเอกสาร,สถานะ,ข้อความ\n${itemName},เกิดข้อผิดพลาด,ไม่สามารถดึงข้อมูล OCR ได้\n`;
+                    const fileName = `${itemName.replace(/\.[^/.]+$/, '')}_data.csv`;
                     zip.file(fileName, errorCSV);
                     csvFiles.push(fileName);
 
-                    setToastMessage(`เกิดข้อผิดพลาดในการประมวลผลเอกสาร ${doc.name} - สร้างไฟล์ว่างแทน`);
+                    setToastMessage(`เกิดข้อผิดพลาดในการประมวลผลเอกสาร ${itemName} - สร้างไฟล์ว่างแทน`);
                     setShowToast(true);
                 }
             }
@@ -1098,19 +1117,35 @@ const RecentDocuments: React.FC<RecentDocumentsProps> = ({ items, onViewDocument
                                     <button
                                         onClick={handleBulkDownload}
                                         disabled={selectedItems.size === 0 || isExporting}
-                                        className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-1.5 hover:scale-105 active:scale-95"
-                                    >
-                                        <DownloadIcon />
-                                        {isExporting ? 'กำลังดาวน์โหลด...' : 'ดาวน์โหลด'}
-                                    </button>
-                                )}
+                                        className="px-1.5 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
+                                    aria-label={isExporting ? 'กำลังดาวน์โหลด' : 'ดาวน์โหลด'}
+                                    title={isExporting ? 'กำลังดาวน์โหลด' : 'ดาวน์โหลด'}
+                                    aria-busy={isExporting}
+                                >
+                                    <DownloadIcon className={`h-5 w-5 ${isExporting ? 'animate-pulse' : ''}`} />
+                                    <span className="ml-2 text-sm font-semibold tracking-wide uppercase">.CSV</span>
+                                </button>
+                            )}
+                                <button
+                                    onClick={() => {
+                                        /* TODO: implement E-Tax bulk action */
+                                    }}
+                                    disabled={selectedItems.size === 0}
+                                    className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
+                                    aria-label="E-Tax"
+                                    title="E-Tax"
+                                >
+                                    E-Tax
+                                </button>
                                 <button
                                     onClick={handleBulkDelete}
                                     disabled={selectedItems.size === 0}
-                                    className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-1.5 hover:scale-105 active:scale-95"
+                                    className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
+                                    aria-label="ลบ"
+                                    title="ลบ"
                                 >
                                     <TrashIcon />
-                                    ลบ
+                                    <span className="sr-only">ลบ</span>
                                 </button>
                                 <button
                                     onClick={handleExitSelectionMode}

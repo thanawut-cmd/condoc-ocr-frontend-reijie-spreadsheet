@@ -173,6 +173,14 @@ html, body {
 }
 
 /* Overlay Scrollbar - ไม่ดันเนื้อหา */
+
+.floating-back-button {
+  position: fixed !important;
+  top: var(--floating-back-button-top, 84px) !important;
+  left: var(--floating-back-button-left, 16px) !important;
+  z-index: 9999;
+}
+
 * {
   scrollbar-gutter: stable;
 }

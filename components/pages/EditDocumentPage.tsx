@@ -15,6 +15,8 @@ import { DownloadIcon } from '../icons/DownloadIcon';
 import { EditIcon } from '../icons/EditIcon';
 import { apiService } from '../../lib/api';
 import AppFooter from '../AppFooter';
+import BackTitleSection from '../BackTitleSection';
+import FloatingBackButton from '../FloatingBackButton';
 
 type EnrichedDocument = AppEnrichedDocument;
 
@@ -326,6 +328,7 @@ const ConfirmAnchor: React.FC<ConfirmAnchorProps> = ({ anchorEl, open, onClose, 
 interface EditDocumentPageProps {
   document: EnrichedDocument;
   user: User;
+  workspace?: { id: string; name: string };
   workspaceId?: string;
   onBack: () => void;
   onForceBack: () => void;
@@ -1412,6 +1415,19 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
       };
 
       const cleanedVal = cleanValue(val);
+
+      // Avoid showing JSON brackets when nothing meaningful remains
+      if (Array.isArray(cleanedVal) && cleanedVal.length === 0) {
+        return '';
+      }
+      if (
+        cleanedVal &&
+        typeof cleanedVal === 'object' &&
+        Object.keys(cleanedVal).length === 0
+      ) {
+        return '';
+      }
+
       return JSON.stringify(cleanedVal, null, 2);
     }
     // For primitives, use formatted display value
@@ -1472,6 +1488,11 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
 
   const handleBlur = () => {
     setIsEditing(false);
+    const originalEditableValue = getEditableValue(value);
+    if (currentValue === originalEditableValue) {
+      return;
+    }
+
     if (currentValue !== formattedValue) {
       // Try to parse JSON if it looks like JSON
       if (currentValue.trim().startsWith('{') || currentValue.trim().startsWith('[')) {
@@ -1516,23 +1537,23 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
           onChange={(e) => setCurrentValue(e.target.value)}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className={`w-full ${inTable ? 'p-1' : 'p-2'} bg-white border-0 focus:outline-none text-gray-900 text-base resize-vertical min-h-[60px]`}
+          className={`w-full ${inTable ? 'p-1 text-[14px] font-[Arial]' : 'p-2 text-base'} bg-white border-0 focus:outline-none text-gray-900 resize-vertical min-h-[60px]`}
           rows={3}
           placeholder="พิมพ์ข้อความ..."
         />
       );
     }
     return (
-        <input
-          ref={inputRef}
-          type="text"
-          value={currentValue}
-          onChange={(e) => setCurrentValue(e.target.value)}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
-          className={`w-full ${inTable ? 'py-0.5 px-1' : 'p-2'} bg-white border-0 focus:outline-none text-gray-900 text-base`}
-          placeholder="พิมพ์ข้อความ..."
-        />
+      <input
+        ref={inputRef}
+        type="text"
+        value={currentValue}
+        onChange={(e) => setCurrentValue(e.target.value)}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        className={`w-full ${inTable ? 'py-0.5 px-1 text-[14px] font-[Arial]' : 'p-2 text-base'} bg-white border-0 focus:outline-none text-gray-900`}
+        placeholder="พิมพ์ข้อความ..."
+      />
     );
   }
   
@@ -1543,7 +1564,7 @@ const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; f
   return (
     <div
       onClick={() => !isProductArray && setIsEditing(true)}
-      className={`w-full ${inTable ? 'p-0' : 'p-1'} ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 text-base overflow-hidden transition-colors ${hasError ? 'border-2 border-red-500 bg-red-50 rounded' : ''}`}
+      className={`w-full ${inTable ? 'p-0 text-[14px] font-[Arial]' : 'p-1 text-base'} ${!isProductArray ? 'cursor-pointer hover:bg-gray-50' : ''} text-gray-900 overflow-hidden transition-colors ${hasError ? 'border-2 border-red-500 bg-red-50 rounded' : ''}`}
       title={!isProductArray ? "คลิกเพื่อแก้ไข" : ""}
       data-field-name={fieldName}
     >
@@ -1565,6 +1586,20 @@ const ScannedDataForm: React.FC<{
 }> = ({ data, onDataChange, t, isLoading, isLocked, schema, validationErrors = new Set(), isExternalUser = false }) => {
     const [arrayFieldColumnInputs, setArrayFieldColumnInputs] = useState<Record<string, string>>({});
     const [arrayFieldErrors, setArrayFieldErrors] = useState<Record<string, string>>({});
+    const [deletingRowIndex, setDeletingRowIndex] = useState<{
+        fieldName: string;
+        index: number;
+        onDelete: () => void;
+    } | null>(null);
+    const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+    const handleRemoveRow = () => {
+        if (deletingRowIndex) {
+            deletingRowIndex.onDelete();
+            setShowDeleteModal(false);
+            setDeletingRowIndex(null);
+        }
+    };
 
     // Helper to check if field is required
     const isFieldRequired = (fieldName: string): boolean => {
@@ -1717,22 +1752,19 @@ const ScannedDataForm: React.FC<{
                             <p className="mb-2 text-sm text-red-600">{fieldError}</p>
                         )}
                         <div className="overflow-hidden rounded-lg border border-gray-300">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm min-w-[800px]">
+                            <div className="overflow-x-auto scrollbar-hide">
+                                <table className="w-full text-sm">
                                     <thead className="bg-gray-50">
                                         <tr>
-                                            <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-12">
-                                                #
-                                            </th>
                                             {headers
                                                 .filter(header => header.toLowerCase() !== 'confidence')
                                                 .map(header => (
-                                                <th key={header} className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
+                                                <th key={header} className="px-1.5 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 whitespace-nowrap">
                                                     {header}
                                                 </th>
                                             ))}
                                             {canEditArrays && (
-                                                <th className="px-2 py-1.5 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
+                                                <th className="px-1.5 py-1.5 text-center text-xs font-medium text-gray-700 uppercase tracking-wider border-b border-gray-200 w-16">
                                                     จัดการ
                                                 </th>
                                             )}
@@ -1750,9 +1782,6 @@ const ScannedDataForm: React.FC<{
 
                                             return (
                                             <tr key={idx} className={`${confidenceClass} hover:bg-opacity-80 transition-colors`}>
-                                                <td className="px-2 py-1.5 text-gray-500 font-medium">
-                                                    {idx + 1}
-                                                </td>
                                                 {headers
                                                     .filter(header => header.toLowerCase() !== 'confidence')
                                                     .map(header => {
@@ -1769,7 +1798,7 @@ const ScannedDataForm: React.FC<{
                                                             : objectProperties.reduce((acc, prop) => ({ ...acc, [prop]: '' }), {});
 
                                                         return (
-                                                            <td key={`${idx}-${header}`} className="px-2 py-1.5 align-top">
+                                                            <td key={`${idx}-${header}`} className="px-1.5 py-1.5 align-top">
                                                                 <div className="space-y-1.5 min-w-[200px]">
                                                                     {objectProperties.map(prop => {
                                                                         const propValue = objectValue[prop] ?? '';
@@ -1801,7 +1830,7 @@ const ScannedDataForm: React.FC<{
 
                                                     // Regular field rendering (not an object)
                                                     return (
-                                                        <td key={`${idx}-${header}`} className="px-2 py-1.5">
+                                                        <td key={`${idx}-${header}`} className="px-1.5 py-1.5 text-xs font-normal">
                                                             <EditableField
                                                                 fieldId={`array-${fieldName}-${idx}-${header}`}
                                                                 value={currentValue}
@@ -1816,11 +1845,18 @@ const ScannedDataForm: React.FC<{
                                                     );
                                                 })}
                                                 {canEditArrays && (
-                                                    <td className="px-2 py-1.5 text-center">
+                                                    <td className="px-1.5 py-1.5 text-center">
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleRemoveRow(idx)}
-                                                            className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors"
+                                                            onClick={() => {
+                                                                setDeletingRowIndex({
+                                                                    fieldName,
+                                                                    index: idx,
+                                                                    onDelete: () => handleRemoveRow(idx)
+                                                                });
+                                                                setShowDeleteModal(true);
+                                                            }}
+                                                            className="inline-flex items-center justify-center p-1.5 text-red-500 rounded-md hover:bg-black hover:text-white transition-colors"
                                                         >
                                                             <TrashIcon className="w-4 h-4" />
                                                             <span className="sr-only">ลบแถว</span>
@@ -1839,7 +1875,7 @@ const ScannedDataForm: React.FC<{
                                 <button
                                     type="button"
                                     onClick={handleAddRow}
-                                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-black rounded-md hover:bg-gray-800 transition-colors"
                                 >
                                     <PlusIcon />
                                     <span>เพิ่มแถว</span>
@@ -1999,22 +2035,36 @@ const ScannedDataForm: React.FC<{
         };
 
         return (
-            <div className="space-y-3">
-                {/* Main Fields Section - No wrapper card, parent already has one */}
-                <div className="grid grid-cols-1">
-                    {sortedMainFields.map(field => renderField(field))}
+            <>
+                <div className="space-y-3">
+                    {/* Main Fields Section - No wrapper card, parent already has one */}
+                    <div className="grid grid-cols-1">
+                        {sortedMainFields.map(field => renderField(field))}
+                    </div>
+
+                    {/* Array Fields Section (Tables like Items) */}
+                    {arrayFields.map(field => renderField(field))}
                 </div>
 
-                {/* Array Fields Section (Tables like Items) */}
-                {arrayFields.map(field => renderField(field))}
-            </div>
+                {showDeleteModal && deletingRowIndex && (
+                    <DeleteRowModal
+                        open={showDeleteModal}
+                        onClose={() => {
+                            setShowDeleteModal(false);
+                            setDeletingRowIndex(null);
+                        }}
+                        onConfirm={handleRemoveRow}
+                    />
+                )}
+            </>
         );
     }
 
     // Multiple items - display each as separate card
     return (
-        <div className="space-y-8">
-            {data.map((item, index) => {
+        <>
+            <div className="space-y-8">
+                {data.map((item, index) => {
                 // Get fields from schema if available, otherwise fallback to data keys
                 let allFields: string[] = [];
                 if (schema) {
@@ -2100,8 +2150,8 @@ const ScannedDataForm: React.FC<{
                     setArrayFieldErrors(prev => ({ ...prev, [lineItemsFieldKey]: '' }));
                 };
 
-                return (
-                    <div key={item.id} className="border border-gray-200 rounded-lg overflow-hidden">
+                    return (
+                        <div key={item.id} className="border border-gray-200 rounded-lg overflow-hidden">
                         {/* Document Header */}
                         <div className="bg-gray-50 px-6 py-3 border-b border-gray-200">
                             <h4 className="text-lg font-semibold text-gray-800">Document {index + 1}</h4>
@@ -2147,25 +2197,23 @@ const ScannedDataForm: React.FC<{
                                     <div key={fieldKey} className="mt-6">
                                         <h5 className="text-md font-semibold text-gray-700 mb-3">{arrayFieldName}</h5>
                                         <div className="border border-gray-200 rounded-lg overflow-hidden">
-                                            <div className="overflow-x-auto">
+                                            <div className="overflow-x-auto scrollbar-hide">
                                                 <table className="w-full text-sm">
                                                     <thead className="bg-gray-50">
                                                         <tr>
-                                                            <th className="px-3 py-2 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">#</th>
                                                             {headers.map(header => (
-                                                                <th key={header} className="px-3 py-2 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                                                                <th key={header} className="px-1.5 py-1.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                                                                     {header}
                                                                 </th>
                                                             ))}
-                                                            <th className="px-3 py-2 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider w-20">ลบ</th>
+                                                            <th className="px-1.5 py-2 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider w-20">ลบ</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="bg-white divide-y divide-gray-200">
                                                         {arrayFieldValue.map((row, rowIndex) => (
                                                             <tr key={rowIndex} className="hover:bg-gray-50">
-                                                                <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-500">{rowIndex + 1}</td>
                                                                 {headers.map(header => (
-                                                                    <td key={header} className="px-3 py-2">
+                                                                    <td key={header} className="px-1.5 py-1.5 text-xs font-normal">
                                                                         <EditableField
                                                                             value={row[header]}
                                                                             onChange={(newValue) => {
@@ -2177,13 +2225,20 @@ const ScannedDataForm: React.FC<{
                                                                         />
                                                                     </td>
                                                                 ))}
-                                                                <td className="px-3 py-2 text-center">
+                                                                <td className="px-1.5 py-1.5 text-center">
                                                                     <button
                                                                         onClick={() => {
-                                                                            const updatedArray = arrayFieldValue.filter((_, idx) => idx !== rowIndex);
-                                                                            onDataChange(item.id, arrayFieldName, updatedArray);
+                                                                            setDeletingRowIndex({
+                                                                                fieldName: arrayFieldName,
+                                                                                index: rowIndex,
+                                                                                onDelete: () => {
+                                                                                    const updatedArray = arrayFieldValue.filter((_, idx) => idx !== rowIndex);
+                                                                                    onDataChange(item.id, arrayFieldName, updatedArray);
+                                                                                }
+                                                                            });
+                                                                            setShowDeleteModal(true);
                                                                         }}
-                                                                        className="text-red-600 hover:text-red-800 transition-colors p-1 hover:bg-red-50 rounded"
+                                                                        className="text-red-600 hover:text-white hover:bg-black transition-colors p-1.5 rounded"
                                                                     >
                                                                         <TrashIcon className="w-4 h-4" />
                                                                     </button>
@@ -2206,7 +2261,7 @@ const ScannedDataForm: React.FC<{
                                                         const updatedArray = [...arrayFieldValue, newRow];
                                                         onDataChange(item.id, arrayFieldName, updatedArray);
                                                     }}
-                                                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                                                    className="flex items-center gap-2 px-4 py-2 bg-black text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors"
                                                 >
                                                     <PlusIcon className="w-4 h-4" />
                                                     เพิ่มแถว
@@ -2218,13 +2273,24 @@ const ScannedDataForm: React.FC<{
                             })}
                         </div>
                     </div>
-                );
-            })}
-        </div>
+                    );
+                })}
+            </div>
+
+            {showDeleteModal && deletingRowIndex && (
+                <DeleteRowModal
+                    open={showDeleteModal}
+                    onClose={() => {
+                        setShowDeleteModal(false);
+                        setDeletingRowIndex(null);
+                    }}
+                    onConfirm={handleRemoveRow}
+                />
+            )}
+        </>
     );
+
 };
-
-
 
 
 // SpinnerIcon component for save button
@@ -2301,7 +2367,7 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, onShowToast, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspace, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, onShowToast, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -2312,6 +2378,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const debounceTimer = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const initialDocumentIdRef = useRef(initialDocument.documentId);
+
+  // Debug: Log document and workspace data
+  useEffect(() => {
+    console.log('[EditDocumentPage] Header Debug:', {
+      initialDocument,
+      headerTitle: initialDocument.projectName,
+      documentName: initialDocument.name,
+      workspaceId,
+      workspace
+    });
+  }, [initialDocument, workspace, workspaceId]);
 
   // Capture viewedDocs snapshot when entering EditPage
   const initialViewedDocsRef = useRef<Set<string>>(new Set());
@@ -4104,18 +4181,38 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F2F2F7]" style={{ touchAction: 'pan-y' }}>
-      <MainHeader
-        title={t('editDocPage.title')}
-        onBack={onBack}
-        user={user}
-        onLogout={onLogout}
-        credits={credits}
-        workspaceId={workspaceId}
-        t={t}
-      />
-      <main className="w-full pb-24">
-        <div className="p-3 md:p-5 space-y-3 max-w-4xl mx-auto">
+    <div className="edit-document-page h-screen flex flex-col bg-[#F2F2F7] overflow-hidden">
+      {/* Header - Clone from Home */}
+      <div className="edit-document-header sticky-header top-0 left-0 right-0 bg-[#F2F2F7]">
+        <MainHeader
+          title={initialDocument.projectName || "ConDoc OCR"}
+          subtitle={workspace?.name || ""}
+                    user={user}
+          onLogout={onLogout}
+          credits={credits}
+          workspaceId={workspaceId}
+          t={t}
+          />
+      </div>
+
+      {/* Content Area - Scrollable */}
+      <div className="edit-document-body flex-1 overflow-y-auto overflow-x-hidden relative" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <main className="w-full overflow-x-hidden">
+          {/* Back Button + Title Section - Outside form container */}
+          <BackTitleSection
+            title="แก้ไขเอกสาร"
+            onBack={onBack}
+            className="pb-1 md:pb-2"
+            sectionId="edit-document-back-title"
+          />
+          <FloatingBackButton
+            onBack={onBack}
+            targetId="edit-document-back-title"
+            topOffsetMobile={60}
+            topOffsetDesktop={72}
+          />
+
+          <div className="edit-document-content p-3 md:p-5 space-y-3 max-w-4xl mx-auto pb-32 md:pb-24">
           {/* Section 1: Filename + Navigation */}
           <div className="bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-100 mb-3">
             <div className="flex items-center mb-2">
@@ -4206,89 +4303,98 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
               </div>
             </div>
           )}
-        </div>
-      </main>
-      <footer className="bg-white/80 backdrop-blur-sm p-4 border-t border-gray-200">
-        <div className="max-w-4xl mx-auto flex gap-3">
-          {/* Hide download button for external users */}
-          {!isExternalUser && (
-            <button
-              onClick={downloadCSV}
-              className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
-              title="ดาวน์โหลด CSV"
-            >
-              <DownloadIcon className="w-5 h-5" />
-              <span>ดาวน์โหลด</span>
-            </button>
-          )}
-          <button
-            onClick={(e) => {
-              // Validate required fields before showing confirmation or saving
-              const validation = validateRequiredFields();
 
-              if (!validation.isValid) {
-                console.log('⚠️ Validation failed - showing modal');
+          {/* Powered by ConDoc */}
+          <div className="text-center py-4">
+            <span className="text-gray-400 text-xs">Powered by <span className="font-semibold">ConDoc AI</span></span>
+          </div>
+          </div>
+        </main>
+      </div>
 
-                // Update validation errors state to highlight fields
-                setValidationErrors(validation.missingFieldsSet);
-
-                // Get field labels for better readability
-                const missingFieldLabels = validation.missingFields.map(field => getFieldLabel(field, projectSchema));
-
-                console.log('  - Field labels:', missingFieldLabels);
-
-                // Show validation error modal
-                setValidationErrorModal({
-                  open: true,
-                  missingFields: missingFieldLabels
-                });
-
-                // Scroll to first error field after a short delay (so modal can render first)
-                setTimeout(() => {
-                  const firstErrorField = document.querySelector(`[data-field-name="${validation.missingFields[0]}"]`);
-                  if (firstErrorField) {
-                    console.log('  - Scrolling to first error field');
-                    firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  } else {
-                    console.log('  - Could not find first error field element');
-                  }
-                }, 100);
-
-                return; // Stop here, don't proceed
-              }
-
-              // Clear validation errors if all fields are filled
-              setValidationErrors(new Set());
-
-              if (isExternalUser) {
-                // For external users, show anchored confirmation
-                setAbbConfirmAnchor(e.currentTarget);
-              } else {
-                // For regular users, save directly
-                handleSave();
-              }
-            }}
-            disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || hasSuccessfulSend}
-            className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
-          >
-            {saveStatus === 'saving' ? (
-              <>
-                <SpinnerIcon />
-                <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
-              </>
-            ) : hasSuccessfulSend ? (
-              'ส่งข้อมูลสำเร็จแล้ว'
-            ) : isDocumentLocked ? (
-              '🔒 เอกสารถูกล็อค'
-            ) : isExternalUser ? (
-              'บันทึก และ ส่งข้อมูล ABB'
-            ) : (
-              t('save')
+      {/* Footer - Fixed at bottom */}
+      <div className="edit-document-footer flex-shrink-0 bg-white/80 backdrop-blur-sm border-t border-gray-200">
+        <footer className="edit-document-footer-content p-4">
+          <div className="max-w-4xl mx-auto flex gap-3">
+            {/* Hide download button for external users */}
+            {!isExternalUser && (
+              <button
+                onClick={downloadCSV}
+                className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
+                title="ดาวน์โหลด CSV"
+              >
+                <DownloadIcon className="w-5 h-5" />
+                <span>ดาวน์โหลด</span>
+              </button>
             )}
-          </button>
-        </div>
-      </footer>
-      <AppFooter />
+            <button
+              onClick={(e) => {
+                // Validate required fields before showing confirmation or saving
+                const validation = validateRequiredFields();
+
+                if (!validation.isValid) {
+                  console.log('⚠️ Validation failed - showing modal');
+
+                  // Update validation errors state to highlight fields
+                  setValidationErrors(validation.missingFieldsSet);
+
+                  // Get field labels for better readability
+                  const missingFieldLabels = validation.missingFields.map(field => getFieldLabel(field, projectSchema));
+
+                  console.log('  - Field labels:', missingFieldLabels);
+
+                  // Show validation error modal
+                  setValidationErrorModal({
+                    open: true,
+                    missingFields: missingFieldLabels
+                  });
+
+                  // Scroll to first error field after a short delay (so modal can render first)
+                  setTimeout(() => {
+                    const firstErrorField = document.querySelector(`[data-field-name="${validation.missingFields[0]}"]`);
+                    if (firstErrorField) {
+                      console.log('  - Scrolling to first error field');
+                      firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    } else {
+                      console.log('  - Could not find first error field element');
+                    }
+                  }, 100);
+
+                  return; // Stop here, don't proceed
+                }
+
+                // Clear validation errors if all fields are filled
+                setValidationErrors(new Set());
+
+                if (isExternalUser) {
+                  // For external users, show anchored confirmation
+                  setAbbConfirmAnchor(e.currentTarget);
+                } else {
+                  // For regular users, save directly
+                  handleSave();
+                }
+              }}
+              disabled={saveStatus === 'saving' || isAuthenticating || isDocumentLocked || hasSuccessfulSend}
+              className="flex-1 bg-black text-white font-semibold py-3 rounded-lg hover:bg-gray-800 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed text-base flex items-center justify-center gap-2"
+            >
+              {saveStatus === 'saving' ? (
+                <>
+                  <SpinnerIcon />
+                  <span>{isAuthenticating ? 'กำลังเชื่อมต่อกับ ABB...' : t('saving')}</span>
+                </>
+              ) : hasSuccessfulSend ? (
+                'ส่งข้อมูลสำเร็จแล้ว'
+              ) : isDocumentLocked ? (
+                '🔒 เอกสารถูกล็อค'
+              ) : isExternalUser ? (
+                'บันทึก และ ส่งข้อมูล ABB'
+              ) : (
+                t('save')
+              )}
+            </button>
+          </div>
+        </footer>
+      </div>
 
       {/* Validation Error Modal */}
       <ValidationErrorModal
@@ -4320,7 +4426,67 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   );
 };
 
-interface BatchEditDocumentPageProps extends Omit<EditDocumentPageProps, 'document' | 'allDocuments' | 'currentIndex' | 'onNavigate'> {
+// Delete Confirmation Modal Component
+const DeleteRowModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}> = ({ open, onClose, onConfirm }) => {
+  if (!open) return null;
+
+  return ReactDOM.createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black bg-opacity-50 z-50 transition-opacity"
+        onClick={onClose}
+      />
+
+      {/* Modal */}
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full mx-auto overflow-hidden transform transition-all">
+          {/* Header */}
+          <div className="bg-red-50 px-6 py-4 border-b border-red-100">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-red-500 rounded-full flex items-center justify-center flex-shrink-0">
+                <TrashIcon className="w-5 h-5 text-white" />
+              </div>
+              <h3 className="text-lg font-semibold text-red-900">ยืนยันการลบแถว</h3>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div className="px-6 py-4">
+            <p className="text-gray-600">คุณต้องการลบแถวนี้ใช่หรือไม่</p>
+            <p className="text-sm text-gray-500 mt-1">การดำเนินการนี้ไม่สามารถย้อนกลับได้</p>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex gap-3 justify-end">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              ยกเลิก
+            </button>
+            <button
+              onClick={onConfirm}
+              className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
+            >
+              ลบแถว
+            </button>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};
+
+// Define base props without omitted fields
+type BaseEditDocumentPageProps = Omit<EditDocumentPageProps, 'document' | 'allDocuments' | 'currentIndex' | 'onNavigate'>;
+
+interface BatchEditDocumentPageProps extends BaseEditDocumentPageProps {
   documents: Array<EnrichedDocument | Document>;
 }
 

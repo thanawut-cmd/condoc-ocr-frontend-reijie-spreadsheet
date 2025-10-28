@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 ConDoc OCR is a multi-tenant document processing platform with OCR capabilities, consisting of three main components:
-- **Backend** (`condoc-ocr-backend/`): NestJS API server managing workspaces, documents, OCR jobs, and credit-based billing
-- **Frontend** (`condoc-ocr-frontend/`): React 19 user application for document upload and OCR processing
-- **Backoffice** (`condoc-ocr-backoffice-frontend/`): React 19 admin dashboard for system management
+- **Backend** (`../condoc-ocr-backend/`): NestJS API server managing workspaces, documents, OCR jobs, and credit-based billing
+- **Frontend** (`condoc-ocr-frontend-new/`): React 19 user application for document upload and OCR processing (this repository)
+- **Backoffice** (`../condoc-ocr-backoffice-frontend/`): React 19 admin dashboard for system management
 
 ## Quick Start Commands
 
@@ -117,10 +117,11 @@ components/
 
 **Build Configuration:**
 - Vite with React plugin
-- Path alias: `@/` configured but files are at root level (not in `src/`)
+- Path alias: `@/` configured to point to root directory (files are at root level, not in `src/`)
 - Bundle splitting: vendor chunks (React), API chunks (Axios)
-- iframe embedding support with CSP headers
+- iframe embedding support with CSP headers via `VITE_FRAME_ANCESTORS`
 - Production build without sourcemaps
+- Auto-port detection in development mode
 
 **Routing System:**
 - Custom routing implementation in `App.tsx` (no React Router)
@@ -301,7 +302,7 @@ pnpm test                    # Run all tests
 pnpm test <pattern>          # Run specific test
 
 # Frontend type checking (no test framework currently configured)
-cd condoc-ocr-frontend       # or condoc-ocr-backoffice-frontend
+cd condoc-ocr-frontend-new   # or condoc-ocr-backoffice-frontend
 pnpm type-check              # TypeScript validation only
 pnpm lint                    # ESLint code quality checks
 ```
@@ -325,7 +326,7 @@ docker-compose up -d
 
 ```bash
 # Build frontend Docker image
-cd condoc-ocr-frontend
+cd condoc-ocr-frontend-new
 docker build \
   --build-arg VITE_API_BASE_URL=http://localhost:3001 \
   --build-arg VITE_GOOGLE_CLIENT_ID=your_client_id \
@@ -334,6 +335,9 @@ docker build \
 
 # Run frontend container
 docker run -p 80:80 condoc-frontend
+
+# Or use docker-compose
+docker-compose up -d  # Runs on port 8080
 ```
 
 ### CI/CD Deployment
@@ -371,14 +375,13 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 
 **Frontend Docker Architecture:**
 - Multi-stage build: Node.js (build) → Nginx (serve)
-- Dynamic nginx config selection based on NODE_ENV via `docker-entrypoint.sh`
-- Supports both HTTP-only (dev) and HTTPS (production) modes
-- Single Dockerfile for both environments (no more Dockerfile.dev)
+- HTTP-only mode (SSL handled by reverse proxy)
 - Static file serving with Nginx
-- Health check with curl
-- Environment variables loaded from `.env` file automatically
-- `.npmrc` file locks pnpm configuration to prevent CI/CD lockfile mismatches
+- Health check endpoint at `/health`
+- Environment variables passed as build args
+- `.npmrc` file ensures `auto-install-peers=true`
 - Optimized for production deployment
+- Runs on port 80 inside container, typically mapped to 8080 on host
 
 ## Performance Optimization
 
@@ -401,17 +404,13 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 
 ## Common Development Tasks
 
-### Adding New API Endpoint
-1. Create module/controller/service in `condoc-ocr-backend/src/`
-2. Add DTOs for validation
-3. Update Swagger documentation
-4. Register in app.module.ts
-
-### Database Schema Changes
-1. Edit `condoc-ocr-backend/prisma/schema.prisma`
-2. Run `pnpm prisma:migrate` to create migration
-3. Run `pnpm prisma:generate` to update client
-4. Update affected services and DTOs
+### Frontend Development Workflow
+1. **Development**: Use `pnpm dev` - Vite will auto-find available port (default 5173)
+2. **Type Safety**: Run `pnpm type-check` before committing
+3. **Code Quality**: Use `pnpm lint:fix` for automatic fixes
+4. **Production Build**: `pnpm build` creates optimized bundle in `dist/`
+5. **Preview**: `pnpm preview` to test production build locally
+6. **Docker**: Use `docker-compose up -d` to test production container
 
 ### Adding New Frontend Component
 1. Create component file in appropriate directory (`components/`, `components/pages/`, `components/modals/`)
@@ -423,28 +422,22 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 ### Adding New API Endpoint Integration
 1. Update API service class in `lib/api.ts`
 2. Add TypeScript interface for request/response data
-3. Implement error handling in API method
+3. Implement error handling in API method with retry logic
 4. Update components to use new API integration
 5. Consider adding loading states and error handling in UI
 
-### Frontend Development Workflow
-1. **Development**: Use `pnpm dev` - Vite will auto-find available port
-2. **Type Safety**: Run `pnpm type-check` before committing
-3. **Code Quality**: Use `pnpm lint:fix` for automatic fixes
-4. **Production Build**: `pnpm build` creates optimized bundle in `dist/`
-5. **Preview**: `pnpm preview` to test production build locally
+### Working with ABB Integration
+1. Always validate required fields before submission using `validateRequiredFields()`
+2. Use dual-token pattern: `externalToken` for Authorization header, `jobId` for payload
+3. Update document state with `abbSubmittedAt` after successful submission
+4. Use `onUpdateDocumentMetadata` callback to sync parent cache
+5. Document becomes read-only after ABB submission
 
-### Adding New Document Type
-1. Update schema in project settings
-2. Add validation in upload flow
-3. Update OCR result parsing
-4. Add editing interface components
-
-### Implementing New OCR Provider
-1. Create provider service in `condoc-ocr-backend/src/ocr/providers/`
-2. Implement OCR interface methods
-3. Add provider configuration to environment
-4. Update OCR service to use new provider
+### Backend Development Tasks
+For backend-related tasks, refer to `../condoc-ocr-backend/CLAUDE.md`:
+1. **Adding New API Endpoint**: Create module/controller/service in backend
+2. **Database Schema Changes**: Edit Prisma schema and run migrations
+3. **OCR Provider Implementation**: Add provider service in backend
 
 ## Form Validation System
 
@@ -530,13 +523,13 @@ const validateRequiredFields = (): {
 ## Important File Locations
 
 ### Frontend Core Files
-- **API Service**: `lib/api.ts` (20.9 KB) - All backend communication, chunked uploads, retry logic
-- **Authentication**: `contexts/AuthContext.tsx` (10.2 KB) - Auth state management, OAuth flows
-- **i18n**: `lib/i18n.ts` (24.2 KB) - Thai/English translations (custom implementation)
-- **Main App**: `App.tsx` (57.8 KB) - Routing, navigation, workspace/project state, document cache management
-- **Edit Document**: `components/pages/EditDocumentPage.tsx` (184.3 KB) - OCR field editing, ABB integration, validation system
-- **Documents Page**: `components/pages/DocumentsPage.tsx` (52.0 KB) - Document listing, filtering, batch operations
-- **Styles**: `styles.css` (5.2 KB) - Global styles (mobile-optimized with Tailwind CDN)
+- **API Service**: `lib/api.ts` (~21KB) - All backend communication, chunked uploads, retry logic
+- **Authentication**: `contexts/AuthContext.tsx` (~10KB) - Auth state management, OAuth flows
+- **i18n**: `lib/i18n.ts` (~24KB) - Thai/English translations (custom implementation)
+- **Main App**: `App.tsx` (~60KB) - Routing, navigation, workspace/project state, document cache management
+- **Edit Document**: `components/pages/EditDocumentPage.tsx` (~184KB) - OCR field editing, ABB integration, validation system
+- **Documents Page**: `components/pages/DocumentsPage.tsx` (~52KB) - Document listing, filtering, batch operations
+- **Styles**: `styles.css` (~5KB) - Global styles (mobile-optimized with Tailwind CSS)
 
 ### Key Code Sections in EditDocumentPage.tsx
 - **Lines 30-101**: ValidationErrorModal component
@@ -554,11 +547,12 @@ const validateRequiredFields = (): {
 - **Line 1446**: onUpdateDocumentMetadata prop passed to EditDocumentPage
 
 ### Configuration Files
-- **Vite Config**: `vite.config.ts` - Build and dev server settings
+- **Vite Config**: `vite.config.ts` - Build and dev server settings with CSP headers
 - **TypeScript**: `tsconfig.json`, `tsconfig.node.json`
-- **ESLint**: `eslint.config.js` - Linting rules
-- **Docker**: `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`
-- **Nginx**: `nginx.conf`, `nginx.dev.conf`, `nginx.hybrid.conf`
+- **ESLint**: `eslint.config.js` - Linting rules with React/TypeScript support
+- **Docker**: `Dockerfile`, `docker-compose.yml` - Production deployment setup
+- **Nginx**: `nginx.conf` - Reverse proxy configuration for production
+- **Package Manager**: `.npmrc` - pnpm configuration with auto-install-peers
 
 ## Recent Updates and Improvements
 

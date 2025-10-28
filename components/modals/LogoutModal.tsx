@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import { User } from '../../App';
 import { LogoutIcon } from '../icons/LogoutIcon';
-import CreditHistoryModal from './CreditHistoryModal';
+import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { apiService } from '../../lib/api';
 
 interface LogoutModalProps {
@@ -29,34 +29,56 @@ interface CreditHistoryItem {
 }
 
 const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, user, credits = 0, workspaceId, t }) => {
-  const [showFullHistory, setShowFullHistory] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const [shouldRender, setShouldRender] = useState(false);
   const [recentHistory, setRecentHistory] = useState<CreditHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  // Handle closing both modals when requested
-  const handleCloseAll = () => {
-    // Close both modals simultaneously
-    setShowFullHistory(false);
-    onClose();
-  };
-
-  // Fetch recent credit history (5 items)
+  // Fetch initial credit history (20 items)
   const fetchRecentHistory = React.useCallback(async () => {
     if (!workspaceId) return;
 
     try {
       setIsLoadingHistory(true);
-      const response = await apiService.getCreditHistory(workspaceId, 1, 5);
+      const response = await apiService.getCreditHistory(workspaceId, 1, 20);
       setRecentHistory(response.data);
+      setCurrentPage(1);
+      setHasMore(response.data.length === 20);
     } catch (error) {
       console.error('Failed to fetch recent credit history:', error);
       setRecentHistory([]);
+      setHasMore(false);
     } finally {
       setIsLoadingHistory(false);
     }
   }, [workspaceId]);
+
+  // Load more credit history
+  const loadMoreHistory = React.useCallback(async () => {
+    if (!workspaceId || isLoadingMore || !hasMore) return;
+
+    try {
+      setIsLoadingMore(true);
+      const nextPage = currentPage + 1;
+      const response = await apiService.getCreditHistory(workspaceId, nextPage, 20);
+
+      if (response.data.length > 0) {
+        setRecentHistory(prev => [...prev, ...response.data]);
+        setCurrentPage(nextPage);
+        setHasMore(response.data.length === 20);
+      } else {
+        setHasMore(false);
+      }
+    } catch (error) {
+      console.error('Failed to load more credit history:', error);
+      setHasMore(false);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [workspaceId, currentPage, hasMore, isLoadingMore]);
 
   // Fetch data when modal opens
   React.useEffect(() => {
@@ -64,6 +86,46 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
       fetchRecentHistory();
     }
   }, [isOpen, workspaceId, fetchRecentHistory]);
+
+  // Handle scroll event for infinite scroll
+  const handleScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.currentTarget;
+    const scrollBottom = target.scrollHeight - target.scrollTop - target.clientHeight;
+
+    // Load more when scrolled near bottom (50px threshold)
+    if (scrollBottom < 50 && !isLoadingMore && hasMore) {
+      loadMoreHistory();
+    }
+  }, [isLoadingMore, hasMore, loadMoreHistory]);
+
+  // Handle scroll lock
+  React.useEffect(() => {
+    if (isOpen) {
+      // Lock scroll on body
+      document.body.style.overflow = 'hidden';
+
+      // Notify parent window if in iframe
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'LOCK_SCROLL' }, '*');
+      }
+    } else {
+      // Unlock scroll on body
+      document.body.style.overflow = '';
+
+      // Notify parent window if in iframe
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'UNLOCK_SCROLL' }, '*');
+      }
+    }
+
+    // Cleanup on unmount
+    return () => {
+      document.body.style.overflow = '';
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'UNLOCK_SCROLL' }, '*');
+      }
+    };
+  }, [isOpen]);
 
   // Handle animation on mount/unmount
   React.useEffect(() => {
@@ -108,6 +170,40 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
     const date = new Date(dateString);
     return date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
   };
+
+  // Get document name from description or note
+  const getDocumentName = (item: CreditHistoryItem): string => {
+    // First priority: Use description field if available
+    if (item.description) {
+      // If description is a filename with "+X more", use it as is
+      if (item.description.includes('+') && item.description.includes('more')) {
+        return item.description;
+      }
+      // If description looks like a filename (has extension), use it
+      if (item.description.includes('.')) {
+        // Truncate long filenames
+        const maxLength = 25;
+        if (item.description.length > maxLength) {
+          const parts = item.description.split('.');
+          const extension = parts.pop();
+          const name = parts.join('.');
+          if (name.length > maxLength - extension.length - 4) {
+            return name.substring(0, maxLength - extension.length - 4) + '...' + '.' + extension;
+          }
+        }
+        return item.description;
+      }
+    }
+
+    // Fallback: If note exists and contains document name, use it
+    if (item.note && item.note !== 'AI Scanner deduction' && !item.note.startsWith('AI Scanner -')) {
+      return item.note;
+    }
+
+    // Default: return type-based label
+    return item.label || 'การใช้งาน';
+  };
+
   const getInitials = (name: string) => {
     if (!name) return '';
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
@@ -136,38 +232,34 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
         role="dialog"
       >
         {/* Header */}
-        <div className="flex items-center gap-3 p-4">
-            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg">
+        <div className="flex items-center gap-3 p-4 border-b border-gray-200">
+            <button
+                onClick={onClose}
+                className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors flex-shrink-0"
+                aria-label="กลับ"
+            >
+                <ChevronLeftIcon className="h-6 w-6 text-gray-700" />
+            </button>
+            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-600 font-bold text-lg flex-shrink-0">
                 {getInitials(user.name)}
             </div>
-            <div>
-                <p className="font-semibold text-lg text-gray-800">{user.name}</p>
+            <div className="flex-1 min-w-0">
+                <p className="font-semibold text-lg text-gray-800 truncate">{user.name}</p>
             </div>
         </div>
 
         {/* Credit Summary */}
         <div className="px-4 py-3 bg-gray-50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">ยอดคงเหลือปัจจุบัน</p>
-              <p className="text-2xl font-bold text-gray-900">{Math.floor(credits).toLocaleString()} <span className="text-sm text-gray-500">Credits</span></p>
-            </div>
-            <button className="bg-black text-white px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-gray-800 transition-colors">
-              เติมเครดิต
-            </button>
+          <div>
+            <p className="text-sm text-gray-600">ยอดคงเหลือปัจจุบัน</p>
+            <p className="text-2xl font-bold text-gray-900">{Math.floor(credits).toLocaleString()} <span className="text-sm text-gray-500">Credits</span></p>
           </div>
         </div>
 
-        {/* Credit History */}
-        <div className="flex-1 overflow-y-auto px-4 py-3">
-          <div className="flex items-center justify-between mb-3">
+        {/* Credit History with Infinite Scroll */}
+        <div className="flex-1 overflow-y-auto px-4 py-3" onScroll={handleScroll}>
+          <div className="mb-3">
             <h3 className="text-sm font-semibold text-gray-700">ประวัติการใช้งาน Credit</h3>
-            <button
-              onClick={() => setShowFullHistory(true)}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
-            >
-              See all
-            </button>
           </div>
 
           {isLoadingHistory ? (
@@ -179,44 +271,56 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
               <p>ไม่มีประวัติการใช้งาน</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              {recentHistory.map((item) => (
-                <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold min-w-[90px] text-center whitespace-nowrap ${
-                          item.amount > 0
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-gray-100 text-gray-700'
-                        }`}>
-                          {item.label}
-                        </span>
-                        {item.description && (
-                          <span className="text-xs text-gray-500 truncate">{item.description}</span>
-                        )}
+            <>
+              <div className="space-y-2">
+                {recentHistory.map((item) => (
+                  <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold min-w-[90px] text-center whitespace-nowrap ${
+                            item.amount > 0
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-gray-100 text-gray-700'
+                          }`}>
+                            {item.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 truncate">
+                          <span>{getDocumentName(item)}</span>
+                          <span className="mx-1.5">|</span>
+                          <span>{formatDate(item.createdAt)} • {formatTime(item.createdAt)}</span>
+                        </p>
                       </div>
-                      <p className="text-xs text-gray-500">
-                        {formatDate(item.createdAt)} • {formatTime(item.createdAt)}
-                      </p>
-                    </div>
-                    <div className="text-right ml-3 flex-shrink-0">
-                      <p className={`text-base font-bold ${item.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {item.amount > 0 ? '+' : ''}{Math.trunc(item.amount)}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        คงเหลือ: {Math.trunc(item.remainingBalance)}
-                      </p>
+                      <div className="text-right ml-3 flex-shrink-0">
+                        <p className={`text-base font-bold ${item.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {item.amount > 0 ? '+' : ''}{Math.trunc(item.amount)}
+                        </p>
+                      </div>
                     </div>
                   </div>
+                ))}
+              </div>
+
+              {/* Loading more indicator */}
+              {isLoadingMore && (
+                <div className="flex items-center justify-center py-4">
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-900"></div>
                 </div>
-              ))}
-            </div>
+              )}
+
+              {/* End of list indicator */}
+              {!hasMore && recentHistory.length > 0 && (
+                <div className="text-center py-4 text-gray-400 text-xs">
+                  <p>ไม่มีประวัติเพิ่มเติม</p>
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        {/* Footer Buttons */}
-        <div className="p-4 space-y-2 border-t border-gray-200">
+        {/* Sticky Footer Logout Button */}
+        <div className="sticky bottom-0 p-4 border-t border-gray-200 bg-white">
           <button
               onClick={onLogout}
               className="w-full flex items-center justify-center gap-3 bg-red-50 text-red-600 font-semibold py-3 px-4 rounded-lg hover:bg-red-100 active:bg-red-200 transition-colors text-base"
@@ -224,25 +328,9 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ isOpen, onClose, onLogout, us
               <LogoutIcon />
               <span>{t('sidebar.logout')}</span>
           </button>
-
-          <button
-              onClick={onClose}
-              className="w-full bg-gray-100 text-gray-800 font-semibold py-3 px-4 rounded-lg hover:bg-gray-200 active:bg-gray-300 transition-colors text-base"
-          >
-              {t('cancel')}
-          </button>
         </div>
       </div>
 
-      {/* Full Credit History Modal */}
-      <CreditHistoryModal
-        isOpen={showFullHistory}
-        onClose={() => setShowFullHistory(false)}
-        onCloseAll={handleCloseAll}
-        credits={credits}
-        workspaceId={workspaceId}
-        t={t}
-      />
     </>
   );
 
