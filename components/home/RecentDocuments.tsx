@@ -532,7 +532,7 @@ const DocumentCard: React.FC<{
             <div className="overflow-hidden flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                        <h3 className="font-semibold text-sm md:text-base text-gray-900 truncate max-w-[144px] sm:max-w-[180px] md:max-w-[336px] lg:max-w-[440px]" title={doc.name}>{doc.name}</h3>
+                        <h3 className="font-semibold text-sm md:text-base text-gray-900 truncate max-w-[120px] sm:max-w-[200px] md:max-w-[336px] lg:max-w-[440px]" title={doc.name}>{doc.name}</h3>
                     </div>
                     {statusDisplay && (
                         <div className="flex items-center gap-1 flex-shrink-0">
