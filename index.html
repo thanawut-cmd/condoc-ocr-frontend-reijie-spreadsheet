@@ -221,15 +221,37 @@
     outline: 2px solid #3b82f6;
     outline-offset: 2px;
   }
+
+  /* Modal Layer - Ensures modal elements are above everything */
+  #modal-layer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 999999;
+    pointer-events: none;
+  }
+
+  #modal-overlay-root,
+  #modal-root {
+    pointer-events: auto;
+  }
 </style>
 </head>
 
-<!-- Container for floating back button outside body -->
-<div id="floating-back-btn-container"></div>
-
 <body>
     <div id="root"></div>
-    <div id="modal-root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>
+
+  <!-- Modal Layer - Outside body hierarchy for proper z-index stacking -->
+  <div id="modal-layer">
+    <!-- Container for modal overlay outside modal-root -->
+    <div id="modal-overlay-root"></div>
+    <div id="modal-root"></div>
+  </div>
+
+  <!-- Container for floating back button outside body -->
+  <div id="floating-back-btn-container"></div>
 </html>

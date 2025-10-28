@@ -14,49 +14,46 @@ ConDoc OCR is a multi-tenant document processing platform with OCR capabilities,
 ### Development (All Services)
 ```bash
 # Start all services in parallel
-cd condoc-ocr-backend && pnpm dev &
-cd condoc-ocr-frontend && pnpm dev &
-cd condoc-ocr-backoffice-frontend && pnpm dev &
+cd ../condoc-ocr-backend && pnpm dev &
+pnpm dev &
+cd ../condoc-ocr-backoffice-frontend && pnpm dev &
 
 # Backend runs on http://localhost:3001
-# Frontend runs on http://localhost:5173
+# Frontend runs on http://localhost:5173 (auto-finds available port)
 # Backoffice runs on http://localhost:5174
 ```
 
-### Backend Commands
+### Frontend Commands (This Repository)
 ```bash
-cd condoc-ocr-backend
+pnpm dev                          # Start dev server (auto-finds available port, default 5173)
+pnpm build                        # Build for production
+pnpm type-check                   # TypeScript type checking
+pnpm lint                         # ESLint code quality checks
+pnpm lint:fix                     # Auto-fix linting issues
+pnpm preview                      # Preview production build locally
+pnpm clean                        # Clean dist and node_modules
+
+# Docker commands
+docker-compose up -d              # Run production container on port 8080
+docker-compose -f docker-compose.dev.yml up -d  # Run dev container
+```
+
+### Backend Commands (for reference)
+```bash
+cd ../condoc-ocr-backend
 pnpm dev                          # Start dev server
-DISABLE_BULL_QUEUE=true pnpm dev # Start without Bull Queue (faster)
+DISABLE_BULL_QUEUE=true pnpm dev # Start without Bull Queue (faster startup)
 pnpm prisma:generate              # Generate Prisma client
 pnpm prisma:migrate               # Run database migrations
 pnpm prisma:seed                  # Seed database
-pnpm prisma:credit:topup          # Top up test credits
-pnpm setup:users                  # Setup initial users
 pnpm test                         # Run tests
 pnpm lint                         # Lint code
 pnpm build                        # Build for production
 ```
 
-### Frontend Commands
+### Backoffice Commands (for reference)
 ```bash
-cd condoc-ocr-frontend
-pnpm dev                          # Start dev server (auto-finds available port)
-pnpm build                        # Build for production
-pnpm type-check                   # Type checking
-pnpm lint                         # Lint code
-pnpm lint:fix                     # Auto-fix linting issues
-pnpm preview                      # Preview production build
-pnpm clean                        # Clean dist and node_modules
-
-# Docker commands
-docker-compose up -d              # Run production container on ports 80/443
-docker-compose -f docker-compose.dev.yml up -d  # Run dev container
-```
-
-### Backoffice Commands
-```bash
-cd condoc-ocr-backoffice-frontend
+cd ../condoc-ocr-backoffice-frontend
 pnpm dev                          # Start dev server
 pnpm build                        # Build for production
 pnpm preview                      # Preview production build
@@ -116,12 +113,13 @@ components/
 - Dynamic language switching
 
 **Build Configuration:**
-- Vite with React plugin
-- Path alias: `@/` configured to point to root directory (files are at root level, not in `src/`)
+- Vite 6.2 with React plugin
+- Path alias: `@/` configured to point to `./src` directory (note: project files are at root level, not in `src/`)
 - Bundle splitting: vendor chunks (React), API chunks (Axios)
 - iframe embedding support with CSP headers via `VITE_FRAME_ANCESTORS`
 - Production build without sourcemaps
 - Auto-port detection in development mode
+- Server runs on all interfaces (host: true) for mobile testing
 
 **Routing System:**
 - Custom routing implementation in `App.tsx` (no React Router)
@@ -133,7 +131,7 @@ components/
 ## Core Technologies
 
 - **Backend**: NestJS, Prisma, PostgreSQL, Redis, Bull Queue, JWT
-- **Frontend**: React 19, TypeScript 5.8, Vite 6.3, Axios, Custom CSS (no UI library)
+- **Frontend**: React 19.1.1, TypeScript 5.8, Vite 6.2, Axios 1.11, Tailwind CSS 3.4 (no UI component library)
 - **Infrastructure**: Docker, PostgreSQL 16, Redis 7
 - **Package Manager**: pnpm (all projects)
 
@@ -297,17 +295,16 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
 
 ```bash
 # Backend tests
-cd condoc-ocr-backend
+cd ../condoc-ocr-backend
 pnpm test                    # Run all tests
 pnpm test <pattern>          # Run specific test
 
-# Frontend type checking (no test framework currently configured)
-cd condoc-ocr-frontend-new   # or condoc-ocr-backoffice-frontend
+# Frontend validation (this repository)
 pnpm type-check              # TypeScript validation only
 pnpm lint                    # ESLint code quality checks
 ```
 
-**Note**: Frontend currently lacks test framework setup (Jest/Vitest/React Testing Library). Consider adding testing infrastructure for better code reliability.
+**Note**: Frontend currently lacks test framework setup (Jest/Vitest/React Testing Library). TypeScript validation and ESLint are used for code quality assurance.
 
 ## Docker Deployment
 
@@ -326,7 +323,6 @@ docker-compose up -d
 
 ```bash
 # Build frontend Docker image
-cd condoc-ocr-frontend-new
 docker build \
   --build-arg VITE_API_BASE_URL=http://localhost:3001 \
   --build-arg VITE_GOOGLE_CLIENT_ID=your_client_id \
@@ -336,8 +332,8 @@ docker build \
 # Run frontend container
 docker run -p 80:80 condoc-frontend
 
-# Or use docker-compose
-docker-compose up -d  # Runs on port 8080
+# Or use docker-compose (runs on port 8080)
+docker-compose up -d
 ```
 
 ### CI/CD Deployment
@@ -404,7 +400,7 @@ All configs include: HTTPS/SSL via Let's Encrypt (auto-renewed), WebSocket suppo
 
 ## Common Development Tasks
 
-### Frontend Development Workflow
+### Frontend Development Workflow (This Repository)
 1. **Development**: Use `pnpm dev` - Vite will auto-find available port (default 5173)
 2. **Type Safety**: Run `pnpm type-check` before committing
 3. **Code Quality**: Use `pnpm lint:fix` for automatic fixes
@@ -548,13 +544,21 @@ const validateRequiredFields = (): {
 
 ### Configuration Files
 - **Vite Config**: `vite.config.ts` - Build and dev server settings with CSP headers
-- **TypeScript**: `tsconfig.json`, `tsconfig.node.json`
+- **TypeScript**: `tsconfig.json`, `tsconfig.node.json`, `vite-env.d.ts`
 - **ESLint**: `eslint.config.js` - Linting rules with React/TypeScript support
-- **Docker**: `Dockerfile`, `docker-compose.yml` - Production deployment setup
+- **Tailwind**: `tailwind.config.js`, `postcss.config.js` - CSS utility framework
+- **Docker**: `Dockerfile`, `docker-compose.yml`, `Dockerfile.dev` - Container setup
 - **Nginx**: `nginx.conf` - Reverse proxy configuration for production
+- **Environment**: `.env.example` - Environment variable template
 - **Package Manager**: `.npmrc` - pnpm configuration with auto-install-peers
 
 ## Recent Updates and Improvements
+
+### Latest Changes - Responsive Design and UI Enhancements
+- Implemented responsive document title width using fraction classes for better mobile/desktop experience
+- Adjusted padding and spacing for improved mobile usability
+- Enhanced scroll-based visibility for floating back button
+- Optimized document card layouts for different screen sizes
 
 ### October 2024 - ABB Integration and Validation Enhancements
 
