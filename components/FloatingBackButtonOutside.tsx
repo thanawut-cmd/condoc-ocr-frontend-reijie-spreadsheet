@@ -1,23 +1,68 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
+import { useElementVisibility } from '../hooks';
 
 interface FloatingBackButtonOutsideProps {
-  isVisible: boolean;
+  // Base visibility prop - can be used to completely disable the button
+  isVisible?: boolean;
   onBack: () => void;
   safeAreaLeft?: number;
   topPosition?: number;
+
+  // Scroll-based visibility props
+  triggerElementId?: string; // Element ID to track for showing/hiding
+  hideOnScroll?: boolean; // If true, hide when trigger element is visible
+  scrollMargin?: string; // IntersectionObserver rootMargin
+
+  // Alternative: threshold-based visibility
+  scrollThreshold?: number; // Show after scrolling this many pixels
 }
 
 const FloatingBackButtonOutside: React.FC<FloatingBackButtonOutsideProps> = ({
-  isVisible,
+  isVisible = true,
   onBack,
   safeAreaLeft = 16,
-  topPosition = 84
+  topPosition = 84,
+  triggerElementId,
+  hideOnScroll = false,
+  scrollMargin = '-10% 0px -70% 0px',
+  scrollThreshold
 }) => {
   const [isOpacityReady, setIsOpacityReady] = useState(false);
 
+  // Track visibility of trigger element
+  const isTriggerElementVisible = triggerElementId
+    ? useElementVisibility(triggerElementId, { rootMargin: scrollMargin })
+    : true;
+
+  // Track scroll position if threshold is provided
+  const [scrollY, setScrollY] = useState(0);
+
   useEffect(() => {
-    if (isVisible) {
+    if (scrollThreshold !== undefined) {
+      const handleScroll = () => {
+        setScrollY(window.scrollY);
+      };
+
+      window.addEventListener('scroll', handleScroll, { passive: true });
+      handleScroll(); // Initial check
+
+      return () => window.removeEventListener('scroll', handleScroll);
+    }
+  }, [scrollThreshold]);
+
+  // Determine if button should be shown
+  const shouldShow = isVisible && (
+    hideOnScroll
+      ? !isTriggerElementVisible  // Show when trigger is NOT visible
+      : scrollThreshold !== undefined
+        ? scrollY > scrollThreshold  // Show when scroll past threshold
+        : true  // Always show if no conditions
+  );
+
+  // Handle opacity transitions
+  useEffect(() => {
+    if (shouldShow) {
       // Small delay to ensure smooth transition
       const timer = setTimeout(() => {
         setIsOpacityReady(true);
@@ -26,9 +71,9 @@ const FloatingBackButtonOutside: React.FC<FloatingBackButtonOutsideProps> = ({
     } else {
       setIsOpacityReady(false);
     }
-  }, [isVisible]);
+  }, [shouldShow]);
 
-  if (!isVisible) return null;
+  if (!shouldShow) return null;
 
   const container = document.getElementById('floating-back-btn-container');
   if (!container) return null;

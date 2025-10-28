@@ -442,6 +442,9 @@ const HomePage: React.FC<HomePageProps> = ({
         isVisible={!!onBack}
         onBack={onBack || (() => {})}
         topPosition={84}
+        triggerElementId="home-back-title"
+        hideOnScroll={true}
+        scrollMargin="-5% 0px -60% 0px"
       />
 
       {/* Fixed Upload Section - Mobile only */}

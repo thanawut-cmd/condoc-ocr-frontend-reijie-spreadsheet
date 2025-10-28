@@ -4210,6 +4210,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             isVisible={true}
             onBack={onBack}
             topPosition={84}
+            triggerElementId="edit-document-back-title"
+            hideOnScroll={true}
+            scrollMargin="-5% 0px -60% 0px"
           />
 
           <div className="edit-document-content p-3 md:p-5 space-y-3 max-w-4xl mx-auto pb-32 md:pb-24">
