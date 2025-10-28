@@ -319,7 +319,7 @@ export const translations = {
       queued: 'รอประมวลผล',
       processing: 'กำลังประมวลผล',
       completed: 'เสร็จสิ้น',
-      failed: 'ล้มเหลว',
+      failed: 'ไม่สำเร็จ',
     },
 
     // Login Page
@@ -423,7 +423,7 @@ export const translations = {
       overallProgress: 'ความคืบหน้าโดยรวม',
       completed: 'เสร็จสิ้น {completed} จาก {total} รายการ',
       processingComplete: 'ประมวลผลเสร็จสิ้น',
-      summary: '{successful} สำเร็จ, {failed} ล้มเหลว',
+      summary: '{successful} สำเร็จ, {failed} ไม่สำเร็จ',
       editAllButton: 'แก้ไขเอกสารทั้งหมด',
       editButton: 'แก้ไขเอกสาร',
     },
