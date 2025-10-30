@@ -2431,9 +2431,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [documentName, setDocumentName] = useState(initialDocument.name);
   const spreadsheetFontFamily = '"Arial", sans-serif';
   const spreadsheetFontSize = 12;
-  const spreadsheetLineHeight = 1.4;
+  const spreadsheetLineHeight = 1.2;
   const spreadsheetRowHeight = Math.round(spreadsheetFontSize * spreadsheetLineHeight * 3 + 16);
-  const spreadsheetHeaderHeight = 44;
+  const spreadsheetHeaderHeight = 40;
   const spreadsheetCellBorderColor = 'rgba(148, 163, 184, 0.35)';
 
   const [viewMode, setViewMode] = useState<'input' | 'spreadsheet'>('input');
@@ -2765,7 +2765,34 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         enableResizing: false,
         muiTableHeadCellProps: {
           sx: {
-            justifyContent: 'center'
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: `${spreadsheetHeaderHeight}px`,
+            padding: '8px 4px',
+
+            // จัดแนว nested div สำหรับ COLUMN7
+            '& .Mui-TableHeadCell-Content': {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 1,
+              height: '100%'
+            },
+
+            '& .Mui-TableHeadCell-Content-Labels': {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flex: 1
+            },
+
+            '& .Mui-TableHeadCell-Content-Wrapper': {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '100%'
+            }
           }
         },
         Cell: ({ row }) => {
@@ -4860,15 +4887,38 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                         fontFamily: spreadsheetFontFamily,
                         fontSize: `${spreadsheetFontSize}px`,
                         lineHeight: spreadsheetLineHeight,
-                        padding: '4px',
+                        padding: '8px 4px',
                         display: 'flex',
-                        justifyContent: 'center !important',
-                        alignItems: 'center !important',
+                        justifyContent: 'center',
+                        alignItems: 'center',
                         height: `${spreadsheetHeaderHeight}px`,
                         borderRight: `1px solid ${spreadsheetCellBorderColor}`,
                         borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
                         backgroundColor: '#f3f4f6',
-                        boxShadow: 'none'
+                        boxShadow: 'none',
+
+                        // จัดแนว nested div สำหรับ row select
+                        '& .Mui-TableHeadCell-Content': {
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flex: 1,
+                          height: '100%'
+                        },
+
+                        '& .Mui-TableHeadCell-Content-Labels': {
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flex: 1
+                        },
+
+                        '& .Mui-TableHeadCell-Content-Wrapper': {
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: '100%'
+                        }
                       }
                     },
                     muiTableBodyCellProps: {
@@ -4917,15 +4967,37 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                     fontSize: `${spreadsheetFontSize}px`,
                     lineHeight: spreadsheetLineHeight,
                     fontWeight: 600,
-                    padding: '4px',
+                    padding: '8px 4px',
                     backgroundColor: '#f3f4f6',
                     boxShadow: 'none',
                     whiteSpace: 'nowrap',
-                    display: 'flex !important',
-                    alignItems: 'center !important',
-                    justifyContent: 'flex-start !important',
-                    height: `${spreadsheetHeaderHeight}px !important`,
-                    verticalAlign: 'middle !important'
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: `${spreadsheetHeaderHeight}px`,
+
+                    // 🔧 จัดแนว nested div ภายใน Material-React-Table structure
+                    '& .Mui-TableHeadCell-Content': {
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flex: 1,
+                      height: '100%'
+                    },
+
+                    '& .Mui-TableHeadCell-Content-Labels': {
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flex: 1
+                    },
+
+                    '& .Mui-TableHeadCell-Content-Wrapper': {
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '100%'
+                    }
                   }
                 }}
                 muiTableProps={{
