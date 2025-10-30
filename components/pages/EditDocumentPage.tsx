@@ -4793,7 +4793,6 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                     size: 52,
                     enableResizing: false,
                     muiTableHeadCellProps: {
-                      align: 'center',
                       sx: {
                         textAlign: 'center',
                         fontFamily: spreadsheetFontFamily,
@@ -4801,8 +4800,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                         lineHeight: spreadsheetLineHeight,
                         padding: '4px',
                         display: 'flex',
-                        justifyContent: 'center',
-                        alignItems: 'center',
+                        justifyContent: 'center !important',
+                        alignItems: 'center !important',
                         height: `${spreadsheetHeaderHeight}px`,
                         borderRight: `1px solid ${spreadsheetCellBorderColor}`,
                         borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
@@ -4860,8 +4859,11 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                     backgroundColor: '#f3f4f6',
                     boxShadow: 'none',
                     whiteSpace: 'nowrap',
-                    display: 'flex',
-                    alignItems: 'center'
+                    display: 'flex !important',
+                    alignItems: 'center !important',
+                    justifyContent: 'flex-start !important',
+                    height: `${spreadsheetHeaderHeight}px !important`,
+                    verticalAlign: 'middle !important'
                   }
                 }}
                 muiTableProps={{
@@ -4874,10 +4876,16 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                       padding: '4px'
                     },
                     '& .MuiTableHead-root .MuiTableCell-root': {
+                      display: 'flex !important',
+                      alignItems: 'center !important',
+                      justifyContent: 'flex-start !important',
                       borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
                       borderRight: `1px solid ${spreadsheetCellBorderColor}`,
                       backgroundColor: '#f3f4f6',
                       boxShadow: 'none'
+                    },
+                    '& .MuiTableHead-root .MuiTableCell-root[data-column-id="mrt-row-select"]': {
+                      justifyContent: 'center !important'
                     },
                     '& .MuiTableHead-root .MuiTableCell-root:last-of-type': {
                       borderRight: 'none'

@@ -39,6 +39,18 @@ docker build -t condoc-frontend . # Build Docker image
 docker run -p 8080:80 condoc-frontend # Run container on port 8080
 ```
 
+### Testing Commands
+```bash
+# Frontend validation (this repository)
+pnpm type-check                   # TypeScript validation only
+pnpm lint                         # ESLint code quality checks
+
+# Backend tests (for reference)
+cd ../condoc-ocr-backend
+pnpm test                         # Run all tests
+pnpm test <pattern>               # Run specific test
+```
+
 ### Backend Commands (for reference)
 ```bash
 cd ../condoc-ocr-backend
@@ -91,7 +103,9 @@ components/
 ├── modals/                  # Modal components (UploadModal, ProcessingModal, TableModal, etc.)
 ├── icons/                   # Custom SVG icon components (TableIcon, FileIcon, etc.)
 ├── animations/              # Animation components (BlurText, FadeContent, etc.)
-└── home/                    # Home-specific components
+├── home/                    # Home-specific components
+├── ui/                      # UI components (tabs, toggle buttons, etc.)
+└── common/                  # Common reusable components
 ```
 
 **Spreadsheet Editing:**
@@ -130,6 +144,8 @@ components/
 - Auto-port detection in development mode
 - Server runs on all interfaces (host: true) for mobile testing
 - Package manager: pnpm with `.npmrc` auto-install-peers=true
+- Material-UI components available via @mui packages
+- React Spreadsheet library for table editing functionality
 
 **Routing System:**
 - Custom routing implementation in `App.tsx` (no React Router)
@@ -141,7 +157,7 @@ components/
 ## Core Technologies
 
 - **Backend**: NestJS, Prisma, PostgreSQL, Redis, Bull Queue, JWT
-- **Frontend**: React 19.1.1, TypeScript 5.8, Vite 6.2, Axios 1.11, Tailwind CSS 3.4 (no UI component library)
+- **Frontend**: React 19.1.1, TypeScript 5.8, Vite 6.2, Axios 1.11, Tailwind CSS 3.4, Material-UI 7.3.4, React Spreadsheet 0.10.1
 - **Infrastructure**: Docker, PostgreSQL 16, Redis 7
 - **Package Manager**: pnpm (all projects)
 
@@ -303,15 +319,20 @@ The ABB (Automated Business Box) integration enables submitting Thai tax documen
 
 ## Testing
 
-```bash
-# Backend tests
-cd ../condoc-ocr-backend
-pnpm test                    # Run all tests
-pnpm test <pattern>          # Run specific test
+### Current Testing Setup
+- **Frontend**: TypeScript validation (`pnpm type-check`) and ESLint code quality checks (`pnpm lint`)
+- **Backend**: Full test suite available in ../condoc-ocr-backend/
 
+### Testing Commands
+```bash
 # Frontend validation (this repository)
 pnpm type-check              # TypeScript validation only
 pnpm lint                    # ESLint code quality checks
+
+# Backend tests (for reference)
+cd ../condoc-ocr-backend
+pnpm test                    # Run all tests
+pnpm test <pattern>          # Run specific test
 ```
 
 **Note**: Frontend currently lacks test framework setup (Jest/Vitest/React Testing Library). TypeScript validation and ESLint are used for code quality assurance. When adding tests:
