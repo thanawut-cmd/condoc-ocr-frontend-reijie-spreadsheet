@@ -2439,6 +2439,15 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [viewMode, setViewMode] = useState<'input' | 'spreadsheet'>('input');
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
   const [editingCell, setEditingCell] = useState<{ rowId: string; columnKey: keyof SpreadsheetRow } | null>(null);
+  const [tableModalState, setTableModalState] = useState<{
+    isOpen: boolean;
+    rowData: SpreadsheetRow | null;
+    tableData: string[] | null;
+  }>({
+    isOpen: false,
+    rowData: null,
+    tableData: null
+  });
   const [spreadsheetData, setSpreadsheetData] = useState<SpreadsheetRow[]>(() => {
     const pad = (value: number) => String(value).padStart(2, '0');
     return Array.from({ length: 5 }, (_, index) => {
@@ -2770,7 +2779,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 if (isDisabled) {
                   return;
                 }
-                console.log('Open table details for row', row.original.id, data);
+                // Open Table Details Modal
+                setTableModalState({
+                  isOpen: true,
+                  rowData: row.original,
+                  tableData: data
+                });
               }}
               disabled={isDisabled}
               className={`inline-flex items-center justify-center rounded-lg border transition-all ${
@@ -4654,6 +4668,54 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       }
   };
 
+  // Table Details Modal Component
+  const TableDetailsModal: React.FC<{
+    isOpen: boolean;
+    onClose: () => void;
+    rowData: SpreadsheetRow | null;
+    tableData: string[] | null;
+  }> = ({ isOpen, onClose, rowData, tableData }) => {
+    if (!isOpen || !rowData) return null;
+
+    return (
+      <div
+        className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4"
+        onClick={onClose}
+      >
+        <div
+          className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-auto overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header */}
+          <div className="bg-gray-50 px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-gray-800">Table Details</h3>
+            <button
+              onClick={onClose}
+              className="p-1 rounded-md hover:bg-gray-200 transition-colors"
+            >
+              <CloseIcon className="w-5 h-5 text-gray-500" />
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="bg-gray-100 p-8 min-h-[200px] flex items-center justify-center">
+            <p className="text-gray-600 text-lg">Placeholder</p>
+          </div>
+
+          {/* Footer */}
+          <div className="bg-gray-50 px-6 py-4 border-t border-gray-200">
+            <button
+              onClick={onClose}
+              className="w-full px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="edit-document-page h-screen flex flex-col bg-[#F2F2F7] overflow-hidden">
       {/* Header - Clone from Home */}
@@ -5090,6 +5152,14 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         open={validationErrorModal.open}
         onClose={() => setValidationErrorModal({ open: false, missingFields: [] })}
         missingFields={validationErrorModal.missingFields}
+      />
+
+      {/* Table Details Modal */}
+      <TableDetailsModal
+        isOpen={tableModalState.isOpen}
+        onClose={() => setTableModalState(prev => ({ ...prev, isOpen: false }))}
+        rowData={tableModalState.rowData}
+        tableData={tableModalState.tableData}
       />
 
       {/* ABB Confirmation - Responsive (Bottom Sheet on Mobile, Anchored Popover on Desktop) */}
