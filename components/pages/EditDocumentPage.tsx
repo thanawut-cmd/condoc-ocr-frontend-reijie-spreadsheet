@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, memo, useLayoutEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { MaterialReactTable, type MRT_ColumnDef } from 'material-react-table';
 import { PlusIcon } from '../icons/PlusIcon';
@@ -7,6 +7,7 @@ import { TrashIcon } from '../icons/TrashIcon';
 import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
 import EditableProductTable from '../EditableProductTable';
 import { GridViewIcon } from '../icons/GridViewIcon';
+import TableIcon from '../icons/TableIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
 import MainHeader from '../Header';
@@ -2419,6 +2420,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     column4: string;
     column5: string;
     column6: string;
+    column7Data: string[] | null;
   };
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
@@ -2431,10 +2433,12 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const spreadsheetFontSize = 12;
   const spreadsheetLineHeight = 1.4;
   const spreadsheetRowHeight = Math.round(spreadsheetFontSize * spreadsheetLineHeight * 3 + 16);
+  const spreadsheetHeaderHeight = 44;
   const spreadsheetCellBorderColor = 'rgba(148, 163, 184, 0.35)';
 
   const [viewMode, setViewMode] = useState<'input' | 'spreadsheet'>('input');
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
+  const [editingCell, setEditingCell] = useState<{ rowId: string; columnKey: keyof SpreadsheetRow } | null>(null);
   const [spreadsheetData, setSpreadsheetData] = useState<SpreadsheetRow[]>(() => {
     const pad = (value: number) => String(value).padStart(2, '0');
     return Array.from({ length: 5 }, (_, index) => {
@@ -2448,10 +2452,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         column3: `Cell${rowNumber}-3`,
         column4: `Cell${rowNumber}-4`,
         column5: `Cell${rowNumber}-5`,
-        column6: `Cell${rowNumber}-6`
+        column6: `Cell${rowNumber}-6`,
+        column7Data: rowNumber % 2 === 0 ? null : [`Row ${rowNumber} - item 1`, `Row ${rowNumber} - item 2`]
       };
     });
   });
+
+  const tableContainerHeight = useMemo(() => {
+    const bodyHeight = spreadsheetData.length * spreadsheetRowHeight;
+    const total = spreadsheetHeaderHeight + bodyHeight;
+    return total + 2;
+  }, [spreadsheetData.length, spreadsheetRowHeight]);
 
   const isDownloadDisabled =
     viewMode === 'spreadsheet' ? !Object.values(rowSelection).some(Boolean) : scannedData.length === 0;
@@ -2479,6 +2490,14 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     [setIsDirty]
   );
 
+  const isTextTruncated = useCallback((container: HTMLDivElement | null) => {
+    if (!container) return false;
+    return (
+      container.scrollWidth > container.clientWidth ||
+      container.scrollHeight > container.clientHeight
+    );
+  }, []);
+
   const editableColumnFactory = useCallback(
     (accessorKey: keyof SpreadsheetRow, header: string, width = 140) =>
       ({
@@ -2486,44 +2505,238 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
         header,
         size: width,
         minSize: Math.min(width, 160),
-        Cell: ({ row }) => (
-          <textarea
-            value={String(row.original[accessorKey] ?? '')}
-            onChange={(event) =>
-              handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value)
+        Cell: ({ row }) => {
+          const value = String(row.original[accessorKey] ?? '');
+          const isEditing =
+            editingCell?.rowId === row.original.id && editingCell?.columnKey === accessorKey;
+          const containerRef = React.useRef<HTMLDivElement | null>(null);
+          const cellWrapperRef = React.useRef<HTMLDivElement | null>(null);
+          const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+          const [wasTruncated, setWasTruncated] = useState(false);
+          const [overlayRect, setOverlayRect] = useState<{
+            top: number;
+            left: number;
+            width: number;
+            height: number;
+          } | null>(null);
+          const startEditOnEvent = (
+            event: React.MouseEvent<HTMLDivElement> | React.PointerEvent<HTMLDivElement>
+          ) => {
+            if ('button' in event && event.button !== undefined && event.button !== 0) {
+              return;
             }
-            onBlur={(event) =>
-              handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value)
+            event.stopPropagation();
+            if (!isEditing) {
+              setEditingCell({ rowId: row.original.id, columnKey: accessorKey });
             }
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                (event.target as HTMLTextAreaElement).value = String(row.original[accessorKey] ?? '');
-                (event.target as HTMLTextAreaElement).blur();
+          };
+          const autoResizeTextarea = useCallback(() => {
+            if (!textareaRef.current) return;
+            const el = textareaRef.current;
+            el.style.height = 'auto';
+            const measuredHeight = Math.max(el.scrollHeight, spreadsheetRowHeight);
+            el.style.height = `${measuredHeight}px`;
+            setOverlayRect(prev => (prev ? { ...prev, height: measuredHeight } : prev));
+          }, [spreadsheetRowHeight]);
+
+          React.useEffect(() => {
+            if (!isEditing) {
+              setWasTruncated(isTextTruncated(containerRef.current));
+            }
+          }, [isEditing, value]);
+
+          useLayoutEffect(() => {
+            if (!isEditing) {
+              setOverlayRect(null);
+              return;
+            }
+
+            const cellElement = cellWrapperRef.current?.closest('.MuiTableCell-root') as HTMLElement | null;
+            if (!cellElement) {
+              setOverlayRect(null);
+              return;
+            }
+
+            const updateOverlayRect = () => {
+              const rect = cellElement.getBoundingClientRect();
+              setOverlayRect(prev => {
+                const height = prev?.height ?? rect.height;
+                if (
+                  prev &&
+                  prev.top === rect.top &&
+                  prev.left === rect.left &&
+                  prev.width === rect.width &&
+                  prev.height === height
+                ) {
+                  return prev;
+                }
+                return {
+                  top: rect.top,
+                  left: rect.left,
+                  width: rect.width,
+                  height
+                };
+              });
+            };
+
+            updateOverlayRect();
+
+            const tableContainer = cellElement.closest('.MuiTableContainer-root') as HTMLElement | null;
+
+            window.addEventListener('resize', updateOverlayRect);
+            window.addEventListener('scroll', updateOverlayRect, true);
+            tableContainer?.addEventListener('scroll', updateOverlayRect);
+
+            return () => {
+              window.removeEventListener('resize', updateOverlayRect);
+              window.removeEventListener('scroll', updateOverlayRect, true);
+              tableContainer?.removeEventListener('scroll', updateOverlayRect);
+            };
+          }, [isEditing]);
+
+          React.useEffect(() => {
+            if (isEditing && overlayRect) {
+              autoResizeTextarea();
+            }
+          }, [autoResizeTextarea, isEditing, overlayRect]);
+
+          React.useEffect(() => {
+            if (!isEditing) return;
+
+            const handlePointerDownOutside = (event: PointerEvent) => {
+              const target = event.target as Node;
+              if (textareaRef.current && textareaRef.current.contains(target)) {
+                return;
               }
-            }}
-            onClick={(event) => event.stopPropagation()}
-            onFocus={(event) => event.stopPropagation()}
-            rows={3}
-            wrap="soft"
-            style={{
-              fontFamily: spreadsheetFontFamily,
-              fontSize: `${spreadsheetFontSize}px`,
-              lineHeight: spreadsheetLineHeight,
-              padding: '4px',
-              width: '100%',
-              height: '100%',
-              boxSizing: 'border-box',
-              backgroundColor: 'transparent',
-              border: 'none',
-              resize: 'none',
-              overflow: 'hidden',
-              color: '#111827'
-            }}
-          />
-        )
+              if (cellWrapperRef.current && cellWrapperRef.current.contains(target)) {
+                return;
+              }
+              setEditingCell(null);
+            };
+
+            window.addEventListener('pointerdown', handlePointerDownOutside, true);
+            return () => {
+              window.removeEventListener('pointerdown', handlePointerDownOutside, true);
+            };
+          }, [isEditing]);
+
+          React.useEffect(() => {
+            if (isEditing && textareaRef.current) {
+              const el = textareaRef.current;
+              el.focus({ preventScroll: true });
+              el.setSelectionRange(el.value.length, el.value.length);
+            }
+          }, [isEditing, overlayRect, value]);
+
+          const textareaOverlay =
+            isEditing && overlayRect
+              ? ReactDOM.createPortal(
+                  <textarea
+                    ref={textareaRef}
+                    value={value}
+                    onChange={(event) =>
+                      handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value)
+                    }
+                    onInput={autoResizeTextarea}
+                    onBlur={(event) => {
+                      handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value);
+                      setEditingCell(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setEditingCell(null);
+                      }
+                      if (event.key === 'Tab') {
+                        event.stopPropagation();
+                      }
+                    }}
+                    wrap="soft"
+                    style={{
+                      position: 'fixed',
+                      top: overlayRect.top,
+                      left: overlayRect.left,
+                      width: overlayRect.width,
+                      height: overlayRect.height,
+                      minHeight: `${spreadsheetRowHeight}px`,
+                      boxSizing: 'border-box',
+                      padding: '4px',
+                      fontFamily: spreadsheetFontFamily,
+                      fontSize: `${spreadsheetFontSize}px`,
+                      lineHeight: spreadsheetLineHeight,
+                      backgroundColor: '#ffffff',
+                      border: '1px solid rgba(99, 102, 241, 0.4)',
+                      borderRadius: wasTruncated ? 12 : 6,
+                      resize: 'none',
+                      zIndex: 2000,
+                      boxShadow: wasTruncated
+                        ? '0 18px 36px rgba(15, 23, 42, 0.18)'
+                        : '0 8px 16px rgba(15, 23, 42, 0.12)',
+                      overflow: 'hidden',
+                      color: '#111827'
+                    }}
+                  />,
+                  document.body
+                )
+              : null;
+
+          return (
+            <>
+              <div
+                role="presentation"
+                ref={cellWrapperRef}
+                style={{ position: 'relative', height: '100%', cursor: 'text' }}
+                onPointerDown={startEditOnEvent}
+                onClick={(event) => {
+                  startEditOnEvent(event);
+                }}
+              >
+                <div
+                  ref={containerRef}
+                  style={{
+                    display: isEditing ? 'none' : '-webkit-box',
+                    WebkitLineClamp: 1,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    fontFamily: spreadsheetFontFamily,
+                    fontSize: `${spreadsheetFontSize}px`,
+                    lineHeight: spreadsheetLineHeight,
+                    padding: '4px',
+                    minHeight: `${spreadsheetRowHeight}px`,
+                    color: '#111827',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  {value || '\u00A0'}
+                </div>
+                {isEditing && (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      border: '1px solid rgba(99, 102, 241, 0.3)',
+                      borderRadius: wasTruncated ? 12 : 6,
+                      pointerEvents: 'none'
+                    }}
+                  />
+                )}
+              </div>
+              {textareaOverlay}
+            </>
+          );
+        }
       }) satisfies MRT_ColumnDef<SpreadsheetRow>,
-    [handleUpdateSpreadsheetCell, spreadsheetFontFamily, spreadsheetFontSize]
+    [
+      editingCell,
+      handleUpdateSpreadsheetCell,
+      isTextTruncated,
+      spreadsheetFontFamily,
+      spreadsheetFontSize,
+      spreadsheetLineHeight,
+      spreadsheetRowHeight
+    ]
   );
 
   const spreadsheetColumns = useMemo<MRT_ColumnDef<SpreadsheetRow>[]>(() => {
@@ -2535,7 +2748,48 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
       editableColumnFactory('column3', 'COLUMN3'),
       editableColumnFactory('column4', 'COLUMN4'),
       editableColumnFactory('column5', 'COLUMN5'),
-      editableColumnFactory('column6', 'COLUMN6')
+      editableColumnFactory('column6', 'COLUMN6'),
+      {
+        accessorKey: 'column7Data',
+        header: 'COLUMN7',
+        size: 120,
+        enableResizing: false,
+        muiTableHeadCellProps: {
+          sx: {
+            justifyContent: 'center'
+          }
+        },
+        Cell: ({ row }) => {
+          const data = row.original.column7Data;
+          const isDisabled = !data || data.length === 0;
+          return (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (isDisabled) {
+                  return;
+                }
+                console.log('Open table details for row', row.original.id, data);
+              }}
+              disabled={isDisabled}
+              className={`inline-flex items-center justify-center rounded-lg border transition-all ${
+                isDisabled
+                  ? 'cursor-not-allowed border-slate-200 text-slate-300 bg-slate-100'
+                  : 'border-slate-300 text-slate-500 hover:text-indigo-600 hover:border-indigo-400 hover:bg-indigo-50 active:bg-indigo-100'
+              }`}
+              style={{
+                width: 32,
+                height: 32,
+                padding: 0
+              }}
+              aria-label={isDisabled ? 'ไม่มีตารางข้อมูล' : 'ดูรายละเอียดตาราง'}
+            >
+              <TableIcon className="w-4 h-4" />
+            </button>
+          );
+        }
+      } satisfies MRT_ColumnDef<SpreadsheetRow>
     ];
   }, [editableColumnFactory]);
 
@@ -4548,7 +4802,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                         padding: '4px',
                         display: 'flex',
                         justifyContent: 'center',
-                        alignItems: 'flex-start',
+                        alignItems: 'center',
+                        height: `${spreadsheetHeaderHeight}px`,
                         borderRight: `1px solid ${spreadsheetCellBorderColor}`,
                         borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
                         backgroundColor: '#f3f4f6',
@@ -4562,7 +4817,8 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                         padding: '4px',
                         display: 'flex',
                         justifyContent: 'center',
-                        alignItems: 'flex-start',
+                        alignItems: 'center',
+                        height: `${spreadsheetRowHeight}px`,
                         fontFamily: spreadsheetFontFamily,
                         fontSize: `${spreadsheetFontSize}px`,
                         lineHeight: spreadsheetLineHeight,
@@ -4575,7 +4831,14 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                 }}
                 muiTableContainerProps={{
                   sx: {
-                    maxHeight: 360
+                    maxHeight: tableContainerHeight,
+                    height: tableContainerHeight,
+                    overflowY: 'hidden'
+                  },
+                  style: {
+                    maxHeight: tableContainerHeight,
+                    height: tableContainerHeight,
+                    overflowY: 'hidden'
                   }
                 }}
                 muiTablePaperProps={{
@@ -4596,7 +4859,9 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                     padding: '4px',
                     backgroundColor: '#f3f4f6',
                     boxShadow: 'none',
-                    whiteSpace: 'nowrap'
+                    whiteSpace: 'nowrap',
+                    display: 'flex',
+                    alignItems: 'center'
                   }
                 }}
                 muiTableProps={{
@@ -4617,9 +4882,13 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
                     '& .MuiTableHead-root .MuiTableCell-root:last-of-type': {
                       borderRight: 'none'
                     },
+                    '& .Mui-TableHeadCell-ResizeHandle-Wrapper': {
+                      display: 'none'
+                    },
                     '& .MuiTableBody-root .MuiTableCell-root': {
                       whiteSpace: 'pre-wrap',
-                      verticalAlign: 'top'
+                      verticalAlign: 'top',
+                      overflow: 'visible'
                     },
                     '& .Mui-TableHeadCell-ResizeHandle-Divider': {
                       backgroundColor: '#ffffff'
