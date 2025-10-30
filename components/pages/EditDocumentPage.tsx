@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import ReactDOM from 'react-dom';
+import { MaterialReactTable, type MRT_ColumnDef } from 'material-react-table';
 import { PlusIcon } from '../icons/PlusIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { User, Document, EnrichedDocument as AppEnrichedDocument, ScannedDataItem, LineItem } from '../../App';
-import { GridViewIcon } from '../icons/GridViewIcon';
 import EditableProductTable from '../EditableProductTable';
-import { ListViewIcon } from '../icons/ListViewIcon';
+import { GridViewIcon } from '../icons/GridViewIcon';
 import { FileIcon } from '../icons/FileIcon';
 import { ChevronRightIcon } from '../icons/ChevronRightIcon';
 import MainHeader from '../Header';
@@ -335,6 +335,7 @@ interface EditDocumentPageProps {
   onForceBack: () => void;
   onSave: (document: Document) => void;
   onUpdateDocumentMetadata?: (documentId: string, updates: Partial<EnrichedDocument>) => void;
+  onUpdateAllDocuments?: (documents: EnrichedDocument[]) => void;
   onSetDirty: (isDirty: boolean) => void;
   onShowToast?: (message: string, type?: 'success' | 'processing' | 'deleted' | 'error', actionLabel?: string, onAction?: () => void, secondaryActionLabel?: string, onSecondaryAction?: () => void, autoClose?: boolean) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -1391,7 +1392,7 @@ const ComplexDataDisplay: React.FC<{ value: any; onChange: (newValue: any) => vo
   );
 };
 
-const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string; inTable?: boolean; hasError?: boolean; fieldName?: string }> = ({ value, onChange, fieldId, inTable = false, hasError = false, fieldName }) => {
+export const EditableField: React.FC<{ value: any; onChange: (newValue: any) => void; fieldId?: string; inTable?: boolean; hasError?: boolean; fieldName?: string }> = ({ value, onChange, fieldId, inTable = false, hasError = false, fieldName }) => {
   const [isEditing, setIsEditing] = useState(false);
 
   // Helper to convert value to editable string
@@ -2368,7 +2369,57 @@ const DocumentNameField = memo<{
 
 DocumentNameField.displayName = 'DocumentNameField';
 
-const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspace, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onSetDirty, onShowToast, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+const formatDateToDDMMYYYY = (input: string): string => {
+  if (!input) return '-';
+
+  let parsedDate: Date | null = null;
+
+  if (input.includes('-') && input.includes('/')) {
+    const [datePart, timePart] = input.split(' - ');
+    if (datePart) {
+      const [day, month, year] = datePart.split('/').map(Number);
+      const [hour = 0, minute = 0] = (timePart || '').split(':').map(Number);
+      if (!Number.isNaN(day) && !Number.isNaN(month) && !Number.isNaN(year)) {
+        parsedDate = new Date(year, month - 1, day, hour, minute);
+      }
+    }
+  }
+
+  if (!parsedDate) {
+    const fallback = new Date(input);
+    if (!Number.isNaN(fallback.getTime())) {
+      parsedDate = fallback;
+    }
+  }
+
+  if (!parsedDate) return input;
+
+  const day = String(parsedDate.getDate()).padStart(2, '0');
+  const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+  const year = parsedDate.getFullYear();
+
+  return `${day}/${month}/${year}`;
+};
+
+const escapeCsvValue = (value: any): string => {
+  if (value === null || value === undefined) return '';
+  const stringValue = String(value);
+  const escaped = stringValue.replace(/"/g, '""');
+  return /[",\n]/.test(escaped) ? `"${escaped}"` : escaped;
+};
+
+const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDocument, user, workspace, workspaceId, onBack, onForceBack, onSave, onUpdateDocumentMetadata, onUpdateAllDocuments, onSetDirty, onShowToast, t, onLogout, credits, allDocuments, currentIndex, onNavigate, sessionNewDocs, sessionProcessedDocs, viewedDocs }) => {
+  type SpreadsheetRow = {
+    id: string;
+    fileName: string;
+    lastModified: string;
+    column1: string;
+    column2: string;
+    column3: string;
+    column4: string;
+    column5: string;
+    column6: string;
+  };
   const [docState, setDocState] = useState(initialDocument);
   const [scannedData, setScannedData] = useState<ScannedDataItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
@@ -2376,9 +2427,117 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   const [isLoadingOcrData, setIsLoadingOcrData] = useState(true);
   const [isEditingName, setIsEditingName] = useState(false);
   const [documentName, setDocumentName] = useState(initialDocument.name);
+  const spreadsheetFontFamily = '"Arial", sans-serif';
+  const spreadsheetFontSize = 12;
+  const spreadsheetLineHeight = 1.4;
+  const spreadsheetRowHeight = Math.round(spreadsheetFontSize * spreadsheetLineHeight * 3 + 16);
+  const spreadsheetCellBorderColor = 'rgba(148, 163, 184, 0.35)';
+
+  const [viewMode, setViewMode] = useState<'input' | 'spreadsheet'>('input');
+  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
+  const [spreadsheetData, setSpreadsheetData] = useState<SpreadsheetRow[]>(() => {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return Array.from({ length: 5 }, (_, index) => {
+      const rowNumber = index + 1;
+      return {
+        id: `mock-${rowNumber}`,
+        fileName: `Mock Document ${rowNumber}.pdf`,
+        lastModified: `${pad(rowNumber)}/01/2025`,
+        column1: `Cell${rowNumber}-1`,
+        column2: `Cell${rowNumber}-2`,
+        column3: `Cell${rowNumber}-3`,
+        column4: `Cell${rowNumber}-4`,
+        column5: `Cell${rowNumber}-5`,
+        column6: `Cell${rowNumber}-6`
+      };
+    });
+  });
+
+  const isDownloadDisabled =
+    viewMode === 'spreadsheet' ? !Object.values(rowSelection).some(Boolean) : scannedData.length === 0;
+
+  // Check if external user (only declare once)
+  const isExternalUser = !!localStorage.getItem('externalToken');
   const debounceTimer = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const initialDocumentIdRef = useRef(initialDocument.documentId);
+
+  const handleUpdateSpreadsheetCell = useCallback(
+    (rowId: string, columnKey: keyof SpreadsheetRow, value: string) => {
+      setSpreadsheetData(prev =>
+        prev.map(row =>
+          row.id === rowId
+            ? {
+                ...row,
+                [columnKey]: value
+              }
+            : row
+        )
+      );
+      setIsDirty(true);
+    },
+    [setIsDirty]
+  );
+
+  const editableColumnFactory = useCallback(
+    (accessorKey: keyof SpreadsheetRow, header: string, width = 140) =>
+      ({
+        accessorKey,
+        header,
+        size: width,
+        minSize: Math.min(width, 160),
+        Cell: ({ row }) => (
+          <textarea
+            value={String(row.original[accessorKey] ?? '')}
+            onChange={(event) =>
+              handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value)
+            }
+            onBlur={(event) =>
+              handleUpdateSpreadsheetCell(row.original.id, accessorKey, event.target.value)
+            }
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                (event.target as HTMLTextAreaElement).value = String(row.original[accessorKey] ?? '');
+                (event.target as HTMLTextAreaElement).blur();
+              }
+            }}
+            onClick={(event) => event.stopPropagation()}
+            onFocus={(event) => event.stopPropagation()}
+            rows={3}
+            wrap="soft"
+            style={{
+              fontFamily: spreadsheetFontFamily,
+              fontSize: `${spreadsheetFontSize}px`,
+              lineHeight: spreadsheetLineHeight,
+              padding: '4px',
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              backgroundColor: 'transparent',
+              border: 'none',
+              resize: 'none',
+              overflow: 'hidden',
+              color: '#111827'
+            }}
+          />
+        )
+      }) satisfies MRT_ColumnDef<SpreadsheetRow>,
+    [handleUpdateSpreadsheetCell, spreadsheetFontFamily, spreadsheetFontSize]
+  );
+
+  const spreadsheetColumns = useMemo<MRT_ColumnDef<SpreadsheetRow>[]>(() => {
+    return [
+      editableColumnFactory('fileName', 'ชื่อไฟล์', 220),
+      editableColumnFactory('lastModified', 'แก้ไขล่าสุด', 140),
+      editableColumnFactory('column1', 'COLUMN1'),
+      editableColumnFactory('column2', 'COLUMN2'),
+      editableColumnFactory('column3', 'COLUMN3'),
+      editableColumnFactory('column4', 'COLUMN4'),
+      editableColumnFactory('column5', 'COLUMN5'),
+      editableColumnFactory('column6', 'COLUMN6')
+    ];
+  }, [editableColumnFactory]);
 
   // Debug: Log document and workspace data
   useEffect(() => {
@@ -2463,7 +2622,7 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   console.log('Is external user?:', hasExternalToken);
   console.log('==============================');
   
-  const isExternalUser = hasExternalToken;
+  // isExternalUser already declared above
 
   // Ref to track last loaded document ID to prevent duplicate fetches
   const lastLoadedDocIdRef = useRef<string | null>(null);
@@ -2550,6 +2709,21 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             }
 
             setScannedData(transformedData);
+
+            // Store OCR data in document for consistency with spreadsheet view
+            if (allDocuments && allDocuments.length > 0) {
+              const currentDocIndex = allDocuments.findIndex(d => d.documentId === initialDocument.documentId);
+              if (currentDocIndex !== -1 && onUpdateAllDocuments) {
+                const updatedDocs = [...allDocuments];
+                updatedDocs[currentDocIndex] = {
+                  ...updatedDocs[currentDocIndex],
+                  rawOcrData: rawOcrData,
+                  ocrData: transformedData[0] || {},
+                  schema: response.schema
+                };
+                onUpdateAllDocuments(updatedDocs);
+              }
+            }
           } else {
             // No OCR data available
             setScannedData([]);
@@ -2669,25 +2843,81 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
   };
 
   const downloadCSV = () => {
+    if (viewMode === 'spreadsheet') {
+      const selectedRowIndices = Object.keys(rowSelection).filter(key => rowSelection[key]);
+      if (selectedRowIndices.length === 0) {
+        alert('กรุณาเลือกเอกสารที่ต้องการดาวน์โหลด');
+        return;
+      }
+
+      const selectedRows = selectedRowIndices
+        .map(index => spreadsheetData[Number(index)])
+        .filter(Boolean);
+
+      if (selectedRows.length === 0) {
+        alert('ไม่มีข้อมูลสำหรับดาวน์โหลด');
+        return;
+      }
+
+      const headers = [
+        'ชื่อไฟล์',
+        'แก้ไขล่าสุด',
+        'COLUMN1',
+        'COLUMN2',
+        'COLUMN3',
+        'COLUMN4',
+        'COLUMN5',
+        'COLUMN6'
+      ];
+
+      let csvContent = headers.join(',') + '\n';
+      selectedRows.forEach(row => {
+        const values = [
+          row.fileName,
+          row.lastModified,
+          row.column1,
+          row.column2,
+          row.column3,
+          row.column4,
+          row.column5,
+          row.column6
+        ].map(escapeCsvValue);
+        csvContent += values.join(',') + '\n';
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = window.document.createElement('a');
+      if (link.download !== undefined) {
+        const url = URL.createObjectURL(blob);
+        const filename = `spreadsheet_selection_${new Date().toISOString().split('T')[0]}.csv`;
+        link.setAttribute('href', url);
+        link.setAttribute('download', filename);
+        link.style.visibility = 'hidden';
+        window.document.body.appendChild(link);
+        link.click();
+        window.document.body.removeChild(link);
+      }
+
+      return;
+    }
+
     if (scannedData.length === 0) {
       alert('ไม่มีข้อมูลสำหรับดาวน์โหลด');
       return;
     }
 
-    let csvContent = "";
+    let csvContent = '';
     const allData: any[] = [];
 
     scannedData.forEach((item, itemIndex) => {
       const { id, lineItems, ...mainData } = item;
 
-      // Add main data
       const row = {
         'รายการที่': itemIndex + 1,
         ...mainData
       };
       allData.push(row);
 
-      // Add line items if they exist
       if (lineItems && lineItems.length > 0) {
         lineItems.forEach((lineItem, lineIndex) => {
           const { id: lineId, ...lineData } = lineItem;
@@ -2701,28 +2931,17 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
     });
 
     if (allData.length > 0) {
-      // Create CSV headers
       const headers = Object.keys(allData[0]);
       csvContent = headers.join(',') + '\n';
 
-      // Add data rows
       allData.forEach(row => {
-        const values = headers.map(header => {
-          const value = row[header] || '';
-          // Escape values that contain commas or quotes
-          const escaped = String(value).replace(/"/g, '""');
-          if (escaped.includes(',') || escaped.includes('"')) {
-            return `"${escaped}"`;
-          }
-          return escaped;
-        });
+        const values = headers.map(header => escapeCsvValue(row[header]));
         csvContent += values.join(',') + '\n';
       });
     } else {
-      csvContent = "ไม่มีข้อมูลสำหรับดาวน์โหลด\n";
+      csvContent = 'ไม่มีข้อมูลสำหรับดาวน์โหลด\n';
     }
 
-    // Download file
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = window.document.createElement('a');
     if (link.download !== undefined) {
@@ -4215,32 +4434,50 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             scrollMargin="-3% 0px -65% 0px"
           />
 
-          <div className="edit-document-content p-3 md:p-5 space-y-3 max-w-4xl mx-auto pb-32 md:pb-24">
+          <div className="edit-document-content p-3 md:p-5 space-y-3 pb-32 md:pb-24 w-full mx-auto max-w-[856px]">
           {/* Section 1: Filename + Navigation */}
           <div className="bg-white p-3 md:p-4 rounded-xl shadow-sm border border-gray-100 mb-3">
             <div className="flex items-center mb-2">
               <label className="text-sm font-medium text-gray-700">ชื่อไฟล์</label>
-              {allDocuments && allDocuments.length > 0 && currentIndex !== undefined && onNavigate && (
-                <div className="flex items-center gap-2 ml-auto">
-                  <button
-                    onClick={() => onNavigate(currentIndex - 1)}
-                    disabled={currentIndex === 0}
-                    className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Previous document"
-                  >
-                    <ChevronLeftIcon className="w-5 h-5 text-gray-400" />
-                  </button>
-                  <span className="text-sm font-medium text-gray-600">{currentIndex + 1} / {allDocuments.length}</span>
-                  <button
-                    onClick={() => onNavigate(currentIndex + 1)}
-                    disabled={currentIndex >= allDocuments.length - 1}
-                    className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Next document"
-                  >
-                    <ChevronRightIcon className="w-5 h-5 text-gray-400" />
-                  </button>
-                </div>
-              )}
+              <div className="flex items-center gap-2 ml-auto">
+                {allDocuments && allDocuments.length > 0 && currentIndex !== undefined && onNavigate && (
+                  <>
+                    <button
+                      onClick={() => onNavigate(currentIndex - 1)}
+                      disabled={currentIndex === 0}
+                      className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Previous document"
+                    >
+                      <ChevronLeftIcon className="w-5 h-5 text-gray-400" />
+                    </button>
+                    <span className="text-sm font-medium text-gray-600">{currentIndex + 1} / {allDocuments.length}</span>
+                    <button
+                      onClick={() => onNavigate(currentIndex + 1)}
+                      disabled={currentIndex >= allDocuments.length - 1}
+                      className="p-1.5 rounded-md border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Next document"
+                    >
+                      <ChevronRightIcon className="w-5 h-5 text-gray-400" />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode(prev => (prev === 'input' ? 'spreadsheet' : 'input'));
+                  }}
+                  className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${
+                    viewMode === 'spreadsheet'
+                      ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
+                      : 'text-blue-600 border-blue-200 hover:bg-blue-50'
+                  }`}
+                >
+                  <span className="w-4 h-4 flex items-center justify-center">
+                    <GridViewIcon />
+                  </span>
+                  {viewMode === 'spreadsheet' ? 'Input View' : 'Spreadsheet View'}
+                </button>
+              </div>
             </div>
             <div className="relative">
               <input
@@ -4277,18 +4514,188 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
             </div>
           )}
 
-          {/* Section 2: AI Result (no title, no copy button) */}
-          <div className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 mb-3">
-            <ScannedDataForm
-              data={scannedData}
-              onDataChange={handleDataChange}
-              t={t}
-              isLoading={isLoadingOcrData}
-              isLocked={isDocumentLocked}
-              schema={projectSchema}
-              validationErrors={validationErrors}
-              isExternalUser={isExternalUser}
-            />
+          {/* Section 2: AI Result / Spreadsheet */}
+          <div className="bg-white p-3 rounded-2xl border border-gray-100 mb-3">
+            {viewMode === 'spreadsheet' ? (
+              <MaterialReactTable
+                columns={spreadsheetColumns}
+                data={spreadsheetData}
+                enableRowSelection
+                enablePinning
+                enableColumnResizing
+                columnResizeMode="onChange"
+                getRowId={(row) => row.id}
+                enableSorting={false}
+                enableColumnActions={false}
+                enableColumnFilters={false}
+                enablePagination={false}
+                enableBottomToolbar={false}
+                enableTopToolbar={false}
+                enableStickyHeader
+                onRowSelectionChange={setRowSelection}
+                state={{ rowSelection }}
+                displayColumnDefOptions={{
+                  'mrt-row-select': {
+                    size: 52,
+                    enableResizing: false,
+                    muiTableHeadCellProps: {
+                      align: 'center',
+                      sx: {
+                        textAlign: 'center',
+                        fontFamily: spreadsheetFontFamily,
+                        fontSize: `${spreadsheetFontSize}px`,
+                        lineHeight: spreadsheetLineHeight,
+                        padding: '4px',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'flex-start',
+                        borderRight: `1px solid ${spreadsheetCellBorderColor}`,
+                        borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
+                        backgroundColor: '#f3f4f6',
+                        boxShadow: 'none'
+                      }
+                    },
+                    muiTableBodyCellProps: {
+                      align: 'center',
+                      sx: {
+                        textAlign: 'center',
+                        padding: '4px',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'flex-start',
+                        fontFamily: spreadsheetFontFamily,
+                        fontSize: `${spreadsheetFontSize}px`,
+                        lineHeight: spreadsheetLineHeight,
+                        verticalAlign: 'top',
+                        borderRight: `1px solid ${spreadsheetCellBorderColor}`,
+                        borderBottom: `1px solid ${spreadsheetCellBorderColor}`
+                      }
+                    }
+                  }
+                }}
+                muiTableContainerProps={{
+                  sx: {
+                    maxHeight: 360
+                  }
+                }}
+                muiTablePaperProps={{
+                  elevation: 0,
+                  sx: {
+                    boxShadow: 'none',
+                    borderRadius: 3,
+                    border: '1px solid',
+                    borderColor: 'grey.200'
+                  }
+                }}
+                muiTableHeadCellProps={{
+                  sx: {
+                    fontFamily: spreadsheetFontFamily,
+                    fontSize: `${spreadsheetFontSize}px`,
+                    lineHeight: spreadsheetLineHeight,
+                    fontWeight: 600,
+                    padding: '4px',
+                    backgroundColor: '#f3f4f6',
+                    boxShadow: 'none',
+                    whiteSpace: 'nowrap'
+                  }
+                }}
+                muiTableProps={{
+                  sx: {
+                    fontFamily: spreadsheetFontFamily,
+                    '& .MuiTableCell-root': {
+                      fontFamily: spreadsheetFontFamily,
+                      fontSize: `${spreadsheetFontSize}px`,
+                      lineHeight: spreadsheetLineHeight,
+                      padding: '4px'
+                    },
+                    '& .MuiTableHead-root .MuiTableCell-root': {
+                      borderBottom: `1px solid ${spreadsheetCellBorderColor}`,
+                      borderRight: `1px solid ${spreadsheetCellBorderColor}`,
+                      backgroundColor: '#f3f4f6',
+                      boxShadow: 'none'
+                    },
+                    '& .MuiTableHead-root .MuiTableCell-root:last-of-type': {
+                      borderRight: 'none'
+                    },
+                    '& .MuiTableBody-root .MuiTableCell-root': {
+                      whiteSpace: 'pre-wrap',
+                      verticalAlign: 'top'
+                    },
+                    '& .Mui-TableHeadCell-ResizeHandle-Divider': {
+                      backgroundColor: '#ffffff'
+                    },
+                    '& .MuiTableBody-root .MuiTableRow-root .MuiTableCell-root:last-of-type': {
+                      borderRight: 'none'
+                    }
+                  }
+                }}
+                muiTableBodyProps={{
+                  sx: {
+                    '& tr:last-of-type td': {
+                      borderBottom: 'none'
+                    }
+                  }
+                }}
+                muiTableBodyRowProps={{
+                  sx: {
+                    height: `${spreadsheetRowHeight}px`,
+                    minHeight: `${spreadsheetRowHeight}px`,
+                    maxHeight: `${spreadsheetRowHeight}px`
+                  }
+                }}
+                muiTableBodyCellProps={({ column }) => ({
+                  onClick: (event) => {
+                    if (column.id !== 'mrt-row-select') {
+                      event.stopPropagation();
+                    }
+                  },
+                  sx: {
+                    cursor: column.id === 'mrt-row-select' ? 'pointer' : 'text',
+                    padding: '4px',
+                    fontFamily: spreadsheetFontFamily,
+                    fontSize: `${spreadsheetFontSize}px`,
+                    lineHeight: spreadsheetLineHeight,
+                    whiteSpace: column.id === 'mrt-row-select' ? 'normal' : 'pre-wrap',
+                    verticalAlign: 'top',
+                    display: column.id === 'mrt-row-select' ? 'flex' : undefined,
+                    justifyContent: column.id === 'mrt-row-select' ? 'center' : undefined,
+                    alignItems: column.id === 'mrt-row-select' ? 'flex-start' : undefined,
+                    textAlign: column.id === 'mrt-row-select' ? 'center' : 'left',
+                    borderRight: `1px solid ${spreadsheetCellBorderColor}`,
+                    borderBottom: `1px solid ${spreadsheetCellBorderColor}`
+                  }
+                })}
+                muiSelectCheckboxProps={{
+                  size: 'small',
+                  sx: {
+                    color: 'rgba(100, 116, 139, 0.45)',
+                    '&.Mui-checked': {
+                      color: '#64748b'
+                    },
+                    '& .MuiSvgIcon-root': {
+                      fontSize: 16
+                    }
+                  }
+                }}
+                initialState={{
+                  density: 'comfortable',
+                  columnPinning: {
+                    left: ['mrt-row-select', 'fileName']
+                  }
+                }}
+              />
+            ) : (
+              <ScannedDataForm
+                data={scannedData}
+                onDataChange={handleDataChange}
+                t={t}
+                isLoading={isLoadingOcrData}
+                isLocked={isDocumentLocked}
+                schema={projectSchema}
+                validationErrors={validationErrors}
+                isExternalUser={isExternalUser}
+              />
+            )}
           </div>
 
           {/* Section 3: Document Information */}
@@ -4314,16 +4721,18 @@ const EditDocumentPage: React.FC<EditDocumentPageProps> = ({ document: initialDo
           </div>
         </main>
       </div>
-
       {/* Footer - Fixed at bottom */}
       <div className="edit-document-footer flex-shrink-0 bg-white/80 backdrop-blur-sm border-t border-gray-200">
         <footer className="edit-document-footer-content p-4">
-          <div className="max-w-4xl mx-auto flex gap-3">
+          <div className="max-w-[856px] mx-auto flex gap-3">
             {/* Hide download button for external users */}
             {!isExternalUser && (
               <button
                 onClick={downloadCSV}
-                className="bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg hover:bg-gray-300 transition-colors text-base flex items-center justify-center gap-2"
+                disabled={isDownloadDisabled}
+                className={`bg-gray-200 text-gray-800 font-semibold px-4 py-3 rounded-lg transition-colors text-base flex items-center justify-center gap-2 ${
+                  isDownloadDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-300'
+                }`}
                 title="ดาวน์โหลด CSV"
               >
                 <DownloadIcon className="w-5 h-5" />

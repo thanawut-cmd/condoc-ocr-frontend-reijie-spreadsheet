@@ -35,7 +35,8 @@ pnpm clean                        # Clean dist and node_modules
 
 # Docker commands
 docker-compose up -d              # Run production container on port 8080
-docker-compose -f docker-compose.dev.yml up -d  # Run dev container
+docker build -t condoc-frontend . # Build Docker image
+docker run -p 8080:80 condoc-frontend # Run container on port 8080
 ```
 
 ### Backend Commands (for reference)
@@ -86,12 +87,20 @@ User → WorkspaceUser → Workspace → Project → Document → OCRJob
 **Component Structure:**
 ```
 components/
-├── pages/                    # Main page components (HomePage, DocumentsPage, etc.)
-├── modals/                  # Modal components (UploadModal, ProcessingModal, etc.)
-├── icons/                   # Custom SVG icon components
+├── pages/                    # Main page components (HomePage, DocumentsPage, EditDocumentPage, etc.)
+├── modals/                  # Modal components (UploadModal, ProcessingModal, TableModal, etc.)
+├── icons/                   # Custom SVG icon components (TableIcon, FileIcon, etc.)
 ├── animations/              # Animation components (BlurText, FadeContent, etc.)
 └── home/                    # Home-specific components
 ```
+
+**Spreadsheet Editing:**
+- **SpreadsheetTable**: Table view for editing multiple documents in a spreadsheet format
+- **SpreadsheetCell**: Individual cell component with focused editing
+- **TableModal**: Modal for viewing and editing table data
+- Auto-scroll to current document/row
+- Row height modes: fixed and hug content
+- Real-time field updates with optimistic UI
 
 **State Management:**
 - React Context API (AuthContext for authentication state)
@@ -114,12 +123,13 @@ components/
 
 **Build Configuration:**
 - Vite 6.2 with React plugin
-- Path alias: `@/` configured to point to `./src` directory (note: project files are at root level, not in `src/`)
+- Path alias: `@/` configured to point to `./` directory (all files are at root level, not in `src/`)
 - Bundle splitting: vendor chunks (React), API chunks (Axios)
 - iframe embedding support with CSP headers via `VITE_FRAME_ANCESTORS`
 - Production build without sourcemaps
 - Auto-port detection in development mode
 - Server runs on all interfaces (host: true) for mobile testing
+- Package manager: pnpm with `.npmrc` auto-install-peers=true
 
 **Routing System:**
 - Custom routing implementation in `App.tsx` (no React Router)
@@ -304,7 +314,10 @@ pnpm type-check              # TypeScript validation only
 pnpm lint                    # ESLint code quality checks
 ```
 
-**Note**: Frontend currently lacks test framework setup (Jest/Vitest/React Testing Library). TypeScript validation and ESLint are used for code quality assurance.
+**Note**: Frontend currently lacks test framework setup (Jest/Vitest/React Testing Library). TypeScript validation and ESLint are used for code quality assurance. When adding tests:
+- Consider Vitest for unit testing (better Vite integration)
+- Use React Testing Library for component testing
+- Set up MSW for API mocking in tests
 
 ## Docker Deployment
 
@@ -435,6 +448,25 @@ For backend-related tasks, refer to `../condoc-ocr-backend/CLAUDE.md`:
 2. **Database Schema Changes**: Edit Prisma schema and run migrations
 3. **OCR Provider Implementation**: Add provider service in backend
 
+### Debugging and Development Tips
+
+**Console Debugging:**
+- Frontend uses extensive console logging for debugging (search for `console.log`)
+- Key debug patterns: `🔑 Token Debug`, `📤 API Request`, `📥 API Response`
+- Use browser dev tools to monitor network requests and JWT tokens
+
+**Common Development Issues:**
+- **Port conflicts**: Vite auto-detects available ports, note the actual port on startup
+- **CORS issues**: Ensure backend CORS allows your frontend origin
+- **Token refresh failures**: Check localStorage for valid tokens, clear if stuck
+- **Chunked upload timeouts**: Large files >50MB are split automatically
+- **Mobile testing**: Use `host: true` in vite config to test on mobile devices
+
+**Environment Variables:**
+- All frontend env vars must be prefixed with `VITE_`
+- Env vars are embedded at build time for production
+- Use `.env.example` as template for required variables
+
 ## Form Validation System
 
 ### Schema-Based Required Field Validation
@@ -559,6 +591,9 @@ const validateRequiredFields = (): {
 - Adjusted padding and spacing for improved mobile usability
 - Enhanced scroll-based visibility for floating back button
 - Optimized document card layouts for different screen sizes
+- Added spreadsheet-style table editing for batch document processing
+- Implemented TableModal for detailed table data viewing and editing
+- Added SpreadsheetCell component for focused cell editing with auto-scroll
 
 ### October 2024 - ABB Integration and Validation Enhancements
 

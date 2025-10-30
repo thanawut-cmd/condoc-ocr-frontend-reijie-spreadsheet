@@ -982,6 +982,30 @@ const AppContent: React.FC = () => {
     }
   }, [selectedWorkspaceId, isWorkspaceConfirmed]);
 
+  // Wrapper function to handle document clicks from HomePage
+  const handleDocumentClickFromHome = (doc: EnrichedDocument) => {
+    // Get all documents from the cache for this project
+    const allDocs = cachedDocuments.get(selectedProjectId!) || [];
+
+    console.log('📁 [App] Document cache debug:', {
+      projectId: selectedProjectId,
+      cacheSize: allDocs.length,
+      firstDoc: allDocs[0] ? {
+        name: allDocs[0].name,
+        id: (allDocs[0] as any).id || (allDocs[0] as any).documentId,
+        documentId: (allDocs[0] as any).documentId,
+        hasScannedData: !!(allDocs[0] as any).scannedData,
+        keys: Object.keys(allDocs[0])
+      } : null
+    });
+
+    // Find the index of the clicked document
+    const index = allDocs.findIndex(d => (d as EnrichedDocument).documentId === doc.documentId);
+
+    // Call handleViewDocument with all parameters
+    handleViewDocument(doc, allDocs as EnrichedDocument[], index >= 0 ? index : undefined);
+  };
+
   // Clear any persisted mock data on mount
   useEffect(() => {
     // Clear mock workspaces from localStorage if they contain mock data
@@ -1211,6 +1235,12 @@ const AppContent: React.FC = () => {
         doc.documentId === documentId ? { ...doc, ...updates } : doc
       ));
     }
+  };
+
+  // Handle updating all documents (for spreadsheet view OCR data fetching)
+  const handleUpdateAllDocuments = (updatedDocuments: EnrichedDocument[]) => {
+    console.log('📊 [App] Updating all documents in navigation:', updatedDocuments.length);
+    setDocumentsForNavigation(updatedDocuments);
   };
 
   // Direct delete function for bulk operations (no modal)
@@ -1461,6 +1491,7 @@ const AppContent: React.FC = () => {
               onForceBack={handleForceNavigateBack}
               onSave={handleSaveDocument}
               onUpdateDocumentMetadata={handleUpdateDocumentMetadata}
+              onUpdateAllDocuments={handleUpdateAllDocuments}
               onSetDirty={setIsPageDirty}
               onShowToast={showToast}
               t={t}
@@ -1486,7 +1517,7 @@ const AppContent: React.FC = () => {
               scannedBatches={batchesForCurrentProject}
                 onBack={handleBackToProjectSelection}
               onFilesSelectedForProcessing={handleStartProcessingBatch}
-              onDocumentClick={handleViewDocument}
+              onDocumentClick={handleDocumentClickFromHome}
               onBatchClick={handleViewBatch}
                 t={t}
               onLogout={handleLogout}
