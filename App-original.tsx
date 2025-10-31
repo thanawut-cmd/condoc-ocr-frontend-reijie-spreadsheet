@@ -148,6 +148,9 @@ export interface Document {
   ocrJobId?: string; // OCR job ID for tracking
   ocrStatus?: 'queued' | 'running' | 'succeeded' | 'failed'; // OCR processing status
   size?: string | number;
+  rawOcrData?: any; // Raw OCR data from API
+  ocrData?: any; // Transformed OCR data
+  schema?: any; // Schema for the document
 }
 
 export interface Template {
@@ -597,6 +600,12 @@ const AppContent: React.FC = () => {
     }
   };
 
+  const handleForceNavigateBack = () => {
+    setBatchEditingInfo(null);
+    setEditingDocumentInfo(null);
+    setIsPageDirty(false);
+  };
+
   const handleBackToProjectSelection = () => {
     if (isPageDirty) {
         setNavigationTarget({ type: 'back_to_project_selection' });
@@ -939,6 +948,7 @@ const AppContent: React.FC = () => {
             documents={batchEditingInfo.docs}
             user={user}
             onBack={handleNavigateBack}
+            onForceBack={handleForceNavigateBack}
             onSave={handleSaveDocuments}
             onSetDirty={setIsPageDirty}
             t={t}
@@ -952,6 +962,7 @@ const AppContent: React.FC = () => {
               document={editingDocumentInfo}
               user={user}
               onBack={handleNavigateBack}
+              onForceBack={handleForceNavigateBack}
               onSave={handleSaveDocument}
               onSetDirty={setIsPageDirty}
               t={t}

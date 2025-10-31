@@ -228,6 +228,9 @@ export interface Document {
   size?: string | number;
   abbSubmittedAt?: string; // ISO string date when submitted to ABB
   abbTrackingId?: string; // ABB tracking ID
+  rawOcrData?: any; // Raw OCR data from API
+  ocrData?: any; // Transformed OCR data
+  schema?: any; // Schema for the document
 }
 
 export interface Template {
